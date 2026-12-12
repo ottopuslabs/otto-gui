@@ -1,11 +1,15 @@
 //! Strand core: platform-independent git logic. No macOS-specific code here (see docs/DESIGN.md §4.7).
 
+mod checkpoint;
 mod diff;
 mod graph;
+mod oplog;
 mod ops;
 mod repo;
 mod watch;
+mod write;
 
+pub use checkpoint::Checkpoint;
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind};
 pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, RepoHandle};
 pub use watch::{ChangeEvent, RepoObserver};
@@ -16,6 +20,9 @@ uniffi::setup_scaffolding!();
 pub enum CoreError {
     #[error("{msg}")]
     Git { msg: String },
+    /// Another process (an agent, a terminal) is writing to the repository; try again shortly.
+    #[error("Another process is writing to this repository: {msg}")]
+    Locked { msg: String },
 }
 
 impl CoreError {

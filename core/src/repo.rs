@@ -62,8 +62,10 @@ pub struct LogRow {
 
 #[derive(uniffi::Object)]
 pub struct RepoHandle {
-    repo: gix::ThreadSafeRepository,
+    pub(crate) repo: gix::ThreadSafeRepository,
     watcher: Mutex<Option<watch::Watcher>>,
+    /// Serializes this app's own writes (see write.rs).
+    pub(crate) write_lock: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -71,7 +73,7 @@ impl RepoHandle {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let repo = gix::ThreadSafeRepository::discover(&path).map_err(CoreError::git)?;
-        Ok(Arc::new(Self { repo, watcher: Mutex::new(None) }))
+        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()) }))
     }
 
     pub fn workdir(&self) -> String {

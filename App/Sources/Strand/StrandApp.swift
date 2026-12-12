@@ -43,7 +43,12 @@ final class RepoModel {
     var log: [LogRow] = []
     var selected: ChangeRow? { didSet { if selected != oldValue { loadDiff() } } }
     var diff: FileDiff?
+    var undoLabel: String?
+    var checkpoints: [Checkpoint] = []
+    /// Repository can't be read at all: replaces the content.
     var error: String?
+    /// An operation failed (git's own message): shown as an alert.
+    var alert: String?
     private var logLoading = false
     private var logDone = false
 
@@ -54,22 +59,36 @@ final class RepoModel {
             UserDefaults.standard.set(path, forKey: "lastRepo")
             refresh()
             try repo.watch(observer: WatchBridge(model: self))
-        } catch { self.error = "\(error)" }
+        } catch { self.error = error.message }
     }
 
     func refresh() {
         guard let repo else { return }
         Task.detached {
             let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: Self.logPage)) }
+            let undo = repo.undoLabel()
+            let checkpoints = (try? repo.checkpoints()) ?? []
             await MainActor.run {
+                self.undoLabel = undo
+                self.checkpoints = checkpoints
                 switch result {
                 case let .success((branch, rows, log)):
                     self.branch = branch; self.rows = rows; self.log = log; self.error = nil
                     self.logDone = log.count < Self.logPage
                     if let s = self.selected, !rows.contains(s) { self.selected = nil } else { self.loadDiff() }
-                case let .failure(e): self.error = "\(e)"
+                case let .failure(e): self.error = e.message
                 }
             }
+        }
+    }
+
+    /// Runs a write off the main thread; a failure becomes an alert. Refreshes afterwards
+    /// (the watcher would too, but this keeps undo state and checkpoints in sync immediately).
+    func perform(_ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+        guard let repo else { return }
+        Task.detached {
+            do { try work(repo) } catch { await MainActor.run { self.alert = error.message } }
+            await MainActor.run { self.refresh() }
         }
     }
 
@@ -137,11 +156,38 @@ struct RepoView: View {
                     Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }
                         .keyboardShortcut("r")
                         .disabled(model.repo == nil)
+                    Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
+                        .keyboardShortcut("z", modifiers: [.command, .option])
+                        .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
+                        .disabled(model.undoLabel == nil)
+                    Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
+                        Button("Create Checkpoint") {
+                            let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
+                            model.perform { _ = try $0.createCheckpoint(label: label) }
+                        }
+                        .keyboardShortcut("k", modifiers: [.command, .shift])
+                        if !model.checkpoints.isEmpty {
+                            Section("Restore working tree to…") {
+                                ForEach(model.checkpoints, id: \.id) { cp in
+                                    Button("\(cp.label) — \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
+                                        model.perform { try $0.restoreCheckpoint(id: cp.id) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
+                    .disabled(model.repo == nil)
                 }
         }
         .background { // ⌘1 / ⌘2 switch panes
             Button("") { pane = .changes }.keyboardShortcut("1").hidden()
             Button("") { pane = .history }.keyboardShortcut("2").hidden()
+        }
+        .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
+            Button("OK") { model.alert = nil }
+        } message: {
+            Text(model.alert ?? "")
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { model.open(url.path) }
@@ -213,6 +259,16 @@ extension ChangeKind {
         case .modified, .renamed, .typeChange: .orange
         case .deleted: .red
         case .conflicted: .yellow
+        }
+    }
+}
+
+extension Error {
+    /// git's own message for core errors, instead of the enum's debug description.
+    var message: String {
+        switch self as? CoreError {
+        case let .Git(msg)?, let .Locked(msg)?: msg
+        case nil: localizedDescription
         }
     }
 }
