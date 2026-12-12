@@ -661,3 +661,45 @@ fn real_claude_resolves_a_conflict() {
     assert!(!out.contains("<<<<<<<"));
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn worktrees_add_open_remove_with_undo() {
+    let tmp = fresh_repo("worktrees");
+    fs::write(tmp.join("a.txt"), "a").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+
+    let path = repo.default_worktree_path("agent/task-1".into()).unwrap();
+    assert!(path.ends_with(&format!("{}.worktrees/agent-task-1", tmp.file_name().unwrap().to_string_lossy())), "{path}");
+    let _ = fs::remove_dir_all(std::path::Path::new(&path).parent().unwrap());
+
+    repo.add_worktree(path.clone(), "agent/task-1".into(), true, None).unwrap();
+    let rows = repo.worktrees().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].is_main && rows[0].is_current);
+    assert_eq!(rows[1].branch.as_deref(), Some("agent/task-1"));
+
+    // A handle on the linked worktree sees it as current and has its own status.
+    let linked = RepoHandle::open(path.clone()).unwrap();
+    assert_eq!(linked.head_name().unwrap(), "agent/task-1");
+    fs::write(std::path::Path::new(&path).join("agent.txt"), "work").unwrap();
+    assert_eq!(linked.status().unwrap().len(), 1);
+    assert!(repo.status().unwrap().is_empty(), "the main worktree is untouched");
+    assert!(linked.worktrees().unwrap()[1].is_current);
+    assert!(linked.remove_worktree(path.clone(), false).is_err(), "can't remove the worktree you're in");
+
+    // Dirty: plain remove refuses, force works, undo puts the branch back there.
+    assert!(repo.remove_worktree(path.clone(), false).is_err());
+    repo.remove_worktree(path.clone(), true).unwrap();
+    assert!(!std::path::Path::new(&path).exists());
+    assert_eq!(repo.undo().unwrap(), "Remove Worktree agent/task-1");
+    assert_eq!(RepoHandle::open(path.clone()).unwrap().head_name().unwrap(), "agent/task-1");
+
+    // Undo of add removes the worktree and its new branch.
+    repo.remove_worktree(path.clone(), false).unwrap();
+    repo.undo().unwrap();
+    repo.remove_worktree(path.clone(), false).unwrap();
+    fs::remove_dir_all(&tmp).unwrap();
+    let _ = fs::remove_dir_all(std::path::Path::new(&path).parent().unwrap());
+}
