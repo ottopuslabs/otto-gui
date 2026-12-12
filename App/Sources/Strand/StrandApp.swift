@@ -45,6 +45,7 @@ final class RepoModel {
     var diff: FileDiff?
     var undoLabel: String?
     var checkpoints: [Checkpoint] = []
+    var branches: [BranchRow] = []
     /// Repository can't be read at all: replaces the content.
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
@@ -68,9 +69,11 @@ final class RepoModel {
             let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: Self.logPage)) }
             let undo = repo.undoLabel()
             let checkpoints = (try? repo.checkpoints()) ?? []
+            let branches = (try? repo.branches()) ?? []
             await MainActor.run {
                 self.undoLabel = undo
                 self.checkpoints = checkpoints
+                self.branches = branches
                 switch result {
                 case let .success((branch, rows, log)):
                     self.branch = branch; self.rows = rows; self.log = log; self.error = nil
@@ -161,6 +164,8 @@ struct RepoView: View {
     @State private var model = RepoModel()
     @State private var picking = false
     @State private var pane: Pane = .changes
+    /// Non-nil while the New Branch sheet is open; the inner value is the start point (nil = HEAD).
+    @State private var newBranchStart: String??
 
     var body: some View {
         NavigationSplitView {
@@ -170,15 +175,14 @@ struct RepoView: View {
                         Label("Changes", systemImage: "square.and.pencil").badge(model.rows.count).tag(Pane.changes)
                         Label("History", systemImage: "clock.arrow.circlepath").tag(Pane.history)
                     }
-                    Section("Branch") {
-                        Label(model.branch, systemImage: "arrow.triangle.branch")
-                    }
+                    BranchList(model: model) { newBranchStart = .some($0) }
                 }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } detail: {
             content
                 .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Strand")
+                .navigationSubtitle(model.branch)
                 .toolbar {
                     Button("Open", systemImage: "folder.badge.plus") { picking = true }
                         .keyboardShortcut("o")
@@ -209,9 +213,16 @@ struct RepoView: View {
                     .disabled(model.repo == nil)
                 }
         }
-        .background { // ⌘1 / ⌘2 switch panes
+        .background { // ⌘1 / ⌘2 switch panes, ⇧⌘N new branch
             Button("") { pane = .changes }.keyboardShortcut("1").hidden()
             Button("") { pane = .history }.keyboardShortcut("2").hidden()
+            Button("") { newBranchStart = .some(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).hidden()
+        }
+        .sheet(isPresented: Binding(get: { newBranchStart != nil }, set: { if !$0 { newBranchStart = nil } })) {
+            let start = newBranchStart ?? nil
+            NewBranchSheet(start: start) { name, checkout in
+                model.perform { try $0.createBranch(name: name, start: start, checkout: checkout) }
+            }
         }
         .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
             Button("OK") { model.alert = nil }

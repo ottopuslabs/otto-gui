@@ -1,5 +1,6 @@
 //! Strand core: platform-independent git logic. No macOS-specific code here (see docs/DESIGN.md §4.7).
 
+mod branches;
 mod checkpoint;
 mod commit;
 mod diff;
@@ -11,6 +12,7 @@ mod staging;
 mod watch;
 mod write;
 
+pub use branches::BranchRow;
 pub use checkpoint::Checkpoint;
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind};
 pub use staging::HunkAction;
