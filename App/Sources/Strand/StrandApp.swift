@@ -48,6 +48,8 @@ final class RepoModel {
     var branches: [BranchRow] = []
     /// Name of the running network operation, if any.
     var busy: String?
+    /// AI agents installed on this machine (looked up once, off the main thread).
+    var agents: [AgentKind] = []
     /// Repository can't be read at all: replaces the content.
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
@@ -62,6 +64,12 @@ final class RepoModel {
             UserDefaults.standard.set(path, forKey: "lastRepo")
             refresh()
             try repo.watch(observer: WatchBridge(model: self))
+            if agents.isEmpty {
+                Task.detached {
+                    let found = availableAgents()
+                    await MainActor.run { self.agents = found }
+                }
+            }
         } catch { self.error = error.message }
     }
 
@@ -372,6 +380,16 @@ extension Error {
         switch self as? CoreError {
         case let .Git(msg)?, let .Locked(msg)?, let .Agent(msg)?: msg
         case nil: localizedDescription
+        }
+    }
+}
+
+extension AgentKind {
+    var name: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case let .custom(command): URL(fileURLWithPath: command).lastPathComponent
         }
     }
 }
