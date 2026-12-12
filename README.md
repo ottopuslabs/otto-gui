@@ -5,7 +5,7 @@ Rust core (gitoxide for reads, `git` CLI for writes) + SwiftUI shell.
 AI features (conflict resolution, commit messages) run through your installed
 `claude` / `codex` CLI and its existing login — no API keys.
 
-Design: [docs/DESIGN.md](docs/DESIGN.md)
+Design: [docs/DESIGN.md](docs/DESIGN.md) · Branching & releases: [docs/RELEASING.md](docs/RELEASING.md)
 
 ## Status
 
