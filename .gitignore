@@ -1,0 +1,7 @@
+/target
+/build
+App/.build
+App/.swiftpm
+App/Sources/StrandCore/strand_core.swift
+.DS_Store
+App/StrandCoreFFI.xcframework

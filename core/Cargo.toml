@@ -1,0 +1,19 @@
+[package]
+name = "strand-core"
+version = "0.1.0"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+
+[lib]
+name = "strand_core"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+gix = { version = "0.91", default-features = false, features = ["status", "sha1", "parallel"] }
+thiserror = "2"
+uniffi = { version = "0.33", features = ["cli"] }
+
