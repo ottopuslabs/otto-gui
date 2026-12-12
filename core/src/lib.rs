@@ -12,6 +12,7 @@ mod graph;
 mod oplog;
 mod ops;
 mod repo;
+mod settings;
 mod staging;
 mod sync;
 mod watch;

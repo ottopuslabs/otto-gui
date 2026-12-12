@@ -62,9 +62,8 @@ struct CommitBox: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .keyboardShortcut("g", modifiers: [.command, .option])
-            .help(agent.map { "Suggest a message for the staged changes with \($0.name) (⌥⌘G)" }
-                ?? "Install Claude Code or the Codex CLI to get message suggestions")
-            .disabled(agent == nil || !hasStaged)
+            .help(model.aiBlocker ?? "Suggest a message for the staged changes with \(agent?.name ?? "AI") (⌥⌘G)")
+            .disabled(model.aiBlocker != nil || !hasStaged)
         }
     }
 

@@ -139,9 +139,8 @@ struct ConflictView: View {
                 if let a = model.preferredAgent { model.propose([path], with: a) }
             }
             .fixedSize()
-            .help(model.preferredAgent.map { "Ask \($0.name) for a proposal per conflict; you review before anything is staged" }
-                ?? "Install Claude Code or the Codex CLI to resolve conflicts with AI")
-            .disabled(model.preferredAgent == nil)
+            .help(model.aiBlocker ?? "Ask \(model.preferredAgent?.name ?? "AI") for a proposal per conflict; you review before anything is staged")
+            .disabled(model.aiBlocker != nil)
         }
     }
 
@@ -199,7 +198,7 @@ struct OperationBanner: View {
             Text(state.conflicted.isEmpty ? "All conflicts resolved" : "\(state.conflicted.count) file\(state.conflicted.count == 1 ? "" : "s") with conflicts")
                 .foregroundStyle(.secondary)
             Spacer()
-            if !state.conflicted.isEmpty, let agent = model.preferredAgent {
+            if !state.conflicted.isEmpty, model.aiBlocker == nil, let agent = model.preferredAgent {
                 let pending = state.conflicted.filter { model.proposals[$0] == nil }
                 Button("Resolve All with \(agent.name)", systemImage: "sparkles") { model.propose(pending, with: agent) }
                     .help("Prepare AI proposals for every conflicted file; review each file, then Resolve File")
