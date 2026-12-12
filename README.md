@@ -22,6 +22,10 @@ Design: [docs/DESIGN.md](docs/DESIGN.md) · Branching & releases: [docs/RELEASIN
 - **AI commit messages (⌥⌘G):** written from the staged diff in your repository's style
 - **AI conflict resolution:** a proposal per conflict region with an explanation and confidence;
   you review every file before it is staged. "Resolve All" prepares proposals for every file.
+- **Merge & rebase:** start from the branch menu; conflicts show region by region with Continue / Abort
+- **Worktrees:** one checkout per agent task from the Worktrees toolbar menu; each opens in its own
+  window, and windows merge into tabs
+- **Settings (⌘,):** preferred agent, commit-graph maintenance; Repository menu: AI on/off, `.strandignore`
 - **Live refresh:** the UI follows file and ref changes (e.g. an AI agent working in the repo);
   git-ignored files such as build output are skipped
 
@@ -41,6 +45,16 @@ git config strand.ai false      # turn AI off for one repository
 Files matching `.env*`, `*.pem`, `*.key`, `id_rsa*`, `secrets/**`, `.npmrc`, `.netrc` are never
 sent. Add your own patterns, one per line, in a `.strandignore` file at the repository root.
 
+## Install
+
+Download `Strand-<version>.dmg` from the GitHub Releases page and drag Strand to Applications.
+Every version stays on its release page, so an older one can be installed the same way.
+
+With Homebrew, each release carries a `strand.rb` cask: put it in your tap and run
+`brew install --cask <you>/tap/strand`.
+
+Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
+
 ## Build
 
 Requires Rust (stable) and Xcode 16+.
@@ -49,7 +63,11 @@ Requires Rust (stable) and Xcode 16+.
 ./scripts/build-core.sh        # Rust core → App/StrandCoreFFI.xcframework + Swift bindings
 swift run --package-path App   # or: open App/Package.swift
 cargo test                     # core tests (macOS, Linux, Windows)
+./scripts/package.sh           # build/Strand.app + build/Strand-<version>.dmg
 ```
+
+Real AI round trips (use your Claude login) are opt-in tests:
+`cargo test -p strand-core real_claude -- --ignored --nocapture`
 
 ## License
 

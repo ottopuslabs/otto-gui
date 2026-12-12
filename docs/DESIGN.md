@@ -209,3 +209,14 @@ Kurallar:
 - **CI** (GitHub Actions):
   - `cargo test` ve `cargo clippy -D warnings`: macos-14, ubuntu-latest ve windows-latest matrisinde.
   - `xcodebuild test`: yalnız macOS'ta, birkaç XCUITest smoke testi.
+
+## 9. Uygulamada plandan sapmalar
+
+- **App/ bir Swift paketi**, Xcode projesi değil. Xcode'da `open App/Package.swift` ile açılıyor; `.app` paketini `scripts/package.sh` üretiyor.
+- **Diff, `git diff` çıktısından okunuyor** (bkz. §2). Hunk stage işlemi `git apply` ile birebir uyumlu.
+- **Worktree'ler toolbar menüsünde**, kenar çubuğunda değil. Kenar çubuğuna eklenen her bölüm SwiftUI'nin tablosunda re-entrant güncellemeye yol açıyordu ve AppKit bunun assert'e döneceğini bildiriyor.
+- **Çok sekmeli repo desteği:** her repo veya worktree kendi penceresinde açılıyor (`WindowGroup(for: String.self)`). Sekmeleri macOS'un kendi pencere sekmeleri sağlıyor.
+- **Undo kayıtları:** uygulanamayan bir kayıt (ör. merge bittikten sonra bir "Resolve" adımı) açıklamayla birlikte geçmişten düşürülüyor. Conflict çözümlerinin undo'su, işlemin hâlâ sürdüğünü bir guard komutuyla kontrol ediyor.
+- **AI agent'ları:** komut satırı aracı Finder'dan açılan uygulamanın PATH'inde olmayabiliyor. Bu yüzden PATH bir kez login shell'den okunuyor. Testlerde gerçek agent yerine `AgentKind::Custom` ile bir betik kullanılıyor.
+- **Codex desteği** belgelenen `codex exec` bayraklarına göre yazıldı ama henüz gerçek bir kurulumla denenmedi.
+- **Bellek:** ölçülen değer 117 MB, 100 MB hedefinin üstünde. Hedefe inmek için Instruments ile profil gerekiyor.
