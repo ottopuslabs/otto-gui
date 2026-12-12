@@ -703,3 +703,25 @@ fn worktrees_add_open_remove_with_undo() {
     fs::remove_dir_all(&tmp).unwrap();
     let _ = fs::remove_dir_all(std::path::Path::new(&path).parent().unwrap());
 }
+
+#[test]
+fn ai_setting_and_commit_graph_maintenance() {
+    let tmp = fresh_repo("settings");
+    fs::write(tmp.join("a.txt"), "a").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+
+    assert!(repo.ai_enabled().unwrap());
+    repo.set_ai_enabled(false).unwrap();
+    assert!(!repo.ai_enabled().unwrap());
+    assert_eq!(git_out(&tmp, &["config", "--local", "strand.ai"]).trim(), "false");
+    repo.set_ai_enabled(true).unwrap();
+    assert!(repo.ai_enabled().unwrap());
+
+    assert!(repo.maintain().unwrap(), "first run writes the commit-graph");
+    assert!(tmp.join(".git/objects/info/commit-graph").exists() || tmp.join(".git/objects/info/commit-graphs").exists());
+    assert!(!repo.maintain().unwrap(), "fresh graph: nothing to do");
+    assert_eq!(repo.log(0, 10).unwrap().len(), 1, "history still reads with the graph in place");
+    fs::remove_dir_all(&tmp).unwrap();
+}
