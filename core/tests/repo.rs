@@ -298,3 +298,47 @@ fn stage_unstage_discard_hunks_and_lines() {
     assert!(repo.apply_hunk(staged, hunks(&unstaged)[0].clone(), None, Stage).is_err(), "wrong side");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn commit_amend_hooks_and_undo() {
+    let tmp = fresh_repo("commit");
+    git(&tmp, &["config", "user.name", "t"]);
+    git(&tmp, &["config", "user.email", "t@t"]);
+    git(&tmp, &["config", "commit.gpgsign", "false"]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let head = || git_out(&tmp, &["rev-parse", "-q", "--verify", "HEAD"]).trim().to_string();
+    let staged = || git_out(&tmp, &["diff", "--cached", "--name-only"]);
+
+    // First commit, then undo back to an unborn branch with the file still staged.
+    fs::write(tmp.join("a.txt"), "a").unwrap();
+    repo.stage(vec!["a.txt".into()]).unwrap();
+    assert!(repo.commit("  ".into(), false).is_err(), "empty message is refused");
+    repo.commit("First\n\nBody line".into(), false).unwrap();
+    assert_eq!(repo.head_message().unwrap(), "First\n\nBody line");
+    assert_eq!(repo.undo().unwrap(), "Commit");
+    assert_eq!(head(), "");
+    assert_eq!(staged(), "a.txt\n");
+    repo.commit("First".into(), false).unwrap();
+    let first = head();
+
+    // Amend keeps the message when none is given; undo restores the original commit.
+    fs::write(tmp.join("b.txt"), "b").unwrap();
+    repo.stage(vec!["b.txt".into()]).unwrap();
+    repo.commit(String::new(), true).unwrap();
+    assert_ne!(head(), first);
+    assert_eq!(repo.head_message().unwrap(), "First");
+    assert_eq!(git_out(&tmp, &["show", "--name-only", "--format=", "HEAD"]), "a.txt\nb.txt\n");
+    assert_eq!(repo.undo().unwrap(), "Amend Commit");
+    assert_eq!(head(), first);
+    assert_eq!(staged(), "b.txt\n");
+
+    // A failing pre-commit hook blocks the commit and its output reaches the user.
+    let hook = tmp.join(".git/hooks/pre-commit");
+    fs::write(&hook, "#!/bin/sh\necho 'lint failed: fix main.rs' >&2\nexit 1\n").unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let err = repo.commit("Second".into(), false).unwrap_err().to_string();
+    assert!(err.contains("lint failed"), "{err}");
+    assert_eq!(head(), first);
+    fs::remove_dir_all(&tmp).unwrap();
+}
