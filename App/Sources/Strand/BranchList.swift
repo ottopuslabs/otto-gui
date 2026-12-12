@@ -48,6 +48,11 @@ struct BranchList: View {
         .contextMenu {
             Button("Checkout") { checkout(b) }.disabled(b.isHead)
             Button("New Branch from \(b.name)…") { newBranch(b.name) }
+            if !b.isHead {
+                Divider()
+                Button("Merge \(b.name) into Current Branch") { model.perform { try $0.merge(branch: b.name) } }
+                Button("Rebase Current Branch onto \(b.name)") { model.perform { try $0.rebase(onto: b.name) } }
+            }
             if !b.remote {
                 Divider()
                 Button("Delete", role: .destructive) { model.perform { try $0.deleteBranch(name: b.name, force: false) } }

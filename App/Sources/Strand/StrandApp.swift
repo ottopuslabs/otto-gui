@@ -50,6 +50,8 @@ final class RepoModel {
     var busy: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
     var agents: [AgentKind] = []
+    /// Merge / rebase / cherry-pick / revert in progress.
+    var operation: OperationState?
     /// Repository can't be read at all: replaces the content.
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
@@ -80,7 +82,9 @@ final class RepoModel {
             let undo = repo.undoLabel()
             let checkpoints = (try? repo.checkpoints()) ?? []
             let branches = (try? repo.branches()) ?? []
+            let operation = try? repo.operationState()
             await MainActor.run {
+                self.operation = operation
                 self.undoLabel = undo
                 self.checkpoints = checkpoints
                 self.branches = branches
@@ -126,9 +130,11 @@ final class RepoModel {
         guard let repo else { return }
         Task.detached {
             let rows = try? repo.status()
+            let operation = try? repo.operationState()
             await MainActor.run {
                 guard let rows else { return }
                 self.rows = rows
+                self.operation = operation
                 self.reselect(in: rows)
             }
         }
@@ -161,7 +167,7 @@ final class RepoModel {
     }
 
     func loadDiff() {
-        guard let repo, let row = selected else { diff = nil; return }
+        guard let repo, let row = selected, row.kind != .conflicted else { diff = nil; return }
         Task.detached {
             let diff = try? repo.diffFile(row: row)
             await MainActor.run { if self.selected == row { self.diff = diff } }
@@ -297,27 +303,36 @@ struct RepoView: View {
         } else if pane == .history {
             LogView(rows: model.log, loadMore: model.loadMoreLog)
         } else {
-            HSplitView {
-                VStack(spacing: 0) {
-                    List(selection: $model.selected) {
-                        section("Staged", model.rows.filter(\.staged))
-                        section("Changes", model.rows.filter { !$0.staged })
-                    }
-                    Divider()
-                    CommitBox(model: model)
-                }
-                .frame(minWidth: 240, idealWidth: 300, maxWidth: 440)
-                Group {
-                    if let diff = model.diff, let row = model.selected {
-                        DiffView(diff: diff, row: row) { model.applyHunk($0, lines: $1, action: $2) }
-                    } else if model.rows.isEmpty {
-                        ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
-                    } else {
-                        ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
-                    }
-                }
-                .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                if let op = model.operation { OperationBanner(model: model, state: op) }
+                changesSplit
             }
+        }
+    }
+
+    private var changesSplit: some View {
+        HSplitView {
+            VStack(spacing: 0) {
+                List(selection: $model.selected) {
+                    section("Staged", model.rows.filter(\.staged))
+                    section("Changes", model.rows.filter { !$0.staged })
+                }
+                Divider()
+                CommitBox(model: model)
+            }
+            .frame(minWidth: 240, idealWidth: 300, maxWidth: 440)
+            Group {
+                if let row = model.selected, row.kind == .conflicted {
+                    ConflictView(model: model, path: row.path).id(row.path)
+                } else if let diff = model.diff, let row = model.selected {
+                    DiffView(diff: diff, row: row) { model.applyHunk($0, lines: $1, action: $2) }
+                } else if model.rows.isEmpty {
+                    ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
+                } else {
+                    ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
+                }
+            }
+            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
