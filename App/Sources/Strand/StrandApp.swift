@@ -84,10 +84,13 @@ final class RepoModel {
 
     /// Runs a write off the main thread; a failure becomes an alert. Refreshes afterwards
     /// (the watcher would too, but this keeps undo state and checkpoints in sync immediately).
-    func perform(_ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+    func perform(_ work: @escaping @Sendable (RepoHandle) throws -> Void, then success: (@MainActor () -> Void)? = nil) {
         guard let repo else { return }
         Task.detached {
-            do { try work(repo) } catch { await MainActor.run { self.alert = error.message } }
+            do {
+                try work(repo)
+                await MainActor.run { success?() }
+            } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
         }
     }
@@ -235,20 +238,25 @@ struct RepoView: View {
             }
         } else if pane == .history {
             LogView(rows: model.log, loadMore: model.loadMoreLog)
-        } else if model.rows.isEmpty {
-            ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
             HSplitView {
-                List(selection: $model.selected) {
-                    section("Staged", model.rows.filter(\.staged))
-                    section("Changes", model.rows.filter { !$0.staged })
+                VStack(spacing: 0) {
+                    List(selection: $model.selected) {
+                        section("Staged", model.rows.filter(\.staged))
+                        section("Changes", model.rows.filter { !$0.staged })
+                    }
+                    Divider()
+                    CommitBox(model: model)
                 }
-                .frame(minWidth: 220, idealWidth: 280, maxWidth: 420)
+                .frame(minWidth: 240, idealWidth: 300, maxWidth: 440)
                 Group {
                     if let diff = model.diff, let row = model.selected {
                         DiffView(diff: diff, row: row) { model.applyHunk($0, lines: $1, action: $2) }
+                    } else if model.rows.isEmpty {
+                        ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
+                    } else {
+                        ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
                     }
-                    else { ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass") }
                 }
                 .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
             }
