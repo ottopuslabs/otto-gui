@@ -2,9 +2,11 @@
 
 mod diff;
 mod graph;
+mod oplog;
 mod ops;
 mod repo;
 mod watch;
+mod write;
 
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind};
 pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, RepoHandle};
