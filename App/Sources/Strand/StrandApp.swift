@@ -14,6 +14,8 @@ struct StrandApp: App {
         // One repository (or worktree) per window; macOS merges windows into tabs on request.
         // A window opened without a path (first launch, ⌘N) shows the last repository.
         WindowGroup(for: String.self) { $path in RepoView(path: path) }
+            .commands { RepositoryCommands() }
+        Settings { SettingsView() }
     }
 }
 
@@ -54,6 +56,8 @@ final class RepoModel {
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
     var worktrees: [WorktreeRow] = []
+    /// `git config strand.ai` for this repository.
+    var aiEnabled = true
     /// AI proposals per conflicted file, waiting for the user's review.
     var proposals: [String: [Proposal]] = [:]
     /// Files the agent is working on right now.
@@ -64,6 +68,13 @@ final class RepoModel {
     }
 
     var preferredAgent: AgentKind? { agents.first { $0.name == preferredAgentName } ?? agents.first }
+
+    /// Why AI buttons are disabled, or nil when they work.
+    var aiBlocker: String? {
+        if !aiEnabled { return "AI is off for this repository (Repository ▸ Allow AI in This Repository)" }
+        if agents.isEmpty { return "Install Claude Code or the Codex CLI to use AI" }
+        return nil
+    }
     /// Repository can't be read at all: replaces the content.
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
@@ -78,6 +89,9 @@ final class RepoModel {
             UserDefaults.standard.set(path, forKey: "lastRepo")
             refresh()
             try repo.watch(observer: WatchBridge(model: self))
+            if UserDefaults.standard.object(forKey: "maintenance") as? Bool ?? true {
+                Task.detached(priority: .background) { _ = try? repo.maintain() }
+            }
             if agents.isEmpty {
                 Task.detached {
                     let found = availableAgents()
@@ -96,7 +110,9 @@ final class RepoModel {
             let branches = (try? repo.branches()) ?? []
             let operation = try? repo.operationState()
             let worktrees = (try? repo.worktrees()) ?? []
+            let aiEnabled = (try? repo.aiEnabled()) ?? true
             await MainActor.run {
+                self.aiEnabled = aiEnabled
                 self.operation = operation
                 self.worktrees = worktrees
                 if operation == nil { self.proposals = [:] }
@@ -333,6 +349,7 @@ struct RepoView: View {
             if let p = path ?? UserDefaults.standard.string(forKey: "lastRepo") { model.open(p) }
         }
         .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
+        .focusedSceneValue(\.repoModel, model)
     }
 
     @ViewBuilder private var content: some View {
