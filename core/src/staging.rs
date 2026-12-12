@@ -1,13 +1,25 @@
-//! Staging: whole files (stage, unstage, discard).
+//! Staging: whole files, hunks and single lines. Hunks and lines go through `git apply`
+//! with patches built from the diff the user is looking at, so a stale view fails cleanly.
 
 use std::path::Path;
 
 use crate::{
     ChangeKind, ChangeRow, CoreError, RepoHandle,
     checkpoint::snapshot,
+    diff::{Hunk, patch},
     ops::{git, git_write},
     write::argv,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HunkAction {
+    /// Worktree → index (row must be unstaged).
+    Stage,
+    /// Index → back to HEAD (row must be staged).
+    Unstage,
+    /// Drop from the working tree (row must be unstaged). Undoable via an automatic checkpoint.
+    Discard,
+}
 
 /// Undo for index-only changes: put back the whole index as it was.
 /// None while the index has conflicts (write-tree refuses); such operations are not undoable.
@@ -64,6 +76,44 @@ impl RepoHandle {
             let mut undo = argv(&["restore", &format!("--source={cp}"), "--worktree", "--"]);
             undo.extend(rows.iter().map(|r| r.path.clone()));
             Ok(vec![undo])
+        })
+    }
+
+    /// Applies one hunk of `row`'s diff, or only the hunk lines at indices `lines`.
+    /// `hunk` is what the user saw; if the file changed since, git refuses and nothing happens.
+    pub fn apply_hunk(&self, row: ChangeRow, hunk: Hunk, lines: Option<Vec<u32>>, action: HunkAction) -> Result<(), CoreError> {
+        if row.kind != ChangeKind::Modified {
+            return Err(CoreError::Git { msg: "Hunks can only be staged in modified files; stage the whole file instead".into() });
+        }
+        if row.staged != (action == HunkAction::Unstage) {
+            return Err(CoreError::Git { msg: format!("{action:?} doesn't apply to this side of the diff") });
+        }
+        let reverse = action != HunkAction::Stage;
+        let p = patch(&row.path, &hunk, lines.as_deref(), reverse);
+        let git_dir = self.git_dir_path();
+        let name = match (action, lines.is_some()) {
+            (HunkAction::Stage, false) => "Stage Hunk",
+            (HunkAction::Stage, true) => "Stage Lines",
+            (HunkAction::Unstage, false) => "Unstage Hunk",
+            (HunkAction::Unstage, true) => "Unstage Lines",
+            (HunkAction::Discard, false) => "Discard Hunk",
+            (HunkAction::Discard, true) => "Discard Lines",
+        };
+        self.mutate(name, |dir| {
+            let mut args = vec!["apply", "--recount", "--whitespace=nowarn"];
+            let undo = if action == HunkAction::Discard {
+                let cp = snapshot(dir, &git_dir, "Before discarding a hunk")?;
+                vec![argv(&["restore", &format!("--source={cp}"), "--worktree", "--", &row.path])]
+            } else {
+                args.push("--cached");
+                index_undo(dir)
+            };
+            if reverse {
+                args.push("-R");
+            }
+            args.push("-");
+            git_write(dir, &args, Some(&p))?;
+            Ok(undo)
         })
     }
 }

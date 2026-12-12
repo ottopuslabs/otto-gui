@@ -13,6 +13,8 @@ pub struct DiffLine {
     pub old_line: Option<u32>,
     pub new_line: Option<u32>,
     pub text: String,
+    /// Last line of the file without a trailing newline ("\\ No newline at end of file").
+    pub no_eol: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -57,7 +59,13 @@ pub fn parse(unified: &str) -> FileDiff {
             Some(("-", t)) => (LineKind::Removed, t),
             Some((" ", t)) => (LineKind::Context, t),
             None => (LineKind::Context, ""), // some tools strip the space on empty context lines
-            _ => continue,                   // "\ No newline at end of file"
+            Some(("\\", _)) => {
+                if let Some(last) = hunk.lines.last_mut() {
+                    last.no_eol = true;
+                }
+                continue;
+            }
+            _ => continue,
         };
         let (o, n) = match kind {
             LineKind::Added => (None, Some(new)),
@@ -66,10 +74,37 @@ pub fn parse(unified: &str) -> FileDiff {
         };
         old += o.is_some() as u32;
         new += n.is_some() as u32;
-        hunk.lines.push(DiffLine { kind, old_line: o, new_line: n, text: text.to_string() });
+        hunk.lines.push(DiffLine { kind, old_line: o, new_line: n, text: text.to_string(), no_eol: false });
         count += 1;
     }
     diff
+}
+
+/// A patch for `git apply --recount` covering one hunk. With `selected` (indices into `hunk.lines`)
+/// only those lines change; the rest keep what exists on the side the patch applies to:
+/// forward (stage) drops unselected additions and keeps unselected removals as context,
+/// reverse (unstage, discard; applied with -R) does the opposite.
+// ponytail: paths aren't C-quoted, so names with newlines or quotes won't apply; quote them if that ever matters.
+pub fn patch(path: &str, hunk: &Hunk, selected: Option<&[u32]>, reverse: bool) -> String {
+    let mut out = format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n{}\n", hunk.header);
+    for (i, l) in hunk.lines.iter().enumerate() {
+        let chosen = selected.is_none_or(|s| s.contains(&(i as u32)));
+        let prefix = match (l.kind, chosen) {
+            (LineKind::Context, _) => ' ',
+            (LineKind::Added, true) => '+',
+            (LineKind::Removed, true) => '-',
+            (LineKind::Added, false) if reverse => ' ',
+            (LineKind::Removed, false) if !reverse => ' ',
+            _ => continue,
+        };
+        out.push(prefix);
+        out.push_str(&l.text);
+        out.push('\n');
+        if l.no_eol {
+            out.push_str("\\ No newline at end of file\n");
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -78,7 +113,7 @@ mod tests {
     use LineKind::*;
 
     fn l(kind: LineKind, old_line: Option<u32>, new_line: Option<u32>, text: &str) -> DiffLine {
-        DiffLine { kind, old_line, new_line, text: text.into() }
+        DiffLine { kind, old_line, new_line, text: text.into(), no_eol: false }
     }
 
     #[test]
@@ -96,7 +131,24 @@ mod tests {
             vec![l(Context, Some(1), Some(1), "a"), l(Removed, Some(2), None, "b"),
                  l(Added, None, Some(2), "B"), l(Context, Some(3), Some(3), "c")]
         );
-        assert_eq!(d.hunks[1].lines, vec![l(Context, Some(10), Some(10), "x"), l(Added, None, Some(11), "y")]);
+        let mut y = l(Added, None, Some(11), "y");
+        y.no_eol = true;
+        assert_eq!(d.hunks[1].lines, vec![l(Context, Some(10), Some(10), "x"), y]);
+    }
+
+    #[test]
+    fn patch_for_whole_hunk_and_selected_lines() {
+        let hunk = Hunk {
+            header: "@@ -1,2 +1,3 @@".into(),
+            lines: vec![l(Context, Some(1), Some(1), "a"), l(Removed, Some(2), None, "b"),
+                        l(Added, None, Some(2), "B"), l(Added, None, Some(3), "C")],
+        };
+        let head = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n";
+        assert_eq!(patch("f", &hunk, None, false), format!("{head} a\n-b\n+B\n+C\n"));
+        // Stage only "+C": "-b" stays as context, "+B" is dropped.
+        assert_eq!(patch("f", &hunk, Some(&[3]), false), format!("{head} a\n b\n+C\n"));
+        // Unstage / discard only "+C" (applied with -R): "+B" becomes context, "-b" is dropped.
+        assert_eq!(patch("f", &hunk, Some(&[3]), true), format!("{head} a\n B\n+C\n"));
     }
 
     #[test]

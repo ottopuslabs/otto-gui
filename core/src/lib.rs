@@ -12,6 +12,7 @@ mod write;
 
 pub use checkpoint::Checkpoint;
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind};
+pub use staging::HunkAction;
 pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, RepoHandle};
 pub use watch::{ChangeEvent, RepoObserver};
 
