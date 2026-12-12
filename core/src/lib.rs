@@ -2,6 +2,7 @@
 
 mod ai;
 mod ai_commit;
+mod ai_conflicts;
 mod branches;
 mod checkpoint;
 mod commit;
@@ -17,6 +18,7 @@ mod watch;
 mod write;
 
 pub use ai::{AgentKind, available_agents};
+pub use ai_conflicts::{Confidence, Proposal};
 pub use branches::BranchRow;
 pub use checkpoint::Checkpoint;
 pub use conflicts::{ConflictRegion, OperationKind, OperationState, Side};
