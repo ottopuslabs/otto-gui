@@ -15,6 +15,7 @@ mod repo;
 mod staging;
 mod sync;
 mod watch;
+mod worktrees;
 mod write;
 
 pub use ai::{AgentKind, available_agents};
@@ -26,6 +27,7 @@ pub use diff::{DiffLine, FileDiff, Hunk, LineKind};
 pub use staging::HunkAction;
 pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, RepoHandle};
 pub use watch::{ChangeEvent, RepoObserver};
+pub use worktrees::WorktreeRow;
 
 uniffi::setup_scaffolding!();
 
