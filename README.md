@@ -1,15 +1,34 @@
 # Strand
 
+**English** · [Türkçe](README.tr.md)
+
 Fast, native macOS Git client built for working alongside AI coding agents.
 Rust core (gitoxide for reads, `git` CLI for writes) + SwiftUI shell.
 AI features (conflict resolution, commit messages) run through your installed
 `claude` / `codex` CLI and its existing login — no API keys.
 
-Design: [docs/DESIGN.md](docs/DESIGN.md) · Branching & releases: [docs/RELEASING.md](docs/RELEASING.md)
+Design: [docs/DESIGN.md](docs/DESIGN.md) (Turkish) · Branching & releases: [docs/RELEASING.md](docs/RELEASING.md) ·
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
 
-## Status
+## Install
 
-0.1.0 in progress (`release/0.1.0`):
+```sh
+brew install --cask __ORG__/tap/strand           # latest release
+brew install --cask __ORG__/tap/strand@beta      # newest build, release candidates included
+brew install --cask __ORG__/tap/strand@0.1.0     # one specific version
+```
+
+Or download `Strand-<version>.dmg` from [Releases](https://github.com/__ORG__/strand/releases)
+and drag Strand to Applications. Every version keeps its own release page and cask, so older
+versions stay installable.
+
+Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
+
+> **Unsigned builds.** Until releases are notarized with a Developer ID, macOS blocks the app on
+> first launch. The Homebrew cask clears the quarantine flag for you. With the DMG, open it once,
+> then choose **System Settings → Privacy & Security → Open Anyway**.
+
+## Features
 
 - **Changes:** staged / unstaged / untracked files, diff viewer; stage, unstage and discard
   whole files, single hunks or selected lines
@@ -29,12 +48,12 @@ Design: [docs/DESIGN.md](docs/DESIGN.md) · Branching & releases: [docs/RELEASIN
 - **Live refresh:** the UI follows file and ref changes (e.g. an AI agent working in the repo);
   git-ignored files such as build output are skipped
 
-## AI
+## AI and privacy
 
 Strand runs your installed **Claude Code** (`claude`) or **Codex** (`codex`) CLI headless, so it
 uses the account you are already signed in with. No API key, and the app never reads a token.
 Requests run without tools, in an empty directory, and get only what the feature needs: the
-staged diff, or the conflict regions with their context.
+staged diff, or the conflict regions with their context. Nothing is staged without your approval.
 
 Keeping code away from AI:
 
@@ -42,20 +61,11 @@ Keeping code away from AI:
 git config strand.ai false      # turn AI off for one repository
 ```
 
-Files matching `.env*`, `*.pem`, `*.key`, `id_rsa*`, `secrets/**`, `.npmrc`, `.netrc` are never
-sent. Add your own patterns, one per line, in a `.strandignore` file at the repository root.
+Files matching `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`,
+`.npmrc`, `.netrc` are never sent. Add your own patterns, one per line, in a `.strandignore` file
+at the repository root. Strand has no telemetry.
 
-## Install
-
-Download `Strand-<version>.dmg` from the GitHub Releases page and drag Strand to Applications.
-Every version stays on its release page, so an older one can be installed the same way.
-
-With Homebrew, each release carries a `strand.rb` cask: put it in your tap and run
-`brew install --cask <you>/tap/strand`.
-
-Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
-
-## Build
+## Build from source
 
 Requires Rust (stable) and Xcode 16+.
 
@@ -72,4 +82,5 @@ Real AI round trips (use your Claude login) are opt-in tests:
 ## License
 
 [Functional Source License 1.1, Apache 2.0 Future License](LICENSE.md) (FSL-1.1-ALv2).
-Free for any use except offering a competing product; each release becomes Apache-2.0 two years after it ships.
+Free for any use, including at work, except offering a competing product; each release becomes
+Apache-2.0 two years after it ships.

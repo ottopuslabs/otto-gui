@@ -1,0 +1,88 @@
+# Strand
+
+[English](README.md) · **Türkçe**
+
+AI kodlama agent'larıyla birlikte çalışmak için yapılmış hızlı, native bir macOS Git istemcisi.
+Rust çekirdek (okumalar için gitoxide, yazmalar için `git` CLI) + SwiftUI arayüz.
+AI özellikleri (conflict çözümü, commit mesajı) kurulu `claude` / `codex` CLI'ı ve onun mevcut
+oturumu üzerinden çalışır, API anahtarı gerekmez.
+
+Tasarım: [docs/DESIGN.md](docs/DESIGN.md) · Branch ve sürüm akışı: [docs/RELEASING.md](docs/RELEASING.md) (İngilizce) ·
+Katkı: [CONTRIBUTING.tr.md](CONTRIBUTING.tr.md) · Değişiklikler: [CHANGELOG.md](CHANGELOG.md)
+
+## Kurulum
+
+```sh
+brew install --cask __ORG__/tap/strand           # son sürüm
+brew install --cask __ORG__/tap/strand@beta      # release candidate'ler dahil en yeni derleme
+brew install --cask __ORG__/tap/strand@0.1.0     # belirli bir sürüm
+```
+
+Ya da [Releases](https://github.com/__ORG__/strand/releases) sayfasından `Strand-<sürüm>.dmg`
+dosyasını indirip Strand'i Applications klasörüne sürükle. Her sürümün kendi release sayfası ve
+cask'i kalır, yani eski sürümler her zaman kurulabilir.
+
+Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmış Claude Code ya da Codex CLI.
+
+> **İmzasız derlemeler.** Sürümler Developer ID ile notarize edilene kadar macOS uygulamayı ilk
+> açılışta engeller. Homebrew cask'i karantina işaretini senin yerine kaldırır. DMG ile kurduysan
+> uygulamayı bir kez aç, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç**'ı seç.
+
+## Özellikler
+
+- **Değişiklikler:** staged / unstaged / untracked dosyalar, diff görüntüleyici; dosyanın tamamını,
+  tek bir hunk'ı ya da seçili satırları stage, unstage ve discard etme
+- **Commit:** mesaj kutusu (⌘↩), amend; hook'lar ve imzalama ayarlandığı gibi çalışır
+- **Geçmiş:** tüm branch, remote ve tag'ler commit grafiğiyle
+- **Branch'ler:** checkout (remote branch'ler için takip eden branch açılır), oluşturma, silme; ahead/behind
+- **Senkronizasyon:** fetch, pull (senin `pull.rebase` / `pull.ff` ayarınla), push (ilk push'ta upstream
+  ayarlanır, force with lease)
+- **Geri al (⌥⌘Z):** push ve fetch dışındaki her işlem; discard da geri alınabilir
+- **Checkpoint'ler (⇧⌘K):** bir agent'ı çalıştırmadan önce working tree'nin anlık görüntüsünü al,
+  istediğin zaman geri yükle
+- **AI commit mesajı (⌥⌘G):** staged diff'ten, reponun kendi üslubuyla yazılır
+- **AI conflict çözümü:** her conflict bölgesi için açıklama ve güven düzeyiyle bir öneri; her dosyayı
+  stage edilmeden önce sen gözden geçirirsin. "Resolve All" tüm dosyalar için öneri hazırlar.
+- **Merge ve rebase:** branch menüsünden başlatılır; conflict'ler bölge bölge gösterilir, Continue / Abort
+- **Worktree'ler:** toolbar'daki Worktrees menüsünden her agent görevi için ayrı checkout; her biri kendi
+  penceresinde açılır, pencereler sekmelere birleşebilir
+- **Ayarlar (⌘,):** tercih edilen agent, commit-graph bakımı; Repository menüsü: AI aç/kapat, `.strandignore`
+- **Canlı yenileme:** arayüz dosya ve ref değişikliklerini izler (örneğin repoda çalışan bir AI agent);
+  build çıktısı gibi git'in yok saydığı dosyalar atlanır
+
+## AI ve gizlilik
+
+Strand kurulu **Claude Code** (`claude`) ya da **Codex** (`codex`) CLI'ını arka planda çalıştırır,
+yani zaten oturum açtığın hesabı kullanır. API anahtarı yok, uygulama hiçbir token okumaz.
+İstekler araçsız ve boş bir dizinde çalışır, yalnızca özelliğin ihtiyaç duyduğunu alır: staged diff
+ya da bağlamıyla birlikte conflict bölgeleri. Senin onayın olmadan hiçbir şey stage edilmez.
+
+Kodu AI'dan uzak tutmak için:
+
+```sh
+git config strand.ai false      # tek bir repoda AI'yı kapat
+```
+
+`.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`, `.npmrc`, `.netrc`
+ile eşleşen dosyalar asla gönderilmez. Kendi kalıplarını, satır başına bir tane olmak üzere, repo
+kökündeki `.strandignore` dosyasına ekleyebilirsin. Strand'de telemetri yok.
+
+## Kaynaktan derleme
+
+Rust (stable) ve Xcode 16+ gerekir.
+
+```sh
+./scripts/build-core.sh        # Rust core → App/StrandCoreFFI.xcframework + Swift bağlamaları
+swift run --package-path App   # ya da: open App/Package.swift
+cargo test                     # core testleri (macOS, Linux, Windows)
+./scripts/package.sh           # build/Strand.app + build/Strand-<sürüm>.dmg
+```
+
+Gerçek AI çağrısı yapan testler (Claude oturumunu kullanır) isteğe bağlıdır:
+`cargo test -p strand-core real_claude -- --ignored --nocapture`
+
+## Lisans
+
+[Functional Source License 1.1, Apache 2.0 Future License](LICENSE.md) (FSL-1.1-ALv2).
+Rakip bir ürün sunmak dışında, iş dahil her kullanım serbest; her sürüm yayımlandıktan iki yıl
+sonra Apache-2.0 olur.

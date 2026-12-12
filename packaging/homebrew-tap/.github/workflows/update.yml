@@ -1,0 +1,27 @@
+# Keeps the casks in step with the releases of <owner>/strand. Runs every 6 hours, or by hand
+# from the Actions tab right after a release.
+name: update
+on:
+  schedule: [{ cron: "17 */6 * * *" }]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC: ${{ github.repository_owner }}/strand
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./update.sh
+      - name: Commit changes
+        run: |
+          git add Casks
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update casks"
+          git push

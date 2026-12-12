@@ -15,7 +15,7 @@ main ──●──────────────────────
 - **feature/\<name\>** branches from the current `release/X.Y.Z`. Each feature lands as one merge commit.
 - **Release candidates:** tag `vX.Y.Z-rc.N` on the release branch whenever you hand out a test build.
 - **Shipping:**
-  1. Bump the version in `core/Cargo.toml`.
+  1. Bump the version in `core/Cargo.toml` and rename `Unreleased` in `CHANGELOG.md` to the version.
   2. Merge `release/X.Y.Z` into `main` with `--no-ff`.
   3. Tag `vX.Y.Z`.
   4. Delete the release branch.
@@ -37,10 +37,14 @@ git branch -d release/0.1.0
 Each pushed tag runs `.github/workflows/release.yml`:
 1. It checks that the tag matches `core/Cargo.toml`, so bump that first for the next version.
 2. It builds the universal DMG.
-3. It publishes the DMG and a filled-in `strand.rb` cask on a new GitHub Release.
+3. It publishes the DMG and a filled-in `strand.rb` cask on a new GitHub Release, with the
+   version's `CHANGELOG.md` section as the release notes (rc tags use the `X.Y.Z` section).
 
-Signing and notarization need these repository secrets. Without them the DMG is ad-hoc signed and
-Gatekeeper warns on first launch.
+The Homebrew tap (`<owner>/homebrew-tap`, sources in [packaging/homebrew-tap](../packaging/homebrew-tap))
+picks new releases up within 6 hours; run its `update` workflow from the Actions tab to do it at once.
+
+Signing and notarization need these repository secrets. Without them the DMG is ad-hoc signed,
+Gatekeeper blocks it on first launch, and the cask removes the quarantine flag after installing.
 
 | Secret | Value |
 |---|---|
@@ -57,4 +61,5 @@ Locally: `STRAND_SIGN_IDENTITY=… STRAND_NOTARY_PROFILE=… ./scripts/package.s
   `git checkout vX.Y.Z && ./scripts/package.sh`.
 - **Every tag gets its own GitHub Release** with `Strand-X.Y.Z.dmg`. The workflow only ever creates
   releases, never replaces one.
-- **Homebrew:** the cask in a tap points at one version; older versions install from their release DMG.
+- **Homebrew:** `strand` follows the latest release and `strand@beta` the newest build; every stable
+  release also gets its own `strand@X.Y.Z` cask that is never changed.
