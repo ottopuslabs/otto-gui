@@ -13,7 +13,8 @@ name = "uniffi-bindgen"
 path = "uniffi-bindgen.rs"
 
 [dependencies]
-gix = { version = "0.91", default-features = false, features = ["status", "sha1", "parallel"] }
+gix = { version = "0.91", default-features = false, features = ["status", "excludes", "sha1", "parallel"] }
+notify-debouncer-mini = "0.8"
 thiserror = "2"
 uniffi = { version = "0.33", features = ["cli"] }
 

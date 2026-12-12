@@ -18,6 +18,21 @@ struct StrandApp: App {
 
 enum Pane: Hashable { case changes, history }
 
+/// Receives watcher callbacks on a background thread and hops to the main actor.
+final class WatchBridge: RepoObserver, @unchecked Sendable {
+    private weak var model: RepoModel?
+    init(model: RepoModel) { self.model = model }
+
+    func onChange(event: ChangeEvent) {
+        Task { @MainActor [weak model] in
+            switch event {
+            case .worktree: model?.refreshStatus()
+            case .refs: model?.refresh()
+            }
+        }
+    }
+}
+
 @MainActor @Observable
 final class RepoModel {
     nonisolated static let logPage: UInt32 = 500
@@ -34,9 +49,11 @@ final class RepoModel {
 
     func open(_ path: String) {
         do {
-            repo = try RepoHandle.open(path: path)
+            let repo = try RepoHandle.open(path: path)
+            self.repo = repo
             UserDefaults.standard.set(path, forKey: "lastRepo")
             refresh()
+            try repo.watch(observer: WatchBridge(model: self))
         } catch { self.error = "\(error)" }
     }
 
@@ -52,6 +69,19 @@ final class RepoModel {
                     if let s = self.selected, !rows.contains(s) { self.selected = nil } else { self.loadDiff() }
                 case let .failure(e): self.error = "\(e)"
                 }
+            }
+        }
+    }
+
+    /// Worktree-only change: status and the open diff; history and branch can't have moved.
+    func refreshStatus() {
+        guard let repo else { return }
+        Task.detached {
+            let rows = try? repo.status()
+            await MainActor.run {
+                guard let rows else { return }
+                self.rows = rows
+                if let s = self.selected, !rows.contains(s) { self.selected = nil } else { self.loadDiff() }
             }
         }
     }
