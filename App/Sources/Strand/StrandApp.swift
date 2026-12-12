@@ -247,7 +247,6 @@ struct RepoView: View {
                         Label("History", systemImage: "clock.arrow.circlepath").tag(Pane.history)
                     }
                     BranchList(model: model) { newBranchStart = .some($0) }
-                    WorktreeList(model: model) { addingWorktree = true }
                 }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
@@ -285,6 +284,8 @@ struct RepoView: View {
                     .help("Push the current branch (⇧⌘P)")
                     .keyboardShortcut("p", modifiers: [.command, .shift])
                     .disabled(model.repo == nil || model.busy != nil)
+                    WorktreeMenu(model: model) { addingWorktree = true }
+                        .disabled(model.repo == nil)
                     Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
                         .keyboardShortcut("z", modifiers: [.command, .option])
                         .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")

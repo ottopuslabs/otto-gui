@@ -54,7 +54,9 @@ struct LogView: NSViewRepresentable {
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-            if row >= rows.count - 50 { loadMore() } // prefetch the next page before the end is reached
+            // Prefetch the next page before the end is reached. Deferred: changing the rows inside
+            // this delegate call would reload the table re-entrantly (AppKit warns, later asserts).
+            if row >= rows.count - 50 { DispatchQueue.main.async { [loadMore] in loadMore() } }
             let r = rows[row]
             switch column?.identifier.rawValue {
             case "graph":
