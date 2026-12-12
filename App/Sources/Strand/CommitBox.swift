@@ -7,7 +7,6 @@ struct CommitBox: View {
     @State private var message = ""
     @State private var amend = false
     @State private var generating = false
-    @AppStorage("preferredAgent") private var preferredAgent = "Claude"
 
     private var hasStaged: Bool { model.rows.contains(where: \.staged) }
     private var canCommit: Bool { amend || (hasStaged && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
@@ -42,9 +41,7 @@ struct CommitBox: View {
         .padding(10)
     }
 
-    private var agent: AgentKind? {
-        model.agents.first { $0.name == preferredAgent } ?? model.agents.first
-    }
+    private var agent: AgentKind? { model.preferredAgent }
 
     @ViewBuilder private var suggestButton: some View {
         if generating {
@@ -53,7 +50,7 @@ struct CommitBox: View {
             Menu {
                 ForEach(model.agents, id: \.name) { a in
                     Button("Suggest with \(a.name)") {
-                        preferredAgent = a.name
+                        model.preferredAgentName = a.name
                         suggest(a)
                     }
                 }

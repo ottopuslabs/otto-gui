@@ -52,6 +52,16 @@ final class RepoModel {
     var agents: [AgentKind] = []
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
+    /// AI proposals per conflicted file, waiting for the user's review.
+    var proposals: [String: [Proposal]] = [:]
+    /// Files the agent is working on right now.
+    var proposing: Set<String> = []
+    var preferredAgentName: String {
+        get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
+        set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
+    }
+
+    var preferredAgent: AgentKind? { agents.first { $0.name == preferredAgentName } ?? agents.first }
     /// Repository can't be read at all: replaces the content.
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
@@ -85,6 +95,7 @@ final class RepoModel {
             let operation = try? repo.operationState()
             await MainActor.run {
                 self.operation = operation
+                if operation == nil { self.proposals = [:] }
                 self.undoLabel = undo
                 self.checkpoints = checkpoints
                 self.branches = branches
@@ -171,6 +182,31 @@ final class RepoModel {
         Task.detached {
             let diff = try? repo.diffFile(row: row)
             await MainActor.run { if self.selected == row { self.diff = diff } }
+        }
+    }
+
+    /// Asks `agent` for proposals for each file, at most 4 at a time. Nothing is resolved until
+    /// the user reviews a file and clicks Resolve File.
+    func propose(_ paths: [String], with agent: AgentKind) {
+        guard let repo else { return }
+        let todo = paths.filter { !proposing.contains($0) }
+        proposing.formUnion(todo)
+        Task.detached {
+            await withTaskGroup(of: Void.self) { group in
+                for (i, path) in todo.enumerated() {
+                    if i >= 4 { await group.next() }
+                    group.addTask {
+                        let result = Result { try repo.proposeResolutions(path: path, agent: agent) }
+                        await MainActor.run {
+                            self.proposing.remove(path)
+                            switch result {
+                            case let .success(p): self.proposals[path] = p
+                            case let .failure(e): self.alert = "\(path): \(e.message)"
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
