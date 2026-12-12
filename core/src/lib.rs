@@ -1,6 +1,7 @@
 //! Strand core: platform-independent git logic. No macOS-specific code here (see docs/DESIGN.md §4.7).
 
 mod ai;
+mod ai_commit;
 mod branches;
 mod checkpoint;
 mod commit;
