@@ -4,9 +4,11 @@ mod diff;
 mod graph;
 mod ops;
 mod repo;
+mod watch;
 
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind};
 pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, RepoHandle};
+pub use watch::{ChangeEvent, RepoObserver};
 
 uniffi::setup_scaffolding!();
 

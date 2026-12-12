@@ -1,6 +1,9 @@
 //! Read side: gix, except diffs (git CLI, see ops.rs). Writes go through the `git` CLI.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use gix::{
     ObjectId,
@@ -13,6 +16,7 @@ use crate::{
     diff::{self, FileDiff},
     graph::Lanes,
     ops::git,
+    watch::{self, RepoObserver},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -59,6 +63,7 @@ pub struct LogRow {
 #[derive(uniffi::Object)]
 pub struct RepoHandle {
     repo: gix::ThreadSafeRepository,
+    watcher: Mutex<Option<watch::Watcher>>,
 }
 
 #[uniffi::export]
@@ -66,12 +71,20 @@ impl RepoHandle {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let repo = gix::ThreadSafeRepository::discover(&path).map_err(CoreError::git)?;
-        Ok(Arc::new(Self { repo }))
+        Ok(Arc::new(Self { repo, watcher: Mutex::new(None) }))
     }
 
     pub fn workdir(&self) -> String {
         let r = self.repo.to_thread_local();
         r.workdir().unwrap_or(r.git_dir()).display().to_string()
+    }
+
+    /// Calls `observer` (from a background thread) whenever the repository changes on disk.
+    /// Replaces any previous observer; stops when this handle is dropped.
+    pub fn watch(&self, observer: Arc<dyn RepoObserver>) -> Result<(), CoreError> {
+        let w = watch::start(self.repo.clone(), observer)?;
+        *self.watcher.lock().unwrap_or_else(|e| e.into_inner()) = Some(w);
+        Ok(())
     }
 
     /// Diff of one row from `status()`: index↔HEAD when staged, worktree↔index otherwise.

@@ -135,3 +135,43 @@ fn diff_file_for_unstaged_staged_and_untracked() {
     assert_eq!(kinds(untracked), vec![(Added, s("hello"))]);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn watch_reports_worktree_and_refs_but_not_ignored_files() {
+    use std::{
+        sync::{Arc, Mutex, mpsc},
+        time::Duration,
+    };
+    use strand_core::{ChangeEvent, RepoObserver};
+
+    struct Tx(Mutex<mpsc::Sender<ChangeEvent>>);
+    impl RepoObserver for Tx {
+        fn on_change(&self, event: ChangeEvent) {
+            let _ = self.0.lock().unwrap().send(event);
+        }
+    }
+
+    let tmp = fresh_repo("watch");
+    fs::write(tmp.join(".gitignore"), "target/\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    fs::create_dir_all(tmp.join("target/debug")).unwrap();
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let (tx, rx) = mpsc::channel();
+    repo.watch(Arc::new(Tx(Mutex::new(tx)))).unwrap();
+    std::thread::sleep(Duration::from_millis(300)); // let the watcher settle
+    while rx.try_recv().is_ok() {}
+
+    fs::write(tmp.join("target/debug/out.bin"), "build output").unwrap();
+    assert!(rx.recv_timeout(Duration::from_millis(800)).is_err(), "ignored file must not trigger a refresh");
+
+    fs::write(tmp.join("a.txt"), "hi").unwrap();
+    assert_eq!(rx.recv_timeout(Duration::from_secs(3)), Ok(ChangeEvent::Worktree));
+
+    git(&tmp, &["add", "a.txt"]);
+    git(&tmp, &["commit", "-q", "-m", "add a"]);
+    let got: Vec<_> = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(2)).ok()).collect();
+    assert!(got.contains(&ChangeEvent::Refs), "commit must report Refs, got {got:?}");
+    fs::remove_dir_all(&tmp).unwrap();
+}
