@@ -1,0 +1,15 @@
+name: Feature request / Özellik isteği
+description: Suggest an idea / Bir fikir öner
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / Ne yapmaya çalışıyorsun?
+      description: The workflow or problem, not only the solution. / Yalnızca çözümü değil, iş akışını ya da sorunu anlat.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea / Fikir
