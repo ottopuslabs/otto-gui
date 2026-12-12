@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn write_waits_for_a_foreign_index_lock_then_gives_up() {
-        let dir = std::env::temp_dir().join(format!("strand-lock-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("graft-lock-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         git(&dir, &["init", "-q"], &[]).unwrap();

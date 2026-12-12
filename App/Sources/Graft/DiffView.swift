@@ -1,4 +1,4 @@
-import StrandCore
+import GraftCore
 import SwiftUI
 
 /// Unified diff of one file with per-hunk actions. Click +/- lines to act on just those lines.

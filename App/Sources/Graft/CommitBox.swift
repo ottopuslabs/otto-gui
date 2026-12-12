@@ -1,4 +1,4 @@
-import StrandCore
+import GraftCore
 import SwiftUI
 
 /// Message field + Commit button under the file list. ⌘↩ commits.

@@ -1,5 +1,5 @@
 import AppKit
-import StrandCore
+import GraftCore
 import SwiftUI
 
 extension LogRow: Identifiable {}

@@ -1,5 +1,5 @@
 import AppKit
-import StrandCore
+import GraftCore
 import SwiftUI
 
 /// Toolbar menu with the repository's worktrees: open one in its own window (and window tab),

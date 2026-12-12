@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security issue / Güvenlik sorunu
-    url: https://github.com/__ORG__/strand/security/advisories/new
+    url: https://github.com/graftgit/graft/security/advisories/new
     about: Report privately / Gizli olarak bildir

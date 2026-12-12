@@ -1,5 +1,5 @@
 import AppKit
-import StrandCore
+import GraftCore
 import SwiftUI
 
 /// One conflicted file: each region shows ours | theirs and an editable result.

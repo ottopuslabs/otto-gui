@@ -1,4 +1,4 @@
-//! Operation log for undo: one JSON line per write in `<git-dir>/strand/oplog.jsonl`.
+//! Operation log for undo: one JSON line per write in `<git-dir>/graft/oplog.jsonl`.
 //! Each entry carries the git commands that invert it, computed before the write ran.
 
 use std::{
@@ -24,7 +24,7 @@ pub struct Entry {
 }
 
 fn file(git_dir: &Path) -> PathBuf {
-    git_dir.join("strand").join("oplog.jsonl")
+    git_dir.join("graft").join("oplog.jsonl")
 }
 
 fn io(e: std::io::Error) -> CoreError {
@@ -48,7 +48,7 @@ fn write_all(git_dir: &Path, entries: &[Entry]) -> Result<(), CoreError> {
 }
 
 pub fn record(git_dir: &Path, op: &str, undo: Vec<Vec<String>>) -> Result<(), CoreError> {
-    fs::create_dir_all(git_dir.join("strand")).map_err(io)?;
+    fs::create_dir_all(git_dir.join("graft")).map_err(io)?;
     let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default();
     let entry = Entry { ts, op: op.to_string(), undo };
     let mut f = fs::OpenOptions::new().create(true).append(true).open(file(git_dir)).map_err(io)?;
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn record_last_pop_and_cap() {
-        let dir = std::env::temp_dir().join(format!("strand-oplog-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("graft-oplog-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(last(&dir), None);
 

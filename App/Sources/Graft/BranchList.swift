@@ -1,4 +1,4 @@
-import StrandCore
+import GraftCore
 import SwiftUI
 
 /// Sidebar sections for local and remote branches.
