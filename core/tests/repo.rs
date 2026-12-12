@@ -342,3 +342,61 @@ fn commit_amend_hooks_and_undo() {
     assert_eq!(head(), first);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn branches_list_checkout_create_delete_with_undo() {
+    // A bare "origin" with main + feat, cloned locally.
+    let base = fresh_repo("branches-origin");
+    fs::write(base.join("a.txt"), "a").unwrap();
+    git(&base, &["add", "."]);
+    git(&base, &["commit", "-q", "-m", "init"]);
+    git(&base, &["branch", "feat"]);
+    let origin = base.with_extension("git");
+    let tmp = base.with_extension("clone");
+    let _ = fs::remove_dir_all(&origin);
+    let _ = fs::remove_dir_all(&tmp);
+    let parent = base.parent().unwrap();
+    git(parent, &["clone", "-q", "--bare", base.to_str().unwrap(), origin.to_str().unwrap()]);
+    git(parent, &["clone", "-q", origin.to_str().unwrap(), tmp.to_str().unwrap()]);
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let names = || repo.branches().unwrap().into_iter().map(|b| (b.name, b.remote, b.is_head)).collect::<Vec<_>>();
+    let s = |n: &str| n.to_string();
+    assert_eq!(names(), vec![(s("main"), false, true), (s("origin/feat"), true, false), (s("origin/main"), true, false)]);
+
+    // Local commit: main is 1 ahead of origin/main.
+    fs::write(tmp.join("b.txt"), "b").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "local"]);
+    let main = repo.branches().unwrap().into_iter().find(|b| b.name == "main").unwrap();
+    assert_eq!((main.upstream.as_deref(), main.ahead, main.behind), (Some("origin/main"), 1, 0));
+
+    // Checkout a remote branch: creates a tracking local branch; undo removes it again.
+    repo.checkout("origin/feat".into(), true).unwrap();
+    assert_eq!(repo.head_name().unwrap(), "feat");
+    repo.undo().unwrap();
+    assert_eq!(repo.head_name().unwrap(), "main");
+    assert!(!names().contains(&(s("feat"), false, false)));
+
+    // Create + switch, undo goes back and deletes it.
+    repo.create_branch("topic".into(), None, true).unwrap();
+    assert_eq!(repo.head_name().unwrap(), "topic");
+    repo.undo().unwrap();
+    assert_eq!(repo.head_name().unwrap(), "main");
+    assert!(names().iter().all(|(n, _, _)| n != "topic"));
+
+    // Unmerged branch: plain delete is refused, force works, undo restores it at the same commit.
+    repo.create_branch("wip".into(), None, true).unwrap();
+    fs::write(tmp.join("c.txt"), "c").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "wip"]);
+    let wip = git_out(&tmp, &["rev-parse", "wip"]);
+    repo.checkout("main".into(), false).unwrap();
+    assert!(repo.delete_branch("wip".into(), false).unwrap_err().to_string().contains("not fully merged"));
+    repo.delete_branch("wip".into(), true).unwrap();
+    assert_eq!(repo.undo().unwrap(), "Delete Branch wip");
+    assert_eq!(git_out(&tmp, &["rev-parse", "wip"]), wip);
+    for d in [&base, &origin, &tmp] {
+        fs::remove_dir_all(d).unwrap();
+    }
+}
