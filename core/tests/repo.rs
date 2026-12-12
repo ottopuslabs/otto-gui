@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path, process::Command};
 
-use strand_core::{ChangeKind::*, ChangeRow, RepoHandle};
+use graft_core::{ChangeKind::*, ChangeRow, RepoHandle};
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
@@ -20,14 +20,14 @@ fn git_out(dir: &Path, args: &[&str]) -> String {
 }
 
 fn fresh_repo(name: &str) -> std::path::PathBuf {
-    let tmp = std::env::temp_dir().join(format!("strand-{name}-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("graft-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
     git(&tmp, &["init", "-q", "-b", "main"]);
     tmp
 }
 
-fn row(path: &str, kind: strand_core::ChangeKind, staged: bool) -> ChangeRow {
+fn row(path: &str, kind: graft_core::ChangeKind, staged: bool) -> ChangeRow {
     ChangeRow { path: path.into(), kind, staged }
 }
 
@@ -109,7 +109,7 @@ fn log_covers_all_refs_with_graph_and_paging() {
 
 #[test]
 fn diff_file_for_unstaged_staged_and_untracked() {
-    use strand_core::LineKind::*;
+    use graft_core::LineKind::*;
     let tmp = fresh_repo("diff");
     fs::write(tmp.join("f.txt"), "one\ntwo\nthree\n").unwrap();
     git(&tmp, &["add", "."]);
@@ -120,7 +120,7 @@ fn diff_file_for_unstaged_staged_and_untracked() {
     fs::write(tmp.join("new file.txt"), "hello\n").unwrap();
 
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
-    let kinds = |d: strand_core::FileDiff| -> Vec<_> {
+    let kinds = |d: graft_core::FileDiff| -> Vec<_> {
         d.hunks.into_iter().flat_map(|h| h.lines).map(|l| (l.kind, l.text)).collect()
     };
     let s = |t: &str| t.to_string();
@@ -142,7 +142,7 @@ fn watch_reports_worktree_and_refs_but_not_ignored_files() {
         sync::{Arc, Mutex, mpsc},
         time::Duration,
     };
-    use strand_core::{ChangeEvent, RepoObserver};
+    use graft_core::{ChangeEvent, RepoObserver};
 
     struct Tx(Mutex<mpsc::Sender<ChangeEvent>>);
     impl RepoObserver for Tx {
@@ -249,7 +249,7 @@ fn stage_unstage_discard_files_with_undo() {
 
 #[test]
 fn stage_unstage_discard_hunks_and_lines() {
-    use strand_core::{HunkAction::*, LineKind};
+    use graft_core::{HunkAction::*, LineKind};
     let tmp = fresh_repo("hunks");
     let lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
     fs::write(tmp.join("f.txt"), lines.join("\n") + "\n").unwrap();
@@ -460,12 +460,12 @@ fn fetch_pull_push_between_two_clones() {
 
 /// A fake agent: a shell script that checks what it was sent and answers with fixed JSON.
 #[cfg(unix)]
-fn fake_agent(name: &str, body: &str) -> strand_core::AgentKind {
+fn fake_agent(name: &str, body: &str) -> graft_core::AgentKind {
     use std::os::unix::fs::PermissionsExt;
-    let path = std::env::temp_dir().join(format!("strand-agent-{name}-{}.sh", std::process::id()));
+    let path = std::env::temp_dir().join(format!("graft-agent-{name}-{}.sh", std::process::id()));
     fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-    strand_core::AgentKind::Custom { command: path.display().to_string() }
+    graft_core::AgentKind::Custom { command: path.display().to_string() }
 }
 
 #[cfg(unix)]
@@ -501,7 +501,7 @@ JSON"#,
 }
 
 /// Real Claude through the user's login. Run by hand:
-/// `cargo test -p strand-core --test repo real_claude -- --ignored --nocapture`
+/// `cargo test -p graft-core --test repo real_claude -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn real_claude_commit_message() {
@@ -512,7 +512,7 @@ fn real_claude_commit_message() {
     fs::write(tmp.join("calc.py"), "def add(a, b):\n    return a + b\n\n\ndef div(a, b):\n    if b == 0:\n        raise ZeroDivisionError(\"b must not be 0\")\n    return a / b\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.stage(vec!["calc.py".into()]).unwrap();
-    let msg = repo.suggest_commit_message(strand_core::AgentKind::Claude).unwrap();
+    let msg = repo.suggest_commit_message(graft_core::AgentKind::Claude).unwrap();
     println!("---\n{msg}\n---");
     assert!(msg.lines().next().unwrap().len() <= 72);
     fs::remove_dir_all(&tmp).unwrap();
@@ -541,7 +541,7 @@ fn conflicting_repo(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn merge_conflicts_resolve_continue_and_undo() {
-    use strand_core::{OperationKind, Side};
+    use graft_core::{OperationKind, Side};
     let tmp = conflicting_repo("conflicts");
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     let read = |p: &str| fs::read_to_string(tmp.join(p)).unwrap();
@@ -596,7 +596,7 @@ fn merge_conflicts_resolve_continue_and_undo() {
 #[cfg(unix)]
 #[test]
 fn ai_proposals_for_conflicts_with_fake_agent() {
-    use strand_core::Confidence;
+    use graft_core::Confidence;
     let tmp = conflicting_repo("ai-conflicts");
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.merge("feature".into()).unwrap();
@@ -630,7 +630,7 @@ esac"#,
 }
 
 /// Real Claude through the user's login. Run by hand:
-/// `cargo test -p strand-core --test repo real_claude -- --ignored --nocapture`
+/// `cargo test -p graft-core --test repo real_claude -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn real_claude_resolves_a_conflict() {
@@ -650,7 +650,7 @@ fn real_claude_resolves_a_conflict() {
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.merge("feature".into()).unwrap();
 
-    let proposals = repo.propose_resolutions("app.py".into(), strand_core::AgentKind::Claude).unwrap();
+    let proposals = repo.propose_resolutions("app.py".into(), graft_core::AgentKind::Claude).unwrap();
     for (i, p) in proposals.iter().enumerate() {
         println!("--- region {i} ({:?}) {}\n{}", p.confidence, p.explanation, p.resolution.as_deref().unwrap_or("<none>"));
     }
@@ -715,7 +715,7 @@ fn ai_setting_and_commit_graph_maintenance() {
     assert!(repo.ai_enabled().unwrap());
     repo.set_ai_enabled(false).unwrap();
     assert!(!repo.ai_enabled().unwrap());
-    assert_eq!(git_out(&tmp, &["config", "--local", "strand.ai"]).trim(), "false");
+    assert_eq!(git_out(&tmp, &["config", "--local", "graft.ai"]).trim(), "false");
     repo.set_ai_enabled(true).unwrap();
     assert!(repo.ai_enabled().unwrap());
 

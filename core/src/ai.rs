@@ -22,13 +22,13 @@ pub enum AgentKind {
     /// OpenAI Codex CLI: `codex exec`.
     Codex,
     /// Any command that reads the prompt on stdin and prints the JSON answer on stdout.
-    /// The schema is passed in STRAND_SCHEMA. Used by tests; also a hook for local models.
+    /// The schema is passed in GRAFT_SCHEMA. Used by tests; also a hook for local models.
     Custom { command: String },
 }
 
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Files never sent to an agent, in addition to `.strandignore` at the repository root.
+/// Files never sent to an agent, in addition to `.graftignore` at the repository root.
 const DENY: &[&str] = &["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/*.p12", "**/id_rsa*", "**/id_ed25519*", "**/secrets/**", "**/.npmrc", "**/.netrc"];
 
 fn agent_err(msg: impl Into<String>) -> CoreError {
@@ -46,12 +46,12 @@ fn user_path() -> &'static str {
         }
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
         Command::new(shell)
-            .args(["-ilc", "printf '\\n__STRAND_PATH__%s' \"$PATH\""])
+            .args(["-ilc", "printf '\\n__GRAFT_PATH__%s' \"$PATH\""])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()
             .ok()
-            .and_then(|o| String::from_utf8_lossy(&o.stdout).rsplit_once("__STRAND_PATH__").map(|(_, p)| p.trim().to_string()))
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).rsplit_once("__GRAFT_PATH__").map(|(_, p)| p.trim().to_string()))
             .filter(|p| !p.is_empty())
             .map(|p| format!("{p}:{inherited}"))
             .unwrap_or(inherited)
@@ -72,13 +72,13 @@ pub fn available_agents() -> Vec<AgentKind> {
         .collect()
 }
 
-/// Refuses if AI is off for this repository (`git config strand.ai false`) or any path is
-/// on the deny list / in `.strandignore`.
+/// Refuses if AI is off for this repository (`git config graft.ai false`) or any path is
+/// on the deny list / in `.graftignore`.
 pub(crate) fn guard(workdir: &Path, paths: &[&str]) -> Result<(), CoreError> {
-    if git(workdir, &["config", "--bool", "strand.ai"], &[1])?.trim() == "false" {
-        return Err(agent_err("AI is turned off for this repository (git config strand.ai false)"));
+    if git(workdir, &["config", "--bool", "graft.ai"], &[1])?.trim() == "false" {
+        return Err(agent_err("AI is turned off for this repository (git config graft.ai false)"));
     }
-    let extra = std::fs::read_to_string(workdir.join(".strandignore")).unwrap_or_default();
+    let extra = std::fs::read_to_string(workdir.join(".graftignore")).unwrap_or_default();
     let patterns: Vec<String> = DENY
         .iter()
         .map(|p| p.to_string())
@@ -128,7 +128,7 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
         }
         AgentKind::Custom { command } => {
             let mut c = Command::new(command);
-            c.env("STRAND_SCHEMA", &schema_text);
+            c.env("GRAFT_SCHEMA", &schema_text);
             c
         }
     };
@@ -205,7 +205,7 @@ fn extract_json(text: &str) -> Option<Value> {
 fn tempdir() -> Result<PathBuf, CoreError> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!("strand-agent-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("graft-agent-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&dir).map_err(|e| agent_err(e.to_string()))?;
     Ok(dir)
 }
@@ -216,7 +216,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     fn script(name: &str, body: &str) -> String {
-        let path = std::env::temp_dir().join(format!("strand-fake-{name}-{}.sh", std::process::id()));
+        let path = std::env::temp_dir().join(format!("graft-fake-{name}-{}.sh", std::process::id()));
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path.display().to_string()
@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn custom_agent_gets_prompt_and_schema_and_answers() {
         // Echo back the prompt and the schema's title, wrapped in a code fence like a chatty model.
-        let cmd = script("echo", r#"p=$(cat); printf '```json\n{"prompt":"%s","title":%s}\n```' "$p" "$(echo "$STRAND_SCHEMA" | sed 's/.*"title":\("[^"]*"\).*/\1/')""#);
+        let cmd = script("echo", r#"p=$(cat); printf '```json\n{"prompt":"%s","title":%s}\n```' "$p" "$(echo "$GRAFT_SCHEMA" | sed 's/.*"title":\("[^"]*"\).*/\1/')""#);
         let schema = serde_json::json!({"title": "t1", "type": "object"});
         let v = ask(&AgentKind::Custom { command: cmd }, "hello", &schema).unwrap();
         assert_eq!(v, serde_json::json!({"prompt": "hello", "title": "t1"}));
@@ -258,8 +258,8 @@ mod tests {
     }
 
     #[test]
-    fn guard_blocks_secrets_strandignore_and_disabled_repos() {
-        let dir = std::env::temp_dir().join(format!("strand-guard-{}", std::process::id()));
+    fn guard_blocks_secrets_graftignore_and_disabled_repos() {
+        let dir = std::env::temp_dir().join(format!("graft-guard-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         git(&dir, &["init", "-q"], &[]).unwrap();
@@ -267,23 +267,23 @@ mod tests {
         for secret in [".env", "config/.env.production", "certs/server.pem", "deploy/secrets/token.txt"] {
             assert!(guard(&dir, &[secret]).is_err(), "{secret} must be blocked");
         }
-        std::fs::write(dir.join(".strandignore"), "# company code\ninternal/**\n*.sql\n").unwrap();
+        std::fs::write(dir.join(".graftignore"), "# company code\ninternal/**\n*.sql\n").unwrap();
         assert!(guard(&dir, &["internal/billing.rs"]).is_err());
         assert!(guard(&dir, &["db/schema.sql"]).is_err());
         assert!(guard(&dir, &["src/internal.rs"]).is_ok());
-        git(&dir, &["config", "strand.ai", "false"], &[]).unwrap();
+        git(&dir, &["config", "graft.ai", "false"], &[]).unwrap();
         assert!(guard(&dir, &["src/main.rs"]).unwrap_err().to_string().contains("turned off"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Real round trip through the installed `claude` and the user's login. Run by hand:
-    /// `cargo test -p strand-core real_claude -- --ignored`
+    /// `cargo test -p graft-core real_claude -- --ignored`
     #[test]
     #[ignore]
     fn real_claude_round_trip() {
         assert!(available_agents().contains(&AgentKind::Claude), "claude not found on the login-shell PATH");
         let schema = serde_json::json!({"type":"object","properties":{"word":{"type":"string"}},"required":["word"]});
-        let v = ask(&AgentKind::Claude, "Answer with word = \"strand\".", &schema).unwrap();
-        assert_eq!(v["word"], "strand");
+        let v = ask(&AgentKind::Claude, "Answer with word = \"graft\".", &schema).unwrap();
+        assert_eq!(v["word"], "graft");
     }
 }

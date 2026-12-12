@@ -1,4 +1,4 @@
-//! Per-repository settings live in the repository's own git config (`strand.*`), so they travel
+//! Per-repository settings live in the repository's own git config (`graft.*`), so they travel
 //! with the clone's .git and need no app database.
 
 use std::time::{Duration, SystemTime};
@@ -13,14 +13,14 @@ const GRAPH_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[uniffi::export]
 impl RepoHandle {
-    /// False once `git config strand.ai false` is set for this repository.
+    /// False once `git config graft.ai false` is set for this repository.
     pub fn ai_enabled(&self) -> Result<bool, CoreError> {
-        Ok(git(&self.workdir_path()?, &["config", "--bool", "strand.ai"], &[1])?.trim() != "false")
+        Ok(git(&self.workdir_path()?, &["config", "--bool", "graft.ai"], &[1])?.trim() != "false")
     }
 
     pub fn set_ai_enabled(&self, enabled: bool) -> Result<(), CoreError> {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
-        git_write(&self.workdir_path()?, &["config", "--local", "--bool", "strand.ai", if enabled { "true" } else { "false" }], None).map(drop)
+        git_write(&self.workdir_path()?, &["config", "--local", "--bool", "graft.ai", if enabled { "true" } else { "false" }], None).map(drop)
     }
 
     /// Background upkeep for large histories: writes the commit-graph (with changed-path filters)

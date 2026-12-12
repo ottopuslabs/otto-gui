@@ -1,9 +1,9 @@
 import AppKit
-import StrandCore
+import GraftCore
 import SwiftUI
 
 @main
-struct StrandApp: App {
+struct GraftApp: App {
     init() {
         // Needed when launched via `swift run` without an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
@@ -56,7 +56,7 @@ final class RepoModel {
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
     var worktrees: [WorktreeRow] = []
-    /// `git config strand.ai` for this repository.
+    /// `git config graft.ai` for this repository.
     var aiEnabled = true
     /// AI proposals per conflicted file, waiting for the user's review.
     var proposals: [String: [Proposal]] = [:]
@@ -268,7 +268,7 @@ struct RepoView: View {
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } detail: {
             content
-                .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Strand")
+                .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
                 .navigationSubtitle(model.branch)
                 .toolbar {
                     Button("Open", systemImage: "folder.badge.plus") { picking = true }

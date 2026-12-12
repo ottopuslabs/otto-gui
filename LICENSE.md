@@ -6,7 +6,7 @@ FSL-1.1-ALv2
 
 ## Notice
 
-Copyright 2026 Strand contributors
+Copyright 2026 Graft contributors
 
 ## Terms and Conditions
 

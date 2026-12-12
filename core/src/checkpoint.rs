@@ -1,5 +1,5 @@
 //! Checkpoints: full working-tree snapshots (tracked + untracked, minus ignored) stored as commits
-//! under refs/strand/checkpoints/*. Taken without touching the real index or the working tree,
+//! under refs/graft/checkpoints/*. Taken without touching the real index or the working tree,
 //! so they are safe while an agent is working. Discard takes one automatically.
 
 use std::{
@@ -15,7 +15,7 @@ use crate::{
     write::argv,
 };
 
-const PREFIX: &str = "refs/strand/checkpoints/";
+const PREFIX: &str = "refs/graft/checkpoints/";
 const KEEP: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -28,7 +28,7 @@ pub struct Checkpoint {
 
 /// Snapshots the working tree into a checkpoint commit and returns its id.
 pub(crate) fn snapshot(workdir: &Path, git_dir: &Path, label: &str) -> Result<String, CoreError> {
-    let tmp = git_dir.join("strand").join("checkpoint.index");
+    let tmp = git_dir.join("graft").join("checkpoint.index");
     fs::create_dir_all(tmp.parent().unwrap()).map_err(|e| CoreError::Git { msg: format!("checkpoint: {e}") })?;
     let _ = fs::remove_file(&tmp);
     // Start from the real index so unchanged files are not re-hashed.
@@ -36,10 +36,10 @@ pub(crate) fn snapshot(workdir: &Path, git_dir: &Path, label: &str) -> Result<St
     let env: [(&str, &OsStr); 5] = [
         ("GIT_INDEX_FILE", tmp.as_os_str()),
         // Checkpoints are internal: don't depend on user.name / user.email being configured.
-        ("GIT_AUTHOR_NAME", OsStr::new("Strand")),
-        ("GIT_AUTHOR_EMAIL", OsStr::new("strand@localhost")),
-        ("GIT_COMMITTER_NAME", OsStr::new("Strand")),
-        ("GIT_COMMITTER_EMAIL", OsStr::new("strand@localhost")),
+        ("GIT_AUTHOR_NAME", OsStr::new("Graft")),
+        ("GIT_AUTHOR_EMAIL", OsStr::new("graft@localhost")),
+        ("GIT_COMMITTER_NAME", OsStr::new("Graft")),
+        ("GIT_COMMITTER_EMAIL", OsStr::new("graft@localhost")),
     ];
     let result = (|| {
         git_write_env(workdir, &["add", "-A"], None, &env)?;

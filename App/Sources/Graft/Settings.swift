@@ -1,5 +1,5 @@
 import AppKit
-import StrandCore
+import GraftCore
 import SwiftUI
 
 /// ⌘, — app-wide preferences. Per-repository ones live in the Repository menu (stored in the repo's git config).
@@ -24,7 +24,7 @@ struct SettingsView: View {
                             ProgressView().controlSize(.small)
                         }
                     }
-                    Text("Strand runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
+                    Text("Graft runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Performance") {
@@ -43,7 +43,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("What is never sent") {
-                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .strandignore.")
+                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .graftignore.")
                     Text("Turn AI off for a repository: Repository ▸ Allow AI in This Repository.")
                         .foregroundStyle(.secondary)
                 }
@@ -72,11 +72,11 @@ struct RepositoryCommands: Commands {
                 set: { on in model?.perform { try $0.setAiEnabled(enabled: on) } }
             ))
             .disabled(model?.repo == nil)
-            Button("Edit .strandignore…") {
+            Button("Edit .graftignore…") {
                 guard let repo = model?.repo else { return }
-                let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".strandignore")
+                let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".graftignore")
                 if !FileManager.default.fileExists(atPath: url.path) {
-                    try? "# Files Strand never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
+                    try? "# Files Graft never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
                 }
                 NSWorkspace.shared.open(url)
             }

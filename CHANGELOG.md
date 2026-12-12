@@ -13,6 +13,6 @@ First release.
 - Branches: checkout, create, delete, merge, rebase; fetch, pull, push (force with lease)
 - Undo for every local operation, and checkpoints of the working tree
 - AI commit messages and AI conflict resolution through the installed `claude` / `codex` CLI
-- Per-repository AI switch, `.strandignore` and a built-in deny list for secrets
+- Per-repository AI switch, `.graftignore` and a built-in deny list for secrets
 - Worktrees, one window per repository, Settings
 - Universal DMG and Homebrew cask
