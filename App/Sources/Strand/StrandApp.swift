@@ -26,6 +26,8 @@ final class RepoModel {
     var branch = ""
     var rows: [ChangeRow] = []
     var log: [LogRow] = []
+    var selected: ChangeRow? { didSet { if selected != oldValue { loadDiff() } } }
+    var diff: FileDiff?
     var error: String?
     private var logLoading = false
     private var logDone = false
@@ -47,9 +49,18 @@ final class RepoModel {
                 case let .success((branch, rows, log)):
                     self.branch = branch; self.rows = rows; self.log = log; self.error = nil
                     self.logDone = log.count < Self.logPage
+                    if let s = self.selected, !rows.contains(s) { self.selected = nil } else { self.loadDiff() }
                 case let .failure(e): self.error = "\(e)"
                 }
             }
+        }
+    }
+
+    func loadDiff() {
+        guard let repo, let row = selected else { diff = nil; return }
+        Task.detached {
+            let diff = try? repo.diffFile(row: row)
+            await MainActor.run { if self.selected == row { self.diff = diff } }
         }
     }
 
@@ -125,9 +136,17 @@ struct RepoView: View {
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
-            List {
-                section("Staged", model.rows.filter(\.staged))
-                section("Changes", model.rows.filter { !$0.staged })
+            HSplitView {
+                List(selection: $model.selected) {
+                    section("Staged", model.rows.filter(\.staged))
+                    section("Changes", model.rows.filter { !$0.staged })
+                }
+                .frame(minWidth: 220, idealWidth: 280, maxWidth: 420)
+                Group {
+                    if let diff = model.diff { DiffView(diff: diff) }
+                    else { ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass") }
+                }
+                .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -138,6 +157,7 @@ struct RepoView: View {
                 ForEach(rows, id: \.self) { row in
                     Label(row.path, systemImage: row.kind.symbol)
                         .foregroundStyle(row.kind.tint, .primary)
+                        .tag(row)
                 }
             }
         }

@@ -106,3 +106,32 @@ fn log_covers_all_refs_with_graph_and_paging() {
     assert_eq!(paged, rows);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn diff_file_for_unstaged_staged_and_untracked() {
+    use strand_core::LineKind::*;
+    let tmp = fresh_repo("diff");
+    fs::write(tmp.join("f.txt"), "one\ntwo\nthree\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    fs::write(tmp.join("f.txt"), "one\n2\nthree\n").unwrap();
+    git(&tmp, &["add", "f.txt"]);
+    fs::write(tmp.join("f.txt"), "one\n2\nthree\nfour\n").unwrap();
+    fs::write(tmp.join("new file.txt"), "hello\n").unwrap();
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let kinds = |d: strand_core::FileDiff| -> Vec<_> {
+        d.hunks.into_iter().flat_map(|h| h.lines).map(|l| (l.kind, l.text)).collect()
+    };
+    let s = |t: &str| t.to_string();
+
+    let staged = repo.diff_file(row("f.txt", Modified, true)).unwrap();
+    assert_eq!(kinds(staged), vec![(Context, s("one")), (Removed, s("two")), (Added, s("2")), (Context, s("three"))]);
+
+    let unstaged = repo.diff_file(row("f.txt", Modified, false)).unwrap();
+    assert_eq!(kinds(unstaged), vec![(Context, s("one")), (Context, s("2")), (Context, s("three")), (Added, s("four"))]);
+
+    let untracked = repo.diff_file(row("new file.txt", Untracked, false)).unwrap();
+    assert_eq!(kinds(untracked), vec![(Added, s("hello"))]);
+    fs::remove_dir_all(&tmp).unwrap();
+}
