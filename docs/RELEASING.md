@@ -23,8 +23,38 @@ main ──●──────────────────────
   1. Create `release/X.Y.(Z+1)` from tag `vX.Y.Z`.
   2. Apply the same flow.
 
+## Shipping a version, step by step
+
+```sh
+git switch release/0.1.0
+git tag v0.1.0-rc.1 && git push origin release/0.1.0 v0.1.0-rc.1   # test build (prerelease)
+# …fixes land as feature/fix branches merged into release/0.1.0, more rc tags as needed…
+git switch main && git merge --no-ff release/0.1.0
+git tag v0.1.0 && git push origin main v0.1.0                       # the release
+git branch -d release/0.1.0
+```
+
+Each pushed tag runs `.github/workflows/release.yml`:
+1. It checks that the tag matches `core/Cargo.toml`, so bump that first for the next version.
+2. It builds the universal DMG.
+3. It publishes the DMG and a filled-in `strand.rb` cask on a new GitHub Release.
+
+Signing and notarization need these repository secrets. Without them the DMG is ad-hoc signed and
+Gatekeeper warns on first launch.
+
+| Secret | Value |
+|---|---|
+| `MACOS_CERT_P12` | base64 of a *Developer ID Application* certificate exported as .p12 |
+| `MACOS_CERT_PASSWORD` | the .p12 password |
+| `MACOS_SIGN_IDENTITY` | e.g. `Developer ID Application: Your Name (TEAMID)` |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | for `notarytool` (app-specific password) |
+
+Locally: `STRAND_SIGN_IDENTITY=… STRAND_NOTARY_PROFILE=… ./scripts/package.sh 0.1.0`.
+
 ## Old versions stay installable
 
-- **Tags are never moved or deleted.** Every `vX.Y.Z` stays buildable with `git checkout vX.Y.Z && ./scripts/build-core.sh && swift build -c release --package-path App`.
-- **Every tag gets a GitHub Release** with its own notarized `Strand-X.Y.Z.dmg`. The release workflow lands in M4. Release assets are never replaced.
-- **Homebrew:** `brew install --cask strand` installs the latest release. An older one is installed from its GitHub Release DMG.
+- **Tags are never moved or deleted.** Every `vX.Y.Z` stays buildable with
+  `git checkout vX.Y.Z && ./scripts/package.sh`.
+- **Every tag gets its own GitHub Release** with `Strand-X.Y.Z.dmg`. The workflow only ever creates
+  releases, never replaces one.
+- **Homebrew:** the cask in a tap points at one version; older versions install from their release DMG.
