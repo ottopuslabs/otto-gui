@@ -1,0 +1,143 @@
+import AppKit
+import StrandCore
+import SwiftUI
+
+extension LogRow: Identifiable {}
+
+/// Commit history with graph. NSTableView: SwiftUI Table pads cells, which breaks graph lines between rows.
+struct LogView: NSViewRepresentable {
+    let rows: [LogRow]
+    let loadMore: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let table = NSTableView()
+        table.style = .fullWidth
+        table.rowHeight = Coordinator.rowHeight
+        table.intercellSpacing = .zero
+        table.usesAlternatingRowBackgroundColors = true
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        for (id, title, width) in [("graph", "", 40.0), ("summary", "Description", 420), ("author", "Author", 140),
+                                   ("date", "Date", 150), ("sha", "Commit", 80)] {
+            let col = NSTableColumn(identifier: .init(id))
+            col.title = title
+            col.width = width
+            table.addTableColumn(col)
+        }
+        table.dataSource = context.coordinator
+        table.delegate = context.coordinator
+        context.coordinator.table = table
+
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let c = context.coordinator
+        c.loadMore = loadMore
+        guard c.rows != rows else { return }
+        c.rows = rows
+        let lanes = rows.map { r in ([r.col] + r.top.map(\.from) + r.bottom.map(\.to)).max() ?? 0 }.max() ?? 0
+        c.table?.tableColumns.first?.width = CGFloat(lanes + 1) * GraphCell.laneWidth + 8
+        c.table?.reloadData()
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        static let rowHeight: CGFloat = 24
+        var rows: [LogRow] = []
+        var loadMore: () -> Void = {}
+        weak var table: NSTableView?
+
+        func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+        func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+            if row >= rows.count - 50 { loadMore() } // prefetch the next page before the end is reached
+            let r = rows[row]
+            switch column?.identifier.rawValue {
+            case "graph":
+                let cell = tableView.makeView(withIdentifier: .init("graph"), owner: nil) as? GraphCell ?? GraphCell()
+                cell.identifier = .init("graph")
+                cell.row = r
+                return cell
+            case "summary": return text(tableView, "summary", summary(r))
+            case "author": return text(tableView, "author", .init(string: r.author))
+            case "date":
+                let date = Date(timeIntervalSince1970: TimeInterval(r.time))
+                return text(tableView, "date", .init(string: date.formatted(date: .abbreviated, time: .shortened)))
+            default:
+                return text(tableView, "sha", .init(string: String(r.id.prefix(8)), attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+                    .foregroundColor: NSColor.secondaryLabelColor,
+                ]))
+            }
+        }
+
+        private func summary(_ r: LogRow) -> NSAttributedString {
+            let s = NSMutableAttributedString()
+            for name in r.refs {
+                s.append(.init(string: " \(name) ", attributes: [
+                    .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
+                    .foregroundColor: NSColor.white,
+                    .backgroundColor: name.hasPrefix("v") ? NSColor.systemPurple : NSColor.controlAccentColor,
+                ]))
+                s.append(.init(string: " "))
+            }
+            s.append(.init(string: r.summary, attributes: r.isHead ? [.font: NSFont.boldSystemFont(ofSize: 0)] : [:]))
+            return s
+        }
+
+        private func text(_ table: NSTableView, _ id: String, _ value: NSAttributedString) -> NSView {
+            let id = NSUserInterfaceItemIdentifier(id)
+            let field = table.makeView(withIdentifier: id, owner: nil) as? NSTextField ?? {
+                let f = NSTextField(labelWithString: "")
+                f.identifier = id
+                f.lineBreakMode = .byTruncatingTail
+                return f
+            }()
+            field.attributedStringValue = value
+            return field
+        }
+    }
+}
+
+/// Draws one row of the commit graph from LogRow's col/top/bottom edges (see core/src/graph.rs).
+final class GraphCell: NSView {
+    static let laneWidth: CGFloat = 14
+    private static let colors: [NSColor] = [.systemBlue, .systemOrange, .systemGreen, .systemPink, .systemPurple,
+                                            .systemTeal, .systemYellow, .systemRed]
+    var row: LogRow? { didSet { needsDisplay = true } }
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let row, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let h = bounds.height, mid = h / 2
+        func x(_ lane: UInt32) -> CGFloat { CGFloat(lane) * Self.laneWidth + Self.laneWidth / 2 + 4 }
+        func color(_ lane: UInt32) -> CGColor { Self.colors[Int(lane) % Self.colors.count].cgColor }
+
+        ctx.setLineWidth(2)
+        ctx.setLineCap(.round)
+        for (e, y0, y1, lane) in row.top.map({ ($0, CGFloat(0), mid, $0.from) })
+            + row.bottom.map({ ($0, mid, h, $0.to) }) {
+            ctx.setStrokeColor(color(lane))
+            ctx.move(to: CGPoint(x: x(e.from), y: y0))
+            // Vertical lanes stay straight; lane changes curve.
+            ctx.addCurve(to: CGPoint(x: x(e.to), y: y1),
+                         control1: CGPoint(x: x(e.from), y: (y0 + y1) / 2),
+                         control2: CGPoint(x: x(e.to), y: (y0 + y1) / 2))
+            ctx.strokePath()
+        }
+        let r: CGFloat = row.isHead ? 5 : 4
+        let node = CGRect(x: x(row.col) - r, y: mid - r, width: r * 2, height: r * 2)
+        ctx.setFillColor(color(row.col))
+        ctx.fillEllipse(in: node)
+        if row.isHead {
+            ctx.setStrokeColor(NSColor.textBackgroundColor.cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.strokeEllipse(in: node.insetBy(dx: 1.5, dy: 1.5))
+        }
+    }
+}

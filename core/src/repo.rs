@@ -1,10 +1,14 @@
 //! Read side: gix only. Writes will go through the `git` CLI (ops.rs, M2).
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use gix::status::{UntrackedFiles, index_worktree::iter::Summary};
+use gix::{
+    ObjectId,
+    status::{UntrackedFiles, index_worktree::iter::Summary},
+    traverse::commit::topo,
+};
 
-use crate::CoreError;
+use crate::{CoreError, graph::Lanes};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ChangeKind {
@@ -23,6 +27,28 @@ pub struct ChangeRow {
     pub kind: ChangeKind,
     /// true = HEAD↔index (staged), false = index↔worktree.
     pub staged: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct Edge {
+    pub from: u32,
+    pub to: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LogRow {
+    pub id: String,
+    pub summary: String,
+    pub author: String,
+    /// Seconds since the Unix epoch.
+    pub time: i64,
+    /// Short ref names pointing at this commit (branches, remotes, tags).
+    pub refs: Vec<String>,
+    pub is_head: bool,
+    /// Graph: node column plus edges in the top and bottom half of the row (see graph.rs).
+    pub col: u32,
+    pub top: Vec<Edge>,
+    pub bottom: Vec<Edge>,
 }
 
 #[derive(uniffi::Object)]
@@ -92,6 +118,67 @@ impl RepoHandle {
             rows.push(row);
         }
         rows.sort_by(|a, b| b.staged.cmp(&a.staged).then_with(|| a.path.cmp(&b.path)));
+        Ok(rows)
+    }
+
+    /// History of all branches, remotes, tags and HEAD in topo order, rows `skip..skip+limit`.
+    // ponytail: re-walks from the tips each page (O(skip)); cache lane state per page if deep scrolling gets slow.
+    pub fn log(&self, skip: u32, limit: u32) -> Result<Vec<LogRow>, CoreError> {
+        let r = self.repo.to_thread_local();
+        let head = r.head_id().ok().map(|id| id.detach());
+
+        let mut refs: HashMap<ObjectId, Vec<String>> = HashMap::new();
+        for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
+            let name = reference.name().shorten().to_string();
+            if name.ends_with("/HEAD") {
+                continue; // origin/HEAD duplicates origin/main
+            }
+            if let Ok(commit) = reference.peel_to_commit() {
+                refs.entry(commit.id).or_default().push(name);
+            }
+        }
+        // Deterministic tip order (HEAD first, then by ref name) keeps the walk, and thus paging, stable.
+        let mut named: Vec<(&String, ObjectId)> = refs.iter().flat_map(|(id, ns)| ns.iter().map(|n| (n, *id))).collect();
+        named.sort();
+        let mut tips: Vec<ObjectId> = head.into_iter().chain(named.into_iter().map(|(_, id)| id)).collect();
+        let mut seen = std::collections::HashSet::new();
+        tips.retain(|id| seen.insert(*id));
+        if tips.is_empty() {
+            return Ok(Vec::new()); // unborn repository
+        }
+
+        let walk = topo::Builder::from_iters(&r.objects, tips, None::<Vec<ObjectId>>)
+            .with_commit_graph(r.commit_graph_if_enabled().ok().flatten())
+            .sorting(topo::Sorting::TopoOrder)
+            .build()
+            .map_err(CoreError::git)?;
+
+        let edges = |v: Vec<(u32, u32)>| v.into_iter().map(|(from, to)| Edge { from, to }).collect();
+        let mut lanes = Lanes::default();
+        let mut rows = Vec::new();
+        for (n, info) in walk.enumerate() {
+            let info = info.map_err(CoreError::git)?;
+            let g = lanes.push(&info.id, &info.parent_ids);
+            if n < skip as usize {
+                continue;
+            }
+            if rows.len() == limit as usize {
+                break;
+            }
+            let commit = r.find_commit(info.id).map_err(CoreError::git)?;
+            let author = commit.author().map_err(CoreError::git)?;
+            rows.push(LogRow {
+                id: info.id.to_string(),
+                summary: commit.message().map_err(CoreError::git)?.summary().to_string(),
+                author: author.name.to_string(),
+                time: author.time().map(|t| t.seconds).unwrap_or_default(),
+                refs: refs.remove(&info.id).unwrap_or_default(),
+                is_head: head == Some(info.id),
+                col: g.col,
+                top: edges(g.top),
+                bottom: edges(g.bottom),
+            });
+        }
         Ok(rows)
     }
 }

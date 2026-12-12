@@ -1,8 +1,9 @@
 //! Strand core: platform-independent git logic. No macOS-specific code here (see docs/DESIGN.md §4.7).
 
+mod graph;
 mod repo;
 
-pub use repo::{ChangeKind, ChangeRow, RepoHandle};
+pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, RepoHandle};
 
 uniffi::setup_scaffolding!();
 

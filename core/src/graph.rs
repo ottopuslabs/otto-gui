@@ -1,0 +1,130 @@
+//! Commit graph lane layout. Pure: feed commits newest-first in topo order, get drawing info per row.
+//!
+//! Each row has a node at `col`. Edges are (from_col, to_col):
+//! - `top`: from the row's top edge to its middle,
+//! - `bottom`: from the middle to the row's bottom edge.
+
+pub struct Row {
+    pub col: u32,
+    pub top: Vec<(u32, u32)>,
+    pub bottom: Vec<(u32, u32)>,
+}
+
+/// Each slot holds the commit id that lane is waiting for.
+pub struct Lanes<K> {
+    lanes: Vec<Option<K>>,
+}
+
+impl<K: PartialEq + Clone> Default for Lanes<K> {
+    fn default() -> Self {
+        Self { lanes: Vec::new() }
+    }
+}
+
+impl<K: PartialEq + Clone> Lanes<K> {
+    pub fn push(&mut self, id: &K, parents: &[K]) -> Row {
+        let before = self.lanes.clone();
+        let col = before
+            .iter()
+            .position(|l| l.as_ref() == Some(id))
+            .unwrap_or_else(|| self.free_slot());
+
+        let top = before
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| l.as_ref().map(|x| (i as u32, if x == id { col } else { i } as u32)))
+            .collect();
+
+        // Every lane that was waiting for this commit ends here.
+        for l in &mut self.lanes {
+            if l.as_ref() == Some(id) {
+                *l = None;
+            }
+        }
+
+        let mut bottom = Vec::new();
+        for (n, p) in parents.iter().enumerate() {
+            let c = match self.lanes.iter().position(|l| l.as_ref() == Some(p)) {
+                Some(k) => k,
+                None => {
+                    let c = if n == 0 && self.lanes[col].is_none() { col } else { self.free_slot() };
+                    self.lanes[c] = Some(p.clone());
+                    c
+                }
+            };
+            bottom.push((col as u32, c as u32));
+        }
+        for (j, l) in self.lanes.iter().enumerate() {
+            if l.is_some() && before.get(j) == Some(l) && l.as_ref() != Some(id) {
+                bottom.push((j as u32, j as u32));
+            }
+        }
+        bottom.sort_unstable();
+        bottom.dedup();
+
+        while self.lanes.last() == Some(&None) {
+            self.lanes.pop();
+        }
+        Row { col: col as u32, top, bottom }
+    }
+
+    fn free_slot(&mut self) -> usize {
+        self.lanes.iter().position(Option::is_none).unwrap_or_else(|| {
+            self.lanes.push(None);
+            self.lanes.len() - 1
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type Edges = Vec<(u32, u32)>;
+
+    fn rows(history: &[(&'static str, &[&'static str])]) -> Vec<(u32, Edges, Edges)> {
+        let mut lanes = Lanes::default();
+        history
+            .iter()
+            .map(|(id, parents)| {
+                let r = lanes.push(id, parents);
+                (r.col, r.top, r.bottom)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn linear() {
+        assert_eq!(
+            rows(&[("c", &["b"]), ("b", &["a"]), ("a", &[])]),
+            vec![(0, vec![], vec![(0, 0)]), (0, vec![(0, 0)], vec![(0, 0)]), (0, vec![(0, 0)], vec![])]
+        );
+    }
+
+    #[test]
+    fn branch_and_merge() {
+        // m merges a and b, both branched from c.
+        assert_eq!(
+            rows(&[("m", &["a", "b"]), ("a", &["c"]), ("b", &["c"]), ("c", &[])]),
+            vec![
+                (0, vec![], vec![(0, 0), (0, 1)]),
+                (0, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
+                (1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 0)]),
+                (0, vec![(0, 0)], vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn two_tips_share_a_parent() {
+        // x and y are separate branch tips on top of c.
+        assert_eq!(
+            rows(&[("x", &["c"]), ("y", &["c"]), ("c", &[])]),
+            vec![
+                (0, vec![], vec![(0, 0)]),
+                (1, vec![(0, 0)], vec![(0, 0), (1, 0)]),
+                (0, vec![(0, 0)], vec![]),
+            ]
+        );
+    }
+}
