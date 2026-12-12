@@ -16,6 +16,9 @@ uniffi::setup_scaffolding!();
 pub enum CoreError {
     #[error("{msg}")]
     Git { msg: String },
+    /// Another process (an agent, a terminal) is writing to the repository; try again shortly.
+    #[error("Another process is writing to this repository: {msg}")]
+    Locked { msg: String },
 }
 
 impl CoreError {
