@@ -45,7 +45,12 @@ impl RepoHandle {
         let dir = self.workdir_path()?;
         for cmd in &entry.undo {
             let args: Vec<&str> = cmd.iter().map(String::as_str).collect();
-            git_write(&dir, &args, None)?;
+            if let Err(e) = git_write(&dir, &args, None) {
+                // An undo that can't apply any more (e.g. resolving a conflict after the merge was
+                // committed) would block the history forever: drop it and say so.
+                oplog::pop(&git_dir)?;
+                return Err(CoreError::Git { msg: format!("Couldn't undo {}; it was removed from the undo history.\n\n{e}", entry.op) });
+            }
         }
         oplog::pop(&git_dir)?;
         Ok(entry.op)

@@ -48,6 +48,7 @@ fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str,
         .env("GIT_OPTIONAL_LOCKS", "0") // reads never take index.lock while an agent is working
         .env("GIT_TERMINAL_PROMPT", "0") // a GUI has no terminal: fail instead of hanging on a prompt
         .env("GIT_LITERAL_PATHSPECS", "1") // file names with * ? [ : are names, not patterns
+        .env("GIT_EDITOR", "true") // never open an editor (rebase/merge --continue keep their messages)
         .envs(env.iter().copied())
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())

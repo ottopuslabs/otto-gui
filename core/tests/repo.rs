@@ -517,3 +517,78 @@ fn real_claude_commit_message() {
     assert!(msg.lines().next().unwrap().len() <= 72);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+/// main and feature both change line 2 of f.txt and g.txt.
+fn conflicting_repo(name: &str) -> std::path::PathBuf {
+    let tmp = fresh_repo(name);
+    for kv in [["user.name", "t"], ["user.email", "t@t"], ["commit.gpgsign", "false"], ["merge.conflictStyle", "merge"]] {
+        git(&tmp, &["config", kv[0], kv[1]]);
+    }
+    fs::write(tmp.join("f.txt"), "line1\nshared\nline3\n").unwrap();
+    fs::write(tmp.join("g.txt"), "g1\nshared\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "base"]);
+    git(&tmp, &["switch", "-q", "-c", "feature"]);
+    fs::write(tmp.join("f.txt"), "line1\nfeature\nline3\n").unwrap();
+    fs::write(tmp.join("g.txt"), "g1\nfeature g\n").unwrap();
+    git(&tmp, &["commit", "-qam", "feature change"]);
+    git(&tmp, &["switch", "-q", "main"]);
+    fs::write(tmp.join("f.txt"), "line1\nmain\nline3\n").unwrap();
+    fs::write(tmp.join("g.txt"), "g1\nmain g\n").unwrap();
+    git(&tmp, &["commit", "-qam", "main change"]);
+    tmp
+}
+
+#[test]
+fn merge_conflicts_resolve_continue_and_undo() {
+    use strand_core::{OperationKind, Side};
+    let tmp = conflicting_repo("conflicts");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let read = |p: &str| fs::read_to_string(tmp.join(p)).unwrap();
+    let main_tip = git_out(&tmp, &["rev-parse", "HEAD"]);
+
+    repo.merge("feature".into()).unwrap();
+    let state = repo.operation_state().unwrap().unwrap();
+    assert_eq!(state.kind, OperationKind::Merge);
+    assert_eq!(state.conflicted, vec!["f.txt".to_string(), "g.txt".to_string()]);
+    assert!(repo.status().unwrap().iter().any(|r| r.path == "f.txt" && r.kind == Conflicted));
+
+    let regions = repo.conflict_regions("f.txt".into()).unwrap();
+    assert_eq!((regions[0].ours.as_str(), regions[0].theirs.as_str()), ("main\n", "feature\n"));
+    assert_eq!(regions[0].theirs_label, "feature");
+    assert!(repo.mark_resolved("f.txt".into()).is_err(), "markers still there");
+    assert!(repo.continue_operation().is_err(), "conflicts left");
+
+    // Region resolution: only the region changes; undo brings the conflict back.
+    repo.resolve_regions("f.txt".into(), vec!["main and feature\n".into()]).unwrap();
+    assert_eq!(read("f.txt"), "line1\nmain and feature\nline3\n");
+    assert_eq!(repo.operation_state().unwrap().unwrap().conflicted, vec!["g.txt".to_string()]);
+    repo.undo().unwrap();
+    assert!(read("f.txt").contains("<<<<<<<"));
+    assert_eq!(repo.operation_state().unwrap().unwrap().conflicted.len(), 2);
+    repo.resolve_regions("f.txt".into(), vec!["main and feature\n".into()]).unwrap();
+
+    // Whole-file side.
+    repo.resolve_side("g.txt".into(), Side::Theirs).unwrap();
+    assert_eq!(read("g.txt"), "g1\nfeature g\n");
+
+    repo.continue_operation().unwrap();
+    assert_eq!(repo.operation_state().unwrap(), None);
+    assert_eq!(git_out(&tmp, &["rev-list", "--parents", "-n1", "HEAD"]).split_whitespace().count(), 3, "merge commit");
+
+    // Undo the merge commit; the older "Resolve" entries can't apply any more and are dropped.
+    assert_eq!(repo.undo().unwrap(), "Continue merge");
+    assert_eq!(git_out(&tmp, &["rev-parse", "HEAD"]), main_tip);
+    let e = repo.undo().unwrap_err().to_string();
+    assert!(e.contains("removed from the undo history"), "{e}");
+    assert!(!read("g.txt").contains("<<<<<<<"), "a stale resolve undo must not write markers");
+    assert_eq!(git_out(&tmp, &["status", "--porcelain"]), "", "tree is clean after undoing the merge");
+
+    // Rebase stopping on a conflict, then abort.
+    repo.rebase("feature".into()).unwrap();
+    assert_eq!(repo.operation_state().unwrap().unwrap().kind, OperationKind::Rebase);
+    repo.abort_operation().unwrap();
+    assert_eq!(repo.operation_state().unwrap(), None);
+    assert_eq!(git_out(&tmp, &["rev-parse", "HEAD"]), main_tip);
+    fs::remove_dir_all(&tmp).unwrap();
+}
