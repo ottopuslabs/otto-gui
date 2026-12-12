@@ -370,7 +370,7 @@ extension Error {
     /// git's own message for core errors, instead of the enum's debug description.
     var message: String {
         switch self as? CoreError {
-        case let .Git(msg)?, let .Locked(msg)?: msg
+        case let .Git(msg)?, let .Locked(msg)?, let .Agent(msg)?: msg
         case nil: localizedDescription
         }
     }
