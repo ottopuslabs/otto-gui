@@ -2,6 +2,7 @@
 //! reads only where git's own output is the contract we need (e.g. diffs that `git apply` must accept).
 
 use std::{
+    ffi::OsStr,
     io::Write,
     path::Path,
     process::{Command, Stdio},
@@ -13,16 +14,21 @@ use crate::CoreError;
 
 /// Runs git in `dir`. Exit codes in `ok` (besides 0) also count as success, e.g. 1 for `diff --no-index`.
 pub(crate) fn git(dir: &Path, args: &[&str], ok: &[i32]) -> Result<String, CoreError> {
-    run(dir, args, ok, None).map_err(|stderr| CoreError::Git { msg: stderr })
+    run(dir, args, ok, None, &[]).map_err(|stderr| CoreError::Git { msg: stderr })
 }
 
 /// A write: `stdin` is piped in (e.g. a commit message). If another process (an agent, a terminal)
 /// holds `index.lock`, waits 50, 150, 400 ms before giving up with `CoreError::Locked`.
 /// The lock file is never removed: it belongs to whoever is writing.
 pub(crate) fn git_write(dir: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, CoreError> {
+    git_write_env(dir, args, stdin, &[])
+}
+
+/// `git_write` with extra environment variables (e.g. GIT_INDEX_FILE).
+pub(crate) fn git_write_env(dir: &Path, args: &[&str], stdin: Option<&str>, env: &[(&str, &OsStr)]) -> Result<String, CoreError> {
     let mut delays = [50, 150, 400].into_iter();
     loop {
-        match run(dir, args, &[], stdin) {
+        match run(dir, args, &[], stdin, env) {
             Ok(out) => return Ok(out),
             Err(stderr) if stderr.contains(".lock': File exists") => match delays.next() {
                 Some(ms) => sleep(Duration::from_millis(ms)),
@@ -33,7 +39,7 @@ pub(crate) fn git_write(dir: &Path, args: &[&str], stdin: Option<&str>) -> Resul
     }
 }
 
-fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>) -> Result<String, String> {
+fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str, &OsStr)]) -> Result<String, String> {
     let mut child = Command::new("git")
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
         .args(args)
@@ -41,6 +47,7 @@ fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>) -> Result<Str
         .env("LC_ALL", "C") // stable, parseable messages
         .env("GIT_OPTIONAL_LOCKS", "0") // reads never take index.lock while an agent is working
         .env("GIT_TERMINAL_PROMPT", "0") // a GUI has no terminal: fail instead of hanging on a prompt
+        .envs(env.iter().copied())
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

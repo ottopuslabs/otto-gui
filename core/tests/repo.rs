@@ -175,3 +175,38 @@ fn watch_reports_worktree_and_refs_but_not_ignored_files() {
     assert!(got.contains(&ChangeEvent::Refs), "commit must report Refs, got {got:?}");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn checkpoint_restore_and_undo() {
+    let tmp = fresh_repo("checkpoint");
+    let read = |p: &str| fs::read_to_string(tmp.join(p)).ok();
+    fs::write(tmp.join("a.txt"), "v1").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+
+    fs::write(tmp.join("a.txt"), "v2").unwrap();
+    fs::write(tmp.join("untracked.txt"), "keep me").unwrap();
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let before_status = git_out(&tmp, &["status", "--porcelain"]);
+    let cp = repo.create_checkpoint("agent run 1".into()).unwrap();
+    assert_eq!(git_out(&tmp, &["status", "--porcelain"]), before_status, "checkpoint touches nothing");
+    assert_eq!(repo.checkpoints().unwrap()[0].label, "agent run 1");
+    assert_eq!(repo.undo_label(), None, "creating a checkpoint is not an undoable operation");
+
+    // An agent makes a mess.
+    fs::write(tmp.join("a.txt"), "v3 broken").unwrap();
+    fs::remove_file(tmp.join("untracked.txt")).unwrap();
+    fs::write(tmp.join("junk.txt"), "junk").unwrap();
+
+    repo.restore_checkpoint(cp.id).unwrap();
+    assert_eq!(read("a.txt").as_deref(), Some("v2"));
+    assert_eq!(read("untracked.txt").as_deref(), Some("keep me"));
+    assert_eq!(read("junk.txt").as_deref(), Some("junk"), "files newer than the checkpoint are left alone");
+
+    assert_eq!(repo.undo_label().as_deref(), Some("Restore Checkpoint"));
+    assert_eq!(repo.undo().unwrap(), "Restore Checkpoint");
+    assert_eq!(read("a.txt").as_deref(), Some("v3 broken"));
+    assert_eq!(read("untracked.txt"), None, "undo removes what the restore brought back");
+    assert_eq!(repo.undo_label(), None);
+    fs::remove_dir_all(&tmp).unwrap();
+}
