@@ -46,6 +46,8 @@ final class RepoModel {
     var undoLabel: String?
     var checkpoints: [Checkpoint] = []
     var branches: [BranchRow] = []
+    /// Name of the running network operation, if any.
+    var busy: String?
     /// Repository can't be read at all: replaces the content.
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
@@ -95,6 +97,19 @@ final class RepoModel {
                 await MainActor.run { success?() }
             } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
+        }
+    }
+
+    /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
+    func sync(_ label: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+        guard busy == nil, let repo else { return }
+        busy = label
+        Task.detached {
+            do { try work(repo) } catch { await MainActor.run { self.alert = error.message } }
+            await MainActor.run {
+                self.busy = nil
+                self.refresh()
+            }
         }
     }
 
@@ -189,6 +204,30 @@ struct RepoView: View {
                     Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }
                         .keyboardShortcut("r")
                         .disabled(model.repo == nil)
+                    if let busy = model.busy {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text(busy).foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
+                        .help("Fetch all remotes (⇧⌘F)")
+                        .keyboardShortcut("f", modifiers: [.command, .shift])
+                        .disabled(model.repo == nil || model.busy != nil)
+                    Button("Pull", systemImage: "arrow.down.circle") { model.sync("Pulling…") { try $0.pull() } }
+                        .help("Pull the current branch (⇧⌘L)")
+                        .keyboardShortcut("l", modifiers: [.command, .shift])
+                        .disabled(model.repo == nil || model.busy != nil)
+                    Menu {
+                        Button("Force Push (with lease)") { model.sync("Pushing…") { try $0.push(force: true) } }
+                    } label: {
+                        Label("Push", systemImage: "arrow.up.circle")
+                    } primaryAction: {
+                        model.sync("Pushing…") { try $0.push(force: false) }
+                    }
+                    .help("Push the current branch (⇧⌘P)")
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                    .disabled(model.repo == nil || model.busy != nil)
                     Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
                         .keyboardShortcut("z", modifiers: [.command, .option])
                         .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")

@@ -400,3 +400,60 @@ fn branches_list_checkout_create_delete_with_undo() {
         fs::remove_dir_all(d).unwrap();
     }
 }
+
+#[test]
+fn fetch_pull_push_between_two_clones() {
+    let base = fresh_repo("sync-origin");
+    fs::write(base.join("a.txt"), "a").unwrap();
+    git(&base, &["add", "."]);
+    git(&base, &["commit", "-q", "-m", "init"]);
+    let parent = base.parent().unwrap().to_path_buf();
+    let origin = base.with_extension("git");
+    let (a, b) = (base.with_extension("a"), base.with_extension("b"));
+    for d in [&origin, &a, &b] {
+        let _ = fs::remove_dir_all(d);
+    }
+    git(&parent, &["clone", "-q", "--bare", base.to_str().unwrap(), origin.to_str().unwrap()]);
+    for d in [&a, &b] {
+        git(&parent, &["clone", "-q", origin.to_str().unwrap(), d.to_str().unwrap()]);
+        for kv in [["user.name", "t"], ["user.email", "t@t"], ["commit.gpgsign", "false"], ["pull.ff", "only"]] {
+            git(d, &["config", kv[0], kv[1]]);
+        }
+    }
+    let ra = RepoHandle::open(a.display().to_string()).unwrap();
+    let rb = RepoHandle::open(b.display().to_string()).unwrap();
+    let head = |d: &std::path::Path| git_out(d, &["rev-parse", "HEAD"]);
+
+    // B commits and pushes; push isn't undoable and blocks undoing the pushed commit.
+    fs::write(b.join("b.txt"), "b").unwrap();
+    rb.stage(vec!["b.txt".into()]).unwrap();
+    rb.commit("from b".into(), false).unwrap();
+    rb.push(false).unwrap();
+    assert_eq!(rb.undo_label(), None);
+    assert!(rb.undo().is_err());
+
+    // A first push of a new branch sets its upstream.
+    rb.create_branch("topic".into(), None, true).unwrap();
+    rb.push(false).unwrap();
+    let topic = rb.branches().unwrap().into_iter().find(|x| x.name == "topic").unwrap();
+    assert_eq!(topic.upstream.as_deref(), Some("origin/topic"));
+
+    // A fetches (sees it's behind), pulls, and can undo the pull.
+    ra.fetch().unwrap();
+    let main = ra.branches().unwrap().into_iter().find(|x| x.name == "main").unwrap();
+    assert_eq!(main.behind, 1);
+    assert!(ra.branches().unwrap().iter().any(|x| x.name == "origin/topic"));
+    let before = head(&a);
+    ra.pull().unwrap();
+    assert_eq!(head(&a), git_out(&origin, &["rev-parse", "main"]), "fast-forwarded to origin/main");
+    assert_eq!(ra.undo().unwrap(), "Pull");
+    assert_eq!(head(&a), before);
+
+    // Up-to-date pull leaves no undo entry.
+    ra.pull().unwrap();
+    ra.pull().unwrap();
+    assert_eq!(ra.undo_label().as_deref(), Some("Pull"));
+    for d in [&base, &origin, &a, &b] {
+        fs::remove_dir_all(d).unwrap();
+    }
+}

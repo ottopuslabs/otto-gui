@@ -9,6 +9,7 @@ mod oplog;
 mod ops;
 mod repo;
 mod staging;
+mod sync;
 mod watch;
 mod write;
 
