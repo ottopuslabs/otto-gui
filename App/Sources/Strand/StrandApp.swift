@@ -5,14 +5,15 @@ import SwiftUI
 @main
 struct StrandApp: App {
     init() {
-        // Needed when launched via `swift run` (no .app bundle yet; bundling lands in M4).
+        // Needed when launched via `swift run` without an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()
     }
 
     var body: some Scene {
-        WindowGroup { RepoView() }
-            .commands { CommandGroup(replacing: .newItem) {} }
+        // One repository (or worktree) per window; macOS merges windows into tabs on request.
+        // A window opened without a path (first launch, ⌘N) shows the last repository.
+        WindowGroup(for: String.self) { $path in RepoView(path: path) }
     }
 }
 
@@ -52,6 +53,7 @@ final class RepoModel {
     var agents: [AgentKind] = []
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
+    var worktrees: [WorktreeRow] = []
     /// AI proposals per conflicted file, waiting for the user's review.
     var proposals: [String: [Proposal]] = [:]
     /// Files the agent is working on right now.
@@ -93,8 +95,10 @@ final class RepoModel {
             let checkpoints = (try? repo.checkpoints()) ?? []
             let branches = (try? repo.branches()) ?? []
             let operation = try? repo.operationState()
+            let worktrees = (try? repo.worktrees()) ?? []
             await MainActor.run {
                 self.operation = operation
+                self.worktrees = worktrees
                 if operation == nil { self.proposals = [:] }
                 self.undoLabel = undo
                 self.checkpoints = checkpoints
@@ -226,7 +230,9 @@ final class RepoModel {
 }
 
 struct RepoView: View {
+    let path: String?
     @State private var model = RepoModel()
+    @State private var addingWorktree = false
     @State private var picking = false
     @State private var pane: Pane = .changes
     /// Non-nil while the New Branch sheet is open; the inner value is the start point (nil = HEAD).
@@ -241,6 +247,7 @@ struct RepoView: View {
                         Label("History", systemImage: "clock.arrow.circlepath").tag(Pane.history)
                     }
                     BranchList(model: model) { newBranchStart = .some($0) }
+                    WorktreeList(model: model) { addingWorktree = true }
                 }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
@@ -322,8 +329,9 @@ struct RepoView: View {
             if case let .success(url) = result { model.open(url.path) }
         }
         .onAppear {
-            if let last = UserDefaults.standard.string(forKey: "lastRepo") { model.open(last) }
+            if let p = path ?? UserDefaults.standard.string(forKey: "lastRepo") { model.open(p) }
         }
+        .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
     }
 
     @ViewBuilder private var content: some View {
