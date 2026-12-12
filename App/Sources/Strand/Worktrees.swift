@@ -2,53 +2,57 @@ import AppKit
 import StrandCore
 import SwiftUI
 
-/// Sidebar section: the repository's worktrees. Each opens in its own window (and window tab).
-struct WorktreeList: View {
+/// Toolbar menu with the repository's worktrees: open one in its own window (and window tab),
+/// add one per agent task, remove finished ones.
+/// A toolbar menu rather than a sidebar section: filling an extra sidebar section made SwiftUI's
+/// table update itself re-entrantly ("will become an assert" warning from AppKit).
+struct WorktreeMenu: View {
     let model: RepoModel
     let add: () -> Void
     @Environment(\.openWindow) private var openWindow
 
+    private func title(_ w: WorktreeRow) -> String {
+        let name = URL(fileURLWithPath: w.path).lastPathComponent
+        let branch = w.isMain ? "main worktree" : (w.branch ?? "detached \(w.head.prefix(8))")
+        return "\(name) — \(branch)"
+    }
+
     var body: some View {
-        Section {
-            ForEach(model.worktrees, id: \.path) { w in
-                HStack {
-                    Label {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(URL(fileURLWithPath: w.path).lastPathComponent)
-                            Text(w.branch ?? "detached at \(w.head.prefix(8))").font(.caption).foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: w.isCurrent ? "checkmark.circle.fill" : (w.prunable ? "folder.badge.questionmark" : "folder"))
+        Menu {
+            Section("Open in New Window") {
+                ForEach(model.worktrees, id: \.path) { w in
+                    Button {
+                        openWindow(value: w.path)
+                    } label: {
+                        if w.isCurrent { Label(title(w), systemImage: "checkmark") } else { Text(title(w)) }
                     }
-                    Spacer()
-                    if w.isMain { Text("main").font(.caption).foregroundStyle(.secondary) }
+                    .disabled(w.isCurrent || w.prunable)
                 }
-                .help(w.path)
-                .contentShape(Rectangle())
-                .simultaneousGesture(TapGesture(count: 2).onEnded { if !w.isCurrent { openWindow(value: w.path) } })
-                .contextMenu {
-                    Button("Open in New Window") { openWindow(value: w.path) }.disabled(w.isCurrent || w.prunable)
-                    Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: w.path)]) }
-                        .disabled(w.prunable)
-                    if !w.isMain && !w.isCurrent {
-                        Divider()
-                        Button("Remove", role: .destructive) { model.perform { try $0.removeWorktree(path: w.path, force: false) } }
-                        Button("Force Remove (discards its changes)", role: .destructive) {
-                            model.perform { try $0.removeWorktree(path: w.path, force: true) }
-                        }
+            }
+            Button("New Worktree…", action: add)
+            let removable = model.worktrees.filter { !$0.isMain && !$0.isCurrent }
+            if !removable.isEmpty {
+                Divider()
+                Menu("Reveal in Finder") {
+                    ForEach(model.worktrees, id: \.path) { w in
+                        Button(title(w)) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: w.path)]) }
+                    }
+                }
+                Menu("Remove") {
+                    ForEach(removable, id: \.path) { w in
+                        Button(title(w)) { model.perform { try $0.removeWorktree(path: w.path, force: false) } }
+                    }
+                }
+                Menu("Force Remove (discards its changes)") {
+                    ForEach(removable, id: \.path) { w in
+                        Button(title(w)) { model.perform { try $0.removeWorktree(path: w.path, force: true) } }
                     }
                 }
             }
-        } header: {
-            HStack {
-                Text("Worktrees")
-                Spacer()
-                Button("New Worktree", systemImage: "plus", action: add)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("New worktree for a parallel task, e.g. one per agent")
-            }
+        } label: {
+            Label("Worktrees", systemImage: "square.stack.3d.up")
         }
+        .help("Worktrees: one checkout per parallel task, e.g. one per agent")
     }
 }
 
