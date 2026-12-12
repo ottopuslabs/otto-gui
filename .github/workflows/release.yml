@@ -1,0 +1,72 @@
+# Tag vX.Y.Z (or vX.Y.Z-rc.N) → universal DMG + Homebrew cask on a new GitHub Release.
+# Existing releases are never overwritten, so every version stays downloadable.
+#
+# Optional secrets for a signed, notarized build (otherwise the DMG is ad-hoc signed):
+#   MACOS_CERT_P12 (base64 of a Developer ID Application .p12), MACOS_CERT_PASSWORD,
+#   MACOS_SIGN_IDENTITY ("Developer ID Application: Name (TEAMID)"),
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD (app-specific password for notarytool)
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
+      HAS_NOTARY: ${{ secrets.APPLE_APP_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version must match core/Cargo.toml
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          CARGO=$(sed -n 's/^version = "\(.*\)"/\1/p' core/Cargo.toml | head -1)
+          [ "${VERSION%%-*}" = "$CARGO" ] || { echo "tag $VERSION does not match core/Cargo.toml $CARGO"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test
+
+      - name: Import signing certificate
+        if: env.HAS_CERT == 'true'
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KC_PW=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PW" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KC_PW" build.keychain
+          security import "$RUNNER_TEMP/cert.p12" -k build.keychain -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" build.keychain >/dev/null
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Store notarization credentials
+        if: env.HAS_NOTARY == 'true'
+        run: xcrun notarytool store-credentials strand --apple-id "${{ secrets.APPLE_ID }}" --team-id "${{ secrets.APPLE_TEAM_ID }}" --password "${{ secrets.APPLE_APP_PASSWORD }}"
+
+      - name: Build DMG
+        env:
+          STRAND_SIGN_IDENTITY: ${{ env.HAS_CERT == 'true' && secrets.MACOS_SIGN_IDENTITY || '' }}
+          STRAND_NOTARY_PROFILE: ${{ env.HAS_NOTARY == 'true' && 'strand' || '' }}
+        run: ./scripts/package.sh "$VERSION"
+
+      - name: Fill in the Homebrew cask
+        run: |
+          SHA=$(shasum -a 256 "build/Strand-$VERSION.dmg" | cut -d' ' -f1)
+          sed -e "s/{{VERSION}}/$VERSION/" -e "s/{{SHA256}}/$SHA/" -e "s#{{REPO}}#$GITHUB_REPOSITORY#g" \
+            packaging/homebrew/strand.rb > build/strand.rb
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRE=""; case "$VERSION" in *-*) PRE="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" "build/Strand-$VERSION.dmg" build/strand.rb \
+            --title "Strand $VERSION" --generate-notes $PRE

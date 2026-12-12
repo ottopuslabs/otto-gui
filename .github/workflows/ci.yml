@@ -16,5 +16,5 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - run: ./scripts/build-core.sh debug
-      - run: swift build --package-path App
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: ./scripts/package.sh   # universal app + unsigned DMG, keeps packaging working
