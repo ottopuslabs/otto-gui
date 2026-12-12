@@ -1,5 +1,7 @@
 //! Strand core: platform-independent git logic. No macOS-specific code here (see docs/DESIGN.md §4.7).
 
+mod ai;
+mod ai_commit;
 mod branches;
 mod checkpoint;
 mod commit;
@@ -13,6 +15,7 @@ mod sync;
 mod watch;
 mod write;
 
+pub use ai::{AgentKind, available_agents};
 pub use branches::BranchRow;
 pub use checkpoint::Checkpoint;
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind};
@@ -29,6 +32,9 @@ pub enum CoreError {
     /// Another process (an agent, a terminal) is writing to the repository; try again shortly.
     #[error("Another process is writing to this repository: {msg}")]
     Locked { msg: String },
+    /// The AI agent is missing, failed, timed out or gave an unusable answer.
+    #[error("{msg}")]
+    Agent { msg: String },
 }
 
 impl CoreError {
