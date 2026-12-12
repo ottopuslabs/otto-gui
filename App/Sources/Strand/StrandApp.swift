@@ -16,12 +16,19 @@ struct StrandApp: App {
     }
 }
 
+enum Pane: Hashable { case changes, history }
+
 @MainActor @Observable
 final class RepoModel {
+    nonisolated static let logPage: UInt32 = 500
+
     var repo: RepoHandle?
     var branch = ""
     var rows: [ChangeRow] = []
+    var log: [LogRow] = []
     var error: String?
+    private var logLoading = false
+    private var logDone = false
 
     func open(_ path: String) {
         do {
@@ -34,12 +41,28 @@ final class RepoModel {
     func refresh() {
         guard let repo else { return }
         Task.detached {
-            let result = Result { (try repo.headName(), try repo.status()) }
+            let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: Self.logPage)) }
             await MainActor.run {
                 switch result {
-                case let .success((branch, rows)): self.branch = branch; self.rows = rows; self.error = nil
+                case let .success((branch, rows, log)):
+                    self.branch = branch; self.rows = rows; self.log = log; self.error = nil
+                    self.logDone = log.count < Self.logPage
                 case let .failure(e): self.error = "\(e)"
                 }
+            }
+        }
+    }
+
+    func loadMoreLog() {
+        guard let repo, !logLoading, !logDone else { return }
+        logLoading = true
+        let skip = UInt32(log.count)
+        Task.detached {
+            let page = (try? repo.log(skip: skip, limit: Self.logPage)) ?? []
+            await MainActor.run {
+                if self.log.count == skip { self.log += page } // ignore if a refresh replaced the log meanwhile
+                self.logDone = page.count < Self.logPage
+                self.logLoading = false
             }
         }
     }
@@ -48,13 +71,17 @@ final class RepoModel {
 struct RepoView: View {
     @State private var model = RepoModel()
     @State private var picking = false
+    @State private var pane: Pane = .changes
 
     var body: some View {
         NavigationSplitView {
-            List {
-                if let repo = model.repo {
-                    Section("Repository") {
-                        Label(URL(fileURLWithPath: repo.workdir()).lastPathComponent, systemImage: "folder")
+            List(selection: $pane) {
+                if model.repo != nil {
+                    Section("Workspace") {
+                        Label("Changes", systemImage: "square.and.pencil").badge(model.rows.count).tag(Pane.changes)
+                        Label("History", systemImage: "clock.arrow.circlepath").tag(Pane.history)
+                    }
+                    Section("Branch") {
                         Label(model.branch, systemImage: "arrow.triangle.branch")
                     }
                 }
@@ -70,6 +97,10 @@ struct RepoView: View {
                         .keyboardShortcut("r")
                         .disabled(model.repo == nil)
                 }
+        }
+        .background { // ⌘1 / ⌘2 switch panes
+            Button("") { pane = .changes }.keyboardShortcut("1").hidden()
+            Button("") { pane = .history }.keyboardShortcut("2").hidden()
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { model.open(url.path) }
@@ -89,6 +120,8 @@ struct RepoView: View {
             } actions: {
                 Button("Open Repository…") { picking = true }
             }
+        } else if pane == .history {
+            LogView(rows: model.log, loadMore: model.loadMoreLog)
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {

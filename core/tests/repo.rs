@@ -1,0 +1,108 @@
+//! Builds fixture repos with the git CLI and checks RepoHandle against git's own answers.
+
+use std::{fs, path::Path, process::Command};
+
+use strand_core::{ChangeKind::*, ChangeRow, RepoHandle};
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?} failed");
+}
+
+fn git_out(dir: &Path, args: &[&str]) -> String {
+    String::from_utf8(Command::new("git").args(args).current_dir(dir).output().unwrap().stdout).unwrap()
+}
+
+fn fresh_repo(name: &str) -> std::path::PathBuf {
+    let tmp = std::env::temp_dir().join(format!("strand-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    git(&tmp, &["init", "-q", "-b", "main"]);
+    tmp
+}
+
+fn row(path: &str, kind: strand_core::ChangeKind, staged: bool) -> ChangeRow {
+    ChangeRow { path: path.into(), kind, staged }
+}
+
+#[test]
+fn status_reports_staged_unstaged_and_untracked() {
+    let tmp = fresh_repo("status");
+    fs::write(tmp.join("a.txt"), "a\n").unwrap();
+    fs::write(tmp.join("gone.txt"), "x\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+
+    fs::write(tmp.join("a.txt"), "a2\n").unwrap(); // unstaged modify
+    fs::write(tmp.join("new.txt"), "n\n").unwrap();
+    git(&tmp, &["add", "new.txt"]); // staged add
+    fs::remove_file(tmp.join("gone.txt")).unwrap(); // unstaged delete
+    fs::write(tmp.join("loose.txt"), "u\n").unwrap(); // untracked
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    assert_eq!(repo.head_name().unwrap(), "main");
+    assert_eq!(
+        repo.status().unwrap(),
+        vec![
+            row("new.txt", Added, true),
+            row("a.txt", Modified, false),
+            row("gone.txt", Deleted, false),
+            row("loose.txt", Untracked, false),
+        ]
+    );
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn log_covers_all_refs_with_graph_and_paging() {
+    let tmp = fresh_repo("log");
+    let commit = |msg: &str| {
+        fs::write(tmp.join(format!("{msg}.txt")), msg).unwrap();
+        git(&tmp, &["add", "."]);
+        git(&tmp, &["commit", "-q", "-m", msg]);
+    };
+    commit("base");
+    git(&tmp, &["switch", "-q", "-c", "feature"]);
+    commit("feat");
+    git(&tmp, &["switch", "-q", "main"]);
+    commit("fix");
+    git(&tmp, &["merge", "-q", "--no-ff", "-m", "merge feature", "feature"]);
+    git(&tmp, &["tag", "v1"]);
+    git(&tmp, &["switch", "-q", "-c", "side", "HEAD~1"]);
+    commit("side work"); // second tip, not merged
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let rows = repo.log(0, 100).unwrap();
+
+    let mut ours: Vec<_> = rows.iter().map(|r| r.id.clone()).collect();
+    let mut theirs: Vec<_> = git_out(&tmp, &["rev-list", "--all"]).lines().map(String::from).collect();
+    ours.sort();
+    theirs.sort();
+    assert_eq!(ours, theirs);
+
+    let by_summary = |s: &str| rows.iter().find(|r| r.summary == s).unwrap();
+    let merge = by_summary("merge feature");
+    assert_eq!(merge.bottom.iter().filter(|e| e.from == merge.col).count(), 2, "merge has two parent edges");
+    assert!(merge.refs.contains(&"main".to_string()) && merge.refs.contains(&"v1".to_string()));
+    assert!(by_summary("side work").is_head);
+    assert_eq!(by_summary("base").bottom, vec![], "root has no parent edges");
+
+    // Every child appears before its parents.
+    let pos = |id: &str| rows.iter().position(|r| r.id == id).unwrap();
+    for r in &rows {
+        for p in git_out(&tmp, &["rev-list", "--parents", "-n1", &r.id]).split_whitespace().skip(1) {
+            assert!(pos(&r.id) < pos(p));
+        }
+    }
+
+    let mut paged = repo.log(0, 2).unwrap();
+    paged.extend(repo.log(2, 100).unwrap());
+    assert_eq!(paged, rows);
+    fs::remove_dir_all(&tmp).unwrap();
+}
