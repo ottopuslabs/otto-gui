@@ -210,3 +210,39 @@ fn checkpoint_restore_and_undo() {
     assert_eq!(repo.undo_label(), None);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn stage_unstage_discard_files_with_undo() {
+    let tmp = fresh_repo("stage");
+    let read = |p: &str| fs::read_to_string(tmp.join(p)).ok();
+    let porcelain = || git_out(&tmp, &["status", "--porcelain"]);
+    fs::write(tmp.join("a.txt"), "a1").unwrap();
+    fs::write(tmp.join("gone.txt"), "x").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+
+    fs::write(tmp.join("a.txt"), "a2").unwrap();
+    fs::remove_file(tmp.join("gone.txt")).unwrap();
+    fs::write(tmp.join("new [*].txt"), "n").unwrap(); // glob characters must be taken literally
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+
+    repo.stage(vec!["a.txt".into(), "gone.txt".into(), "new [*].txt".into()]).unwrap();
+    assert_eq!(porcelain(), "M  a.txt\nD  gone.txt\nA  \"new [*].txt\"\n");
+    assert_eq!(repo.undo().unwrap(), "Stage");
+    assert_eq!(porcelain(), " M a.txt\n D gone.txt\n?? \"new [*].txt\"\n");
+
+    repo.stage(vec!["a.txt".into()]).unwrap();
+    repo.unstage(vec!["a.txt".into()]).unwrap();
+    assert_eq!(porcelain(), " M a.txt\n D gone.txt\n?? \"new [*].txt\"\n");
+
+    let unstaged = |p: &str, kind| row(p, kind, false);
+    repo.discard(vec![unstaged("a.txt", Modified), unstaged("gone.txt", Deleted), unstaged("new [*].txt", Untracked)]).unwrap();
+    assert_eq!(porcelain(), "", "discard leaves a clean tree");
+    assert_eq!(repo.undo_label().as_deref(), Some("Discard Changes"));
+    repo.undo().unwrap();
+    assert_eq!(read("a.txt").as_deref(), Some("a2"));
+    assert_eq!(read("gone.txt"), None, "deletion comes back as a deletion");
+    assert_eq!(read("new [*].txt").as_deref(), Some("n"), "discarded untracked file comes back");
+    assert!(repo.discard(vec![row("a.txt", Modified, true)]).is_err(), "staged rows can't be discarded");
+    fs::remove_dir_all(&tmp).unwrap();
+}

@@ -6,6 +6,7 @@ mod graph;
 mod oplog;
 mod ops;
 mod repo;
+mod staging;
 mod watch;
 mod write;
 
