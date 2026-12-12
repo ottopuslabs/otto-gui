@@ -1,4 +1,4 @@
-//! Read side: gix only. Writes will go through the `git` CLI (ops.rs, M2).
+//! Read side: gix, except diffs (git CLI, see ops.rs). Writes go through the `git` CLI.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -8,7 +8,12 @@ use gix::{
     traverse::commit::topo,
 };
 
-use crate::{CoreError, graph::Lanes};
+use crate::{
+    CoreError,
+    diff::{self, FileDiff},
+    graph::Lanes,
+    ops::git,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ChangeKind {
@@ -67,6 +72,24 @@ impl RepoHandle {
     pub fn workdir(&self) -> String {
         let r = self.repo.to_thread_local();
         r.workdir().unwrap_or(r.git_dir()).display().to_string()
+    }
+
+    /// Diff of one row from `status()`: index↔HEAD when staged, worktree↔index otherwise.
+    pub fn diff_file(&self, row: ChangeRow) -> Result<FileDiff, CoreError> {
+        let r = self.repo.to_thread_local();
+        let dir = r.workdir().ok_or_else(|| CoreError::Git { msg: "bare repository".into() })?;
+        let out = match (row.staged, row.kind) {
+            (false, ChangeKind::Untracked) => git(dir, &["diff", "--no-index", "--", "/dev/null", &row.path], &[1])?,
+            (staged, _) => {
+                let mut args = vec!["diff", "--no-ext-diff", "--no-textconv"];
+                if staged {
+                    args.push("--cached");
+                }
+                args.extend(["--", &row.path]);
+                git(dir, &args, &[])?
+            }
+        };
+        Ok(diff::parse(&out))
     }
 
     /// Short branch name, or abbreviated commit id when detached.
