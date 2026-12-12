@@ -75,7 +75,7 @@ final class RepoModel {
                 case let .success((branch, rows, log)):
                     self.branch = branch; self.rows = rows; self.log = log; self.error = nil
                     self.logDone = log.count < Self.logPage
-                    if let s = self.selected, !rows.contains(s) { self.selected = nil } else { self.loadDiff() }
+                    self.reselect(in: rows)
                 case let .failure(e): self.error = e.message
                 }
             }
@@ -100,9 +100,35 @@ final class RepoModel {
             await MainActor.run {
                 guard let rows else { return }
                 self.rows = rows
-                if let s = self.selected, !rows.contains(s) { self.selected = nil } else { self.loadDiff() }
+                self.reselect(in: rows)
             }
         }
+    }
+
+    /// Keeps the open file across refreshes. After staging, the same file moves to the other side:
+    /// follow it while its own side has nothing left.
+    private func reselect(in rows: [ChangeRow]) {
+        guard let s = selected else { return }
+        if rows.contains(s) { loadDiff(); return }
+        selected = rows.first { $0.path == s.path }
+    }
+
+    func toggleStage(_ row: ChangeRow) {
+        perform { row.staged ? try $0.unstage(paths: [row.path]) : try $0.stage(paths: [row.path]) }
+    }
+
+    func stageAll(_ rows: [ChangeRow], staged: Bool) {
+        let paths = rows.map(\.path)
+        perform { staged ? try $0.unstage(paths: paths) : try $0.stage(paths: paths) }
+    }
+
+    func discard(_ rows: [ChangeRow]) {
+        perform { try $0.discard(rows: rows) }
+    }
+
+    func applyHunk(_ hunk: Hunk, lines: [UInt32]?, action: HunkAction) {
+        guard let row = selected else { return }
+        perform { try $0.applyHunk(row: row, hunk: hunk, lines: lines, action: action) }
     }
 
     func loadDiff() {
@@ -219,7 +245,9 @@ struct RepoView: View {
                 }
                 .frame(minWidth: 220, idealWidth: 280, maxWidth: 420)
                 Group {
-                    if let diff = model.diff { DiffView(diff: diff) }
+                    if let diff = model.diff, let row = model.selected {
+                        DiffView(diff: diff, row: row) { model.applyHunk($0, lines: $1, action: $2) }
+                    }
                     else { ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass") }
                 }
                 .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
@@ -229,11 +257,28 @@ struct RepoView: View {
 
     @ViewBuilder private func section(_ title: String, _ rows: [ChangeRow]) -> some View {
         if !rows.isEmpty {
-            Section("\(title) (\(rows.count))") {
+            let staged = rows[0].staged
+            Section {
                 ForEach(rows, id: \.self) { row in
                     Label(row.path, systemImage: row.kind.symbol)
                         .foregroundStyle(row.kind.tint, .primary)
                         .tag(row)
+                        .contextMenu {
+                            Button(staged ? "Unstage" : "Stage") { model.toggleStage(row) }
+                            if !staged {
+                                Divider()
+                                Button("Discard Changes", role: .destructive) { model.discard([row]) }
+                            }
+                        }
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleStage(row) })
+                }
+            } header: {
+                HStack {
+                    Text("\(title) (\(rows.count))")
+                    Spacer()
+                    Button(staged ? "Unstage All" : "Stage All") { model.stageAll(rows, staged: staged) }
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
                 }
             }
         }

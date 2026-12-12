@@ -210,3 +210,91 @@ fn checkpoint_restore_and_undo() {
     assert_eq!(repo.undo_label(), None);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn stage_unstage_discard_files_with_undo() {
+    let tmp = fresh_repo("stage");
+    let read = |p: &str| fs::read_to_string(tmp.join(p)).ok();
+    let porcelain = || git_out(&tmp, &["status", "--porcelain"]);
+    fs::write(tmp.join("a.txt"), "a1").unwrap();
+    fs::write(tmp.join("gone.txt"), "x").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+
+    fs::write(tmp.join("a.txt"), "a2").unwrap();
+    fs::remove_file(tmp.join("gone.txt")).unwrap();
+    fs::write(tmp.join("new [*].txt"), "n").unwrap(); // glob characters must be taken literally
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+
+    repo.stage(vec!["a.txt".into(), "gone.txt".into(), "new [*].txt".into()]).unwrap();
+    assert_eq!(porcelain(), "M  a.txt\nD  gone.txt\nA  \"new [*].txt\"\n");
+    assert_eq!(repo.undo().unwrap(), "Stage");
+    assert_eq!(porcelain(), " M a.txt\n D gone.txt\n?? \"new [*].txt\"\n");
+
+    repo.stage(vec!["a.txt".into()]).unwrap();
+    repo.unstage(vec!["a.txt".into()]).unwrap();
+    assert_eq!(porcelain(), " M a.txt\n D gone.txt\n?? \"new [*].txt\"\n");
+
+    let unstaged = |p: &str, kind| row(p, kind, false);
+    repo.discard(vec![unstaged("a.txt", Modified), unstaged("gone.txt", Deleted), unstaged("new [*].txt", Untracked)]).unwrap();
+    assert_eq!(porcelain(), "", "discard leaves a clean tree");
+    assert_eq!(repo.undo_label().as_deref(), Some("Discard Changes"));
+    repo.undo().unwrap();
+    assert_eq!(read("a.txt").as_deref(), Some("a2"));
+    assert_eq!(read("gone.txt"), None, "deletion comes back as a deletion");
+    assert_eq!(read("new [*].txt").as_deref(), Some("n"), "discarded untracked file comes back");
+    assert!(repo.discard(vec![row("a.txt", Modified, true)]).is_err(), "staged rows can't be discarded");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn stage_unstage_discard_hunks_and_lines() {
+    use strand_core::{HunkAction::*, LineKind};
+    let tmp = fresh_repo("hunks");
+    let lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
+    fs::write(tmp.join("f.txt"), lines.join("\n") + "\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+
+    let mut edited = lines.clone();
+    edited[1] = "LINE 2".into();
+    edited.insert(2, "extra".into());
+    edited[18] = "LINE 18".into();
+    fs::write(tmp.join("f.txt"), edited.join("\n") + "\n").unwrap();
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let unstaged = row("f.txt", Modified, false);
+    let staged = row("f.txt", Modified, true);
+    let index = || git_out(&tmp, &["show", ":f.txt"]);
+    let hunks = |r: &ChangeRow| repo.diff_file(r.clone()).unwrap().hunks;
+    assert_eq!(hunks(&unstaged).len(), 2);
+
+    // Whole second hunk.
+    repo.apply_hunk(unstaged.clone(), hunks(&unstaged)[1].clone(), None, Stage).unwrap();
+    assert!(index().contains("LINE 18") && !index().contains("LINE 2"));
+    repo.apply_hunk(staged.clone(), hunks(&staged)[0].clone(), None, Unstage).unwrap();
+    assert_eq!(git_out(&tmp, &["diff", "--cached"]), "");
+
+    // Only the "+extra" line of the first hunk.
+    let h = hunks(&unstaged)[0].clone();
+    let extra = h.lines.iter().position(|l| l.kind == LineKind::Added && l.text == "extra").unwrap() as u32;
+    repo.apply_hunk(unstaged.clone(), h, Some(vec![extra]), Stage).unwrap();
+    assert!(index().starts_with("line 1\nline 2\nextra\nline 3\n"), "only the selected line is staged:\n{}", index());
+    assert_eq!(repo.undo().unwrap(), "Stage Lines");
+    assert_eq!(git_out(&tmp, &["diff", "--cached"]), "");
+
+    // Discard the first hunk; undo brings it back.
+    repo.apply_hunk(unstaged.clone(), hunks(&unstaged)[0].clone(), None, Discard).unwrap();
+    let file = || fs::read_to_string(tmp.join("f.txt")).unwrap();
+    assert!(!file().contains("LINE 2") && file().contains("LINE 18"));
+    repo.undo().unwrap();
+    assert_eq!(file(), edited.join("\n") + "\n");
+
+    // A stale hunk (file changed since it was shown) is refused and changes nothing.
+    let stale = hunks(&unstaged)[0].clone();
+    fs::write(tmp.join("f.txt"), "rewritten\n").unwrap();
+    assert!(repo.apply_hunk(unstaged.clone(), stale, None, Discard).is_err());
+    assert_eq!(file(), "rewritten\n");
+    assert!(repo.apply_hunk(staged, hunks(&unstaged)[0].clone(), None, Stage).is_err(), "wrong side");
+    fs::remove_dir_all(&tmp).unwrap();
+}
