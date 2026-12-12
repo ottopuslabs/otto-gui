@@ -592,3 +592,72 @@ fn merge_conflicts_resolve_continue_and_undo() {
     assert_eq!(git_out(&tmp, &["rev-parse", "HEAD"]), main_tip);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn ai_proposals_for_conflicts_with_fake_agent() {
+    use strand_core::Confidence;
+    let tmp = conflicting_repo("ai-conflicts");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    repo.merge("feature".into()).unwrap();
+
+    // Answers only if both sides' commit subjects and contents reached it.
+    let agent = fake_agent(
+        "resolve",
+        r#"p=$(cat)
+case "$p" in *"main change"*"feature change"*"--- ours (HEAD) ---"*) ;; *) echo "bad prompt" >&2; exit 1;; esac
+case "$p" in
+  *"g1"*) echo '{"resolutions":[]}' ;;
+  *) echo '{"resolutions":[{"id":0,"resolution":"main and feature","explanation":"Kept both.","confidence":"high"}]}' ;;
+esac"#,
+    );
+    let f = repo.propose_resolutions("f.txt".into(), agent.clone()).unwrap();
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].resolution.as_deref(), Some("main and feature\n"), "trailing newline fitted to the region");
+    assert_eq!((f[0].confidence, f[0].explanation.as_str()), (Confidence::High, "Kept both."));
+    assert_eq!(repo.undo_label().as_deref(), Some("Merge feature"), "proposing changes nothing");
+
+    let g = repo.propose_resolutions("g.txt".into(), agent.clone()).unwrap();
+    assert_eq!(g[0].resolution, None);
+    assert!(g[0].error.as_deref().unwrap().contains("skipped"));
+
+    // The user accepts f's proposal: only the region changes.
+    repo.resolve_regions("f.txt".into(), vec![f[0].resolution.clone().unwrap()]).unwrap();
+    assert_eq!(fs::read_to_string(tmp.join("f.txt")).unwrap(), "line1\nmain and feature\nline3\n");
+
+    assert!(repo.propose_resolutions(".env".into(), agent).unwrap_err().to_string().contains("excluded"));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// Real Claude through the user's login. Run by hand:
+/// `cargo test -p strand-core --test repo real_claude -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn real_claude_resolves_a_conflict() {
+    let tmp = fresh_repo("real-conflict");
+    for kv in [["user.name", "t"], ["user.email", "t@t"], ["commit.gpgsign", "false"]] {
+        git(&tmp, &["config", kv[0], kv[1]]);
+    }
+    fs::write(tmp.join("app.py"), "def greet(name):\n    return \"Hello \" + name\n\nVERSION = 1\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "base"]);
+    git(&tmp, &["switch", "-q", "-c", "feature"]);
+    fs::write(tmp.join("app.py"), "def greet(name):\n    return f\"Hello, {name}!\"\n\nVERSION = 2\n").unwrap();
+    git(&tmp, &["commit", "-qam", "Use an f-string and punctuation in greet"]);
+    git(&tmp, &["switch", "-q", "main"]);
+    fs::write(tmp.join("app.py"), "def greet(name: str) -> str:\n    return \"Hello \" + name.title()\n\nVERSION = 3\n").unwrap();
+    git(&tmp, &["commit", "-qam", "Add type hints and title-case names"]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    repo.merge("feature".into()).unwrap();
+
+    let proposals = repo.propose_resolutions("app.py".into(), strand_core::AgentKind::Claude).unwrap();
+    for (i, p) in proposals.iter().enumerate() {
+        println!("--- region {i} ({:?}) {}\n{}", p.confidence, p.explanation, p.resolution.as_deref().unwrap_or("<none>"));
+    }
+    let resolutions: Vec<String> = proposals.into_iter().map(|p| p.resolution.expect("every region resolved")).collect();
+    repo.resolve_regions("app.py".into(), resolutions).unwrap();
+    let out = fs::read_to_string(tmp.join("app.py")).unwrap();
+    println!("=== app.py\n{out}");
+    assert!(!out.contains("<<<<<<<"));
+    fs::remove_dir_all(&tmp).unwrap();
+}

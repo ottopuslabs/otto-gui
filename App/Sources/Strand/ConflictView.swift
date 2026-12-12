@@ -29,6 +29,7 @@ struct ConflictView: View {
             }
         }
         .task(id: path) { await load() }
+        .onChange(of: model.proposals[path]) { applyProposals() }
     }
 
     private var fileBar: some View {
@@ -44,6 +45,7 @@ struct ConflictView: View {
             Button("Open in Editor") {
                 if let repo = model.repo { NSWorkspace.shared.open(URL(fileURLWithPath: repo.workdir()).appendingPathComponent(path)) }
             }
+            aiButton
             Button("Mark Resolved") { model.perform { try $0.markResolved(path: path) } }
                 .help("After editing the file yourself: stage it (refused while markers remain)")
             Button("Resolve File") {
@@ -59,12 +61,33 @@ struct ConflictView: View {
 
     private func regionCard(_ i: Int) -> some View {
         let r = regions[i]
+        let proposal = model.proposals[path].flatMap { $0.indices.contains(i) ? $0[i] : nil }
         return VStack(alignment: .leading, spacing: 6) {
-            Text("Conflict \(i + 1)").font(.headline)
+            HStack {
+                Text("Conflict \(i + 1)").font(.headline)
+                if let proposal { confidenceBadge(proposal) }
+            }
             code(r.before, dim: true)
             HStack(alignment: .top, spacing: 8) {
                 side(r.oursLabel, r.ours, tint: .blue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Result").font(.caption.bold()).foregroundStyle(results[i] == nil ? .orange : .green)
+                    TextEditor(text: Binding(get: { results[i] ?? "" }, set: { results[i] = $0 }))
+                        .font(.system(size: 12, design: .monospaced))
+                        .frame(minHeight: 80)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(results[i] == nil ? Color.orange : Color.green.opacity(0.6)))
+                }
+                .frame(maxWidth: .infinity)
                 side(r.theirsLabel, r.theirs, tint: .purple)
+            }
+            if let proposal {
+                if let error = proposal.error {
+                    Label("AI couldn't resolve this one: \(error)", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                if !proposal.explanation.isEmpty {
+                    Label(proposal.explanation, systemImage: "sparkles").font(.caption).foregroundStyle(.secondary)
+                }
             }
             if let base = r.base {
                 DisclosureGroup("Base (common ancestor)") { code(base, dim: true) }.font(.caption)
@@ -74,17 +97,52 @@ struct ConflictView: View {
                 Button("Use \(r.theirsLabel)") { results[i] = r.theirs }
                 Button("Both, \(r.oursLabel) first") { results[i] = r.ours + r.theirs }
                 Button("Both, \(r.theirsLabel) first") { results[i] = r.theirs + r.ours }
+                if let resolution = proposal?.resolution {
+                    Button("Use AI Proposal") { results[i] = resolution }
+                }
             }
             .controlSize(.small)
-            Text("Result").font(.caption).foregroundStyle(.secondary)
-            TextEditor(text: Binding(get: { results[i] ?? "" }, set: { results[i] = $0 }))
-                .font(.system(size: 12, design: .monospaced))
-                .frame(minHeight: 60)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(results[i] == nil ? Color.orange : Color.green.opacity(0.6)))
             code(r.after, dim: true)
         }
         .padding(10)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func confidenceBadge(_ p: Proposal) -> some View {
+        let (text, color): (String, Color) = switch p.confidence {
+        case .high: ("AI: high confidence", .green)
+        case .medium: ("AI: medium confidence", .orange)
+        case .low: ("AI: low confidence, review carefully", .red)
+        }
+        return Text(text).font(.caption.bold()).foregroundStyle(color)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+
+    @ViewBuilder private var aiButton: some View {
+        if model.proposing.contains(path) {
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.small)
+                Text("Asking \(model.preferredAgent?.name ?? "AI")…").foregroundStyle(.secondary)
+            }
+        } else {
+            Menu {
+                ForEach(model.agents, id: \.name) { a in
+                    Button("Resolve with \(a.name)") {
+                        model.preferredAgentName = a.name
+                        model.propose([path], with: a)
+                    }
+                }
+            } label: {
+                Label("Resolve with AI", systemImage: "sparkles")
+            } primaryAction: {
+                if let a = model.preferredAgent { model.propose([path], with: a) }
+            }
+            .fixedSize()
+            .help(model.preferredAgent.map { "Ask \($0.name) for a proposal per conflict; you review before anything is staged" }
+                ?? "Install Claude Code or the Codex CLI to resolve conflicts with AI")
+            .disabled(model.preferredAgent == nil)
+        }
     }
 
     private func side(_ label: String, _ text: String, tint: Color) -> some View {
@@ -105,6 +163,14 @@ struct ConflictView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// Fills each region's result with the AI proposal, where there is one.
+    private func applyProposals() {
+        guard let proposals = model.proposals[path], proposals.count == results.count else { return }
+        for (i, p) in proposals.enumerated() where p.resolution != nil {
+            results[i] = p.resolution
+        }
+    }
+
     private func load() async {
         guard let repo = model.repo else { return }
         let p = path
@@ -114,6 +180,7 @@ struct ConflictView: View {
             regions = r
             results = Array(repeating: nil, count: r.count)
             loadError = nil
+            applyProposals()
         case let .failure(e):
             loadError = e.message
         }
@@ -132,6 +199,16 @@ struct OperationBanner: View {
             Text(state.conflicted.isEmpty ? "All conflicts resolved" : "\(state.conflicted.count) file\(state.conflicted.count == 1 ? "" : "s") with conflicts")
                 .foregroundStyle(.secondary)
             Spacer()
+            if !state.conflicted.isEmpty, let agent = model.preferredAgent {
+                let pending = state.conflicted.filter { model.proposals[$0] == nil }
+                Button("Resolve All with \(agent.name)", systemImage: "sparkles") { model.propose(pending, with: agent) }
+                    .help("Prepare AI proposals for every conflicted file; review each file, then Resolve File")
+                    .disabled(pending.isEmpty || !model.proposing.isEmpty)
+                if !model.proposing.isEmpty {
+                    ProgressView().controlSize(.small)
+                    Text("\(model.proposing.count) left").foregroundStyle(.secondary)
+                }
+            }
             Button("Abort", role: .destructive) { model.perform { try $0.abortOperation() } }
             Button("Continue") { model.perform { try $0.continueOperation() } }
                 .buttonStyle(.borderedProminent)
