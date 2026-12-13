@@ -50,7 +50,7 @@ struct DetailPane: View {
     @ViewBuilder private var diff: some View {
         if model.history != .uncommitted {
             if let diff = model.commitDiff, let file = model.commitFile {
-                DiffView(diff: diff, path: file.path, row: nil) { _, _, _ in }
+                DiffView(diff: diff, path: file.path, row: nil, workdir: model.repo?.workdir()) { _, _, _ in }
             } else if model.commit != nil, model.commitFiles.isEmpty {
                 ContentUnavailableView("No file changes", systemImage: "doc")
             } else {
@@ -59,7 +59,7 @@ struct DetailPane: View {
         } else if let row = model.selected, row.kind == .conflicted {
             ConflictView(model: model, path: row.path).id(row.path)
         } else if let diff = model.diff, let row = model.selected {
-            DiffView(diff: diff, path: row.path, row: row) { model.applyHunk($0, lines: $1, action: $2) }
+            DiffView(diff: diff, path: row.path, row: row, workdir: model.repo?.workdir()) { model.applyHunk($0, lines: $1, action: $2) }
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {

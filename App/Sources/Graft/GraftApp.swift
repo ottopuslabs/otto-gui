@@ -185,7 +185,7 @@ final class RepoModel {
     /// Keeps the open file across refreshes. After staging, the same file moves to the other side:
     /// follow it while its own side has nothing left.
     private func reselect(in rows: [ChangeRow]) {
-        guard let s = selected else { return }
+        guard let s = selected else { selected = rows.first; return } // show something right away
         if rows.contains(s) { loadDiff(); return }
         // Same file and side with new line counts, else the file on the other side.
         selected = rows.first { $0.path == s.path && $0.staged == s.staged } ?? rows.first { $0.path == s.path }
