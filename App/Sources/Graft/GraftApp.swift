@@ -19,7 +19,11 @@ struct GraftApp: App {
     }
 }
 
-enum Pane: Hashable { case changes, history }
+/// What the history list has selected: the working tree, or one commit.
+enum HistorySelection: Hashable {
+    case uncommitted
+    case commit(String)
+}
 
 /// Receives watcher callbacks on a background thread and hops to the main actor.
 final class WatchBridge: RepoObserver, @unchecked Sendable {
@@ -45,6 +49,13 @@ final class RepoModel {
     var rows: [ChangeRow] = []
     var log: [LogRow] = []
     var selected: ChangeRow? { didSet { if selected != oldValue { loadDiff() } } }
+    var history: HistorySelection = .uncommitted { didSet { if history != oldValue { loadCommit() } } }
+    var commit: CommitDetail?
+    var commitFiles: [FileChange] = []
+    var commitFile: FileChange? { didSet { if commitFile != oldValue { loadCommitDiff() } } }
+    var commitDiff: FileDiff?
+    /// Bumped on every commit selection, so answers for a commit left behind (fast ↑/↓) are dropped.
+    private var commitGeneration = 0
     var diff: FileDiff?
     var undoLabel: String?
     var checkpoints: [Checkpoint] = []
@@ -197,6 +208,39 @@ final class RepoModel {
         perform { try $0.applyHunk(row: row, hunk: hunk, lines: lines, action: action) }
     }
 
+    func loadCommit() {
+        commitGeneration += 1
+        let generation = commitGeneration
+        guard let repo, case let .commit(id) = history else {
+            (commit, commitFiles, commitFile, commitDiff) = (nil, [], nil, nil)
+            return
+        }
+        Task.detached {
+            let detail = try? repo.commitDetail(id: id)
+            let files = (try? repo.commitFiles(id: id)) ?? []
+            await MainActor.run {
+                guard generation == self.commitGeneration else { return }
+                (self.commit, self.commitFiles) = (detail, files)
+                self.commitFile = files.first
+                if files.isEmpty { self.commitDiff = nil }
+            }
+        }
+    }
+
+    func loadCommitDiff() {
+        guard let repo, case let .commit(id) = history, let file = commitFile else { commitDiff = nil; return }
+        let generation = commitGeneration
+        Task.detached {
+            let diff = try? repo.commitFileDiff(id: id, file: file)
+            await MainActor.run {
+                if generation == self.commitGeneration, self.commitFile == file { self.commitDiff = diff }
+            }
+        }
+    }
+
+    /// Selects a commit (from the sidebar, a parent link, a search result).
+    func reveal(_ id: String) { history = .commit(id) }
+
     func loadDiff() {
         guard let repo, let row = selected, row.kind != .conflicted else { diff = nil; return }
         Task.detached {
@@ -250,18 +294,17 @@ struct RepoView: View {
     @State private var model = RepoModel()
     @State private var addingWorktree = false
     @State private var picking = false
-    @State private var pane: Pane = .changes
+    /// History list height above the detail pane; dragged with the handle between them.
+    @AppStorage("historyHeight") private var historyHeight = 260.0
+    /// Hides the history so files and diff get the whole window (⌥⌘↩).
+    @State private var focusDetail = false
     /// Non-nil while the New Branch sheet is open; the inner value is the start point (nil = HEAD).
     @State private var newBranchStart: String??
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $pane) {
+            List {
                 if model.repo != nil {
-                    Section("Workspace") {
-                        Label("Changes", systemImage: "square.and.pencil").badge(model.rows.count).tag(Pane.changes)
-                        Label("History", systemImage: "clock.arrow.circlepath").tag(Pane.history)
-                    }
                     BranchList(model: model) { newBranchStart = .some($0) }
                 }
             }
@@ -326,9 +369,12 @@ struct RepoView: View {
                     .disabled(model.repo == nil)
                 }
         }
-        .background { // ⌘1 / ⌘2 switch panes, ⇧⌘N new branch
-            Button("") { pane = .changes }.keyboardShortcut("1").hidden()
-            Button("") { pane = .history }.keyboardShortcut("2").hidden()
+        .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
+            Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
+            Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
+                .keyboardShortcut("2").hidden()
+            Button("") { withAnimation(.snappy) { focusDetail.toggle() } }
+                .keyboardShortcut(.return, modifiers: [.command, .option]).hidden()
             Button("") { newBranchStart = .some(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).hidden()
         }
         .sheet(isPresented: Binding(get: { newBranchStart != nil }, set: { if !$0 { newBranchStart = nil } })) {
@@ -362,73 +408,34 @@ struct RepoView: View {
             } actions: {
                 Button("Open Repository…") { picking = true }
             }
-        } else if pane == .history {
-            LogView(rows: model.log, loadMore: model.loadMoreLog)
         } else {
             VStack(spacing: 0) {
+                if !focusDetail {
+                    LogView(rows: model.log, uncommitted: model.rows.count, selection: model.history,
+                            loadMore: model.loadMoreLog) { model.history = $0 }
+                        .frame(height: historyHeight)
+                    SplitHandle(height: $historyHeight)
+                }
                 if let op = model.operation { OperationBanner(model: model, state: op) }
-                changesSplit
-            }
-        }
-    }
-
-    private var changesSplit: some View {
-        HSplitView {
-            VStack(spacing: 0) {
-                List(selection: $model.selected) {
-                    section("Staged", model.rows.filter(\.staged))
-                    section("Changes", model.rows.filter { !$0.staged })
-                }
-                Divider()
-                CommitBox(model: model)
-            }
-            .frame(minWidth: 240, idealWidth: 300, maxWidth: 440)
-            Group {
-                if let row = model.selected, row.kind == .conflicted {
-                    ConflictView(model: model, path: row.path).id(row.path)
-                } else if let diff = model.diff, let row = model.selected {
-                    DiffView(diff: diff, row: row) { model.applyHunk($0, lines: $1, action: $2) }
-                } else if model.rows.isEmpty {
-                    ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
-                } else {
-                    ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
-                }
-            }
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    @ViewBuilder private func section(_ title: String, _ rows: [ChangeRow]) -> some View {
-        if !rows.isEmpty {
-            let staged = rows[0].staged
-            Section {
-                ForEach(rows, id: \.self) { row in
-                    Label(row.path, systemImage: row.kind.symbol)
-                        .foregroundStyle(row.kind.tint, .primary)
-                        .tag(row)
-                        .contextMenu {
-                            Button(staged ? "Unstage" : "Stage") { model.toggleStage(row) }
-                            if !staged {
-                                Divider()
-                                Button("Discard Changes", role: .destructive) { model.discard([row]) }
-                            }
-                        }
-                        .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleStage(row) })
-                }
-            } header: {
-                HStack {
-                    Text("\(title) (\(rows.count))")
-                    Spacer()
-                    Button(staged ? "Unstage All" : "Stage All") { model.stageAll(rows, staged: staged) }
-                        .buttonStyle(.borderless)
-                        .controlSize(.small)
-                }
+                DetailPane(model: model)
             }
         }
     }
 }
 
 extension ChangeKind {
+    var letter: String {
+        switch self {
+        case .added: "A"
+        case .modified: "M"
+        case .deleted: "D"
+        case .renamed: "R"
+        case .typeChange: "T"
+        case .untracked: "?"
+        case .conflicted: "!"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .added: "plus.circle.fill"

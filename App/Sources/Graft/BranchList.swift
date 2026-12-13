@@ -45,6 +45,7 @@ struct BranchList: View {
         }
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture(count: 2).onEnded { checkout(b) })
+        .simultaneousGesture(TapGesture().onEnded { model.reveal(b.id) }) // show its tip in the history
         .contextMenu {
             Button("Checkout") { checkout(b) }.disabled(b.isHead)
             Button("New Branch from \(b.name)…") { newBranch(b.name) }

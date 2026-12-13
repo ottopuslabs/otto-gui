@@ -4,7 +4,9 @@ import SwiftUI
 /// Unified diff of one file with per-hunk actions. Click +/- lines to act on just those lines.
 struct DiffView: View {
     let diff: FileDiff
-    let row: ChangeRow
+    let path: String
+    /// The working-tree row being shown; nil for a commit's diff (read-only).
+    let row: ChangeRow?
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
 
     /// Selected line indices per hunk index.
@@ -51,7 +53,7 @@ struct DiffView: View {
         let picked = selection[h].flatMap { $0.isEmpty ? nil : Array($0).sorted() }
         let noun = picked == nil ? "Hunk" : "Lines"
         return HStack(spacing: 6) {
-            if row.kind == .modified {
+            if let row, row.kind == .modified {
                 if row.staged {
                     Button("Unstage \(noun)") { onHunk(hunk, picked, .unstage) }
                 } else {
@@ -82,7 +84,7 @@ struct DiffView: View {
         .background(selected ? Color.accentColor.opacity(0.35) : tint(l.kind))
         .contentShape(Rectangle())
         .onTapGesture {
-            guard l.kind != .context, row.kind == .modified else { return }
+            guard l.kind != .context, row?.kind == .modified else { return }
             selection[h, default: []].formSymmetricDifference([UInt32(i)])
         }
     }
