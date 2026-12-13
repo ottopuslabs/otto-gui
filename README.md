@@ -33,8 +33,14 @@ Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex 
 - **Changes:** staged / unstaged / untracked files, diff viewer; stage, unstage and discard
   whole files, single hunks or selected lines
 - **Commit:** message box (⌘↩), amend; hooks and signing run as configured
-- **History:** all branches, remotes and tags with a commit graph
-- **Branches:** checkout (remote branches get a tracking branch), create, delete; ahead/behind
+- **One screen:** the history with its commit graph on top; below it the working tree (files, commit box,
+  diff) or the selected commit (message, author, parents, files, diff). ↑/↓ walks the history, ⌥⌘↩ hides it
+- **Diff:** unified or split, changed words highlighted, line wrapping, smooth on 20 000-line diffs
+- **Search (toolbar):** commits by hash, author, message or branch (`sha:` `author:` `msg:` `branch:`
+  narrow it); the sidebar filters as you type
+- **History scope:** all branches, local branches only, or the current branch
+- **Branches:** local, remote (grouped per remote) and tags; checkout (remote branches get a tracking branch),
+  create, delete; ahead/behind. Drag a branch onto a local branch to merge it in or rebase onto it
 - **Sync:** fetch, pull (your `pull.rebase` / `pull.ff`), push (upstream set on first push, force with lease)
 - **Undo (⌥⌘Z):** every operation except push and fetch; discard is undoable too
 - **Checkpoints (⇧⌘K):** snapshot the working tree before letting an agent loose, restore any time

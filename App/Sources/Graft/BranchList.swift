@@ -13,9 +13,15 @@ struct BranchList: View {
     @State private var dropTarget: String?
     @State private var drop: (source: String, target: String)?
 
+    /// Sidebar filter from the toolbar search.
+    private func shown(_ name: String) -> Bool {
+        let q = model.query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty || name.localizedCaseInsensitiveContains(q)
+    }
+
     var body: some View {
         Section {
-            ForEach(model.branches.filter { !$0.remote }, id: \.name) { row($0) }
+            ForEach(model.branches.filter { !$0.remote && shown($0.name) }, id: \.name) { row($0) }
         } header: {
             HStack {
                 Text("Local")
@@ -26,7 +32,7 @@ struct BranchList: View {
                     .help("New Branch… (⇧⌘N)")
             }
         }
-        let remote = model.branches.filter(\.remote)
+        let remote = model.branches.filter { $0.remote && shown($0.name) }
         if !remote.isEmpty {
             Section("Remotes", isExpanded: $showRemotes) {
                 let groups = Dictionary(grouping: remote) { $0.remoteName ?? "" }
@@ -40,9 +46,10 @@ struct BranchList: View {
                 }
             }
         }
-        if !model.tags.isEmpty {
+        let tags = model.tags.filter { shown($0.name) }
+        if !tags.isEmpty {
             Section("Tags", isExpanded: $showTags) {
-                ForEach(model.tags, id: \.name) { tag in
+                ForEach(tags, id: \.name) { tag in
                     Label(tag.name, systemImage: "tag")
                         .contentShape(Rectangle())
                         .onTapGesture { model.reveal(tag.id) }
