@@ -187,7 +187,8 @@ final class RepoModel {
     private func reselect(in rows: [ChangeRow]) {
         guard let s = selected else { return }
         if rows.contains(s) { loadDiff(); return }
-        selected = rows.first { $0.path == s.path }
+        // Same file and side with new line counts, else the file on the other side.
+        selected = rows.first { $0.path == s.path && $0.staged == s.staged } ?? rows.first { $0.path == s.path }
     }
 
     func toggleStage(_ row: ChangeRow) {

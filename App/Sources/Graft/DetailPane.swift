@@ -5,14 +5,32 @@ import SwiftUI
 /// Below the history: the working tree (files, commit box, diff) or the selected commit (header, files, diff).
 struct DetailPane: View {
     @Bindable var model: RepoModel
+    @State private var confirmDiscard: ChangeRow?
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
                 if model.history == .uncommitted {
                     List(selection: $model.selected) {
+                        section("Unstaged", model.rows.filter { !$0.staged })
                         section("Staged", model.rows.filter(\.staged))
-                        section("Changes", model.rows.filter { !$0.staged })
+                    }
+                    // Space stages / unstages the selected file, ⌫ discards it (after asking).
+                    .onKeyPress(.space) {
+                        guard let row = model.selected else { return .ignored }
+                        model.toggleStage(row)
+                        return .handled
+                    }
+                    .onKeyPress(.delete) {
+                        guard let row = model.selected, !row.staged else { return .ignored }
+                        confirmDiscard = row
+                        return .handled
+                    }
+                    .confirmationDialog("Discard changes to \(confirmDiscard?.path ?? "")?",
+                                        isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } })) {
+                        Button("Discard", role: .destructive) { if let row = confirmDiscard { model.discard([row]) } }
+                    } message: {
+                        Text("A checkpoint is taken first, and ⌥⌘Z brings the changes back.")
                     }
                     Divider()
                     CommitBox(model: model)
@@ -54,20 +72,22 @@ struct DetailPane: View {
             let staged = rows[0].staged
             Section {
                 ForEach(rows, id: \.self) { row in
-                    FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed)
+                    FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed,
+                            action: (staged ? "Unstage" : "Stage", staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
                         .tag(row)
                         .contextMenu {
                             Button(staged ? "Unstage" : "Stage") { model.toggleStage(row) }
                             if !staged {
                                 Divider()
-                                Button("Discard Changes", role: .destructive) { model.discard([row]) }
+                                Button("Discard Changes…", role: .destructive) { confirmDiscard = row }
                             }
                         }
                         .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleStage(row) })
                 }
             } header: {
                 HStack {
-                    Text("\(title) (\(rows.count))")
+                    Text(title)
+                    Text("\(rows.count)").foregroundStyle(.secondary)
                     Spacer()
                     Button(staged ? "Unstage All" : "Stage All") { model.stageAll(rows, staged: staged) }
                         .buttonStyle(.borderless)
@@ -85,6 +105,9 @@ struct FileRow: View {
     let kind: ChangeKind
     let added: UInt32?
     let removed: UInt32?
+    /// Shown instead of the line counts while the pointer is over the row: (title, symbol, run).
+    var action: (String, String, () -> Void)?
+    @State private var hovering = false
 
     var body: some View {
         let url = URL(fileURLWithPath: path)
@@ -101,7 +124,12 @@ struct FileRow: View {
                 .truncationMode(.middle)
                 .help(oldPath.map { "\($0) → \(path)" } ?? path)
             Spacer(minLength: 4)
-            if let added, let removed, added + removed > 0 {
+            if hovering, let (title, symbol, run) = action {
+                Button(title, systemImage: symbol, action: run)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help(title)
+            } else if let added, let removed, added + removed > 0 {
                 HStack(spacing: 4) {
                     if added > 0 { Text("+\(added)").foregroundStyle(.green) }
                     if removed > 0 { Text("−\(removed)").foregroundStyle(.red) }
@@ -109,6 +137,7 @@ struct FileRow: View {
                 .font(.caption.monospacedDigit())
             }
         }
+        .onHover { hovering = $0 }
     }
 }
 
