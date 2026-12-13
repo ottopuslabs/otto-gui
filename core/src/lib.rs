@@ -22,13 +22,13 @@ mod write;
 
 pub use ai::{AgentKind, available_agents};
 pub use ai_conflicts::{Confidence, Proposal};
-pub use branches::BranchRow;
+pub use branches::{BranchRow, TagRow};
 pub use checkpoint::Checkpoint;
 pub use conflicts::{ConflictRegion, OperationKind, OperationState, Side};
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind, Span, SplitRow};
 pub use history::{CommitDetail, FileChange};
 pub use staging::HunkAction;
-pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, RepoHandle};
+pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, LogScope, RepoHandle};
 pub use watch::{ChangeEvent, RepoObserver};
 pub use worktrees::WorktreeRow;
 

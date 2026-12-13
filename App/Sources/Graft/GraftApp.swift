@@ -60,6 +60,16 @@ final class RepoModel {
     var undoLabel: String?
     var checkpoints: [Checkpoint] = []
     var branches: [BranchRow] = []
+    var tags: [TagRow] = []
+    /// Which refs the history walks; remembered across launches.
+    var scope: LogScope = LogScope(stored: UserDefaults.standard.string(forKey: "historyScope")) {
+        didSet {
+            UserDefaults.standard.set(scope.stored, forKey: "historyScope")
+            if scope != oldValue { refresh() }
+        }
+    }
+    /// The Open Repository panel (toolbar-less: ⌘O and the Repository menu).
+    var picking = false
     /// Name of the running network operation, if any.
     var busy: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
@@ -114,8 +124,10 @@ final class RepoModel {
 
     func refresh() {
         guard let repo else { return }
+        let scope = scope
         Task.detached {
-            let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: Self.logPage)) }
+            let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: Self.logPage, scope: scope)) }
+            let tags = (try? repo.tags()) ?? []
             let undo = repo.undoLabel()
             let checkpoints = (try? repo.checkpoints()) ?? []
             let branches = (try? repo.branches()) ?? []
@@ -130,6 +142,7 @@ final class RepoModel {
                 self.undoLabel = undo
                 self.checkpoints = checkpoints
                 self.branches = branches
+                self.tags = tags
                 switch result {
                 case let .success((branch, rows, log)):
                     self.branch = branch; self.rows = rows; self.log = log; self.error = nil
@@ -279,8 +292,9 @@ final class RepoModel {
         guard let repo, !logLoading, !logDone else { return }
         logLoading = true
         let skip = UInt32(log.count)
+        let scope = scope
         Task.detached {
-            let page = (try? repo.log(skip: skip, limit: Self.logPage)) ?? []
+            let page = (try? repo.log(skip: skip, limit: Self.logPage, scope: scope)) ?? []
             await MainActor.run {
                 if self.log.count == skip { self.log += page } // ignore if a refresh replaced the log meanwhile
                 self.logDone = page.count < Self.logPage
@@ -294,7 +308,6 @@ struct RepoView: View {
     let path: String?
     @State private var model = RepoModel()
     @State private var addingWorktree = false
-    @State private var picking = false
     /// History list height above the detail pane; dragged with the handle between them.
     @AppStorage("historyHeight") private var historyHeight = 260.0
     /// Hides the history so files and diff get the whole window (⌥⌘↩).
@@ -313,61 +326,61 @@ struct RepoView: View {
         } detail: {
             content
                 .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
-                .navigationSubtitle(model.branch)
                 .toolbar {
-                    Button("Open", systemImage: "folder.badge.plus") { picking = true }
-                        .keyboardShortcut("o")
-                    Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }
-                        .keyboardShortcut("r")
-                        .disabled(model.repo == nil)
-                    if let busy = model.busy {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text(busy).foregroundStyle(.secondary)
-                        }
+                    ToolbarItem(placement: .navigation) {
+                        BranchMenu(model: model) { newBranchStart = .some(nil) }
+                            .disabled(model.repo == nil)
                     }
-                    Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
-                        .help("Fetch all remotes (⇧⌘F)")
-                        .keyboardShortcut("f", modifiers: [.command, .shift])
-                        .disabled(model.repo == nil || model.busy != nil)
-                    Button("Pull", systemImage: "arrow.down.circle") { model.sync("Pulling…") { try $0.pull() } }
-                        .help("Pull the current branch (⇧⌘L)")
-                        .keyboardShortcut("l", modifiers: [.command, .shift])
-                        .disabled(model.repo == nil || model.busy != nil)
-                    Menu {
-                        Button("Force Push (with lease)") { model.sync("Pushing…") { try $0.push(force: true) } }
-                    } label: {
-                        Label("Push", systemImage: "arrow.up.circle")
-                    } primaryAction: {
-                        model.sync("Pushing…") { try $0.push(force: false) }
-                    }
-                    .help("Push the current branch (⇧⌘P)")
-                    .keyboardShortcut("p", modifiers: [.command, .shift])
-                    .disabled(model.repo == nil || model.busy != nil)
-                    WorktreeMenu(model: model) { addingWorktree = true }
-                        .disabled(model.repo == nil)
-                    Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
-                        .keyboardShortcut("z", modifiers: [.command, .option])
-                        .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
-                        .disabled(model.undoLabel == nil)
-                    Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
-                        Button("Create Checkpoint") {
-                            let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
-                            model.perform { _ = try $0.createCheckpoint(label: label) }
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        if let busy = model.busy {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text(busy).foregroundStyle(.secondary)
+                            }
                         }
-                        .keyboardShortcut("k", modifiers: [.command, .shift])
-                        if !model.checkpoints.isEmpty {
-                            Section("Restore working tree to…") {
-                                ForEach(model.checkpoints, id: \.id) { cp in
-                                    Button("\(cp.label) — \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
-                                        model.perform { try $0.restoreCheckpoint(id: cp.id) }
+                        ControlGroup {
+                            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
+                                .help("Fetch all remotes (⇧⌘F)")
+                                .keyboardShortcut("f", modifiers: [.command, .shift])
+                            Button("Pull", systemImage: "arrow.down") { model.sync("Pulling…") { try $0.pull() } }
+                                .help("Pull the current branch (⇧⌘L)")
+                                .keyboardShortcut("l", modifiers: [.command, .shift])
+                            Menu {
+                                Button("Force Push (with lease)") { model.sync("Pushing…") { try $0.push(force: true) } }
+                            } label: {
+                                Label("Push", systemImage: "arrow.up")
+                            } primaryAction: {
+                                model.sync("Pushing…") { try $0.push(force: false) }
+                            }
+                            .help("Push the current branch (⇧⌘P)")
+                            .keyboardShortcut("p", modifiers: [.command, .shift])
+                        }
+                        .disabled(model.repo == nil || model.busy != nil)
+                        Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
+                            .keyboardShortcut("z", modifiers: [.command, .option])
+                            .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
+                            .disabled(model.undoLabel == nil)
+                        Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
+                            Button("Create Checkpoint") {
+                                let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
+                                model.perform { _ = try $0.createCheckpoint(label: label) }
+                            }
+                            .keyboardShortcut("k", modifiers: [.command, .shift])
+                            if !model.checkpoints.isEmpty {
+                                Section("Restore working tree to…") {
+                                    ForEach(model.checkpoints, id: \.id) { cp in
+                                        Button("\(cp.label) — \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
+                                            model.perform { try $0.restoreCheckpoint(id: cp.id) }
+                                        }
                                     }
                                 }
                             }
                         }
+                        .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
+                        .disabled(model.repo == nil)
+                        WorktreeMenu(model: model) { addingWorktree = true }
+                            .disabled(model.repo == nil)
                     }
-                    .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
-                    .disabled(model.repo == nil)
                 }
         }
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
@@ -377,6 +390,8 @@ struct RepoView: View {
             Button("") { withAnimation(.snappy) { focusDetail.toggle() } }
                 .keyboardShortcut(.return, modifiers: [.command, .option]).hidden()
             Button("") { newBranchStart = .some(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).hidden()
+            Button("") { model.picking = true }.keyboardShortcut("o").hidden()
+            Button("") { model.refresh() }.keyboardShortcut("r").hidden()
         }
         .sheet(isPresented: Binding(get: { newBranchStart != nil }, set: { if !$0 { newBranchStart = nil } })) {
             let start = newBranchStart ?? nil
@@ -389,7 +404,7 @@ struct RepoView: View {
         } message: {
             Text(model.alert ?? "")
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+        .fileImporter(isPresented: $model.picking, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { model.open(url.path) }
         }
         .onAppear {
@@ -407,11 +422,12 @@ struct RepoView: View {
             ContentUnavailableView {
                 Label("No Repository", systemImage: "externaldrive.badge.questionmark")
             } actions: {
-                Button("Open Repository…") { picking = true }
+                Button("Open Repository…") { model.picking = true }
             }
         } else {
             VStack(spacing: 0) {
                 if !focusDetail {
+                    HistoryBar(model: model)
                     LogView(rows: model.log, uncommitted: model.rows.count, selection: model.history,
                             loadMore: model.loadMoreLog) { model.history = $0 }
                         .frame(height: historyHeight)
@@ -421,6 +437,16 @@ struct RepoView: View {
                 DetailPane(model: model)
             }
         }
+    }
+}
+
+extension LogScope {
+    init(stored: String?) {
+        self = switch stored { case "local": .local; case "current": .current; default: .all }
+    }
+
+    var stored: String {
+        switch self { case .all: "all"; case .local: "local"; case .current: "current" }
     }
 }
 

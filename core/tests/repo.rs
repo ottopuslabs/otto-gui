@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path, process::Command};
 
-use graft_core::{ChangeKind::*, ChangeRow, RepoHandle};
+use graft_core::{ChangeKind::*, ChangeRow, LogScope, RepoHandle};
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
@@ -79,7 +79,7 @@ fn log_covers_all_refs_with_graph_and_paging() {
     commit("side work"); // second tip, not merged
 
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
-    let rows = repo.log(0, 100).unwrap();
+    let rows = repo.log(0, 100, LogScope::All).unwrap();
 
     let mut ours: Vec<_> = rows.iter().map(|r| r.id.clone()).collect();
     let mut theirs: Vec<_> = git_out(&tmp, &["rev-list", "--all"]).lines().map(String::from).collect();
@@ -102,8 +102,8 @@ fn log_covers_all_refs_with_graph_and_paging() {
         }
     }
 
-    let mut paged = repo.log(0, 2).unwrap();
-    paged.extend(repo.log(2, 100).unwrap());
+    let mut paged = repo.log(0, 2, LogScope::All).unwrap();
+    paged.extend(repo.log(2, 100, LogScope::All).unwrap());
     assert_eq!(paged, rows);
     fs::remove_dir_all(&tmp).unwrap();
 }
@@ -723,7 +723,7 @@ fn ai_setting_and_commit_graph_maintenance() {
     assert!(repo.maintain().unwrap(), "first run writes the commit-graph");
     assert!(tmp.join(".git/objects/info/commit-graph").exists() || tmp.join(".git/objects/info/commit-graphs").exists());
     assert!(!repo.maintain().unwrap(), "fresh graph: nothing to do");
-    assert_eq!(repo.log(0, 10).unwrap().len(), 1, "history still reads with the graph in place");
+    assert_eq!(repo.log(0, 10, LogScope::All).unwrap().len(), 1, "history still reads with the graph in place");
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -785,4 +785,40 @@ fn commit_detail_files_and_diffs() {
     let merged: Vec<String> = repo.commit_files(merge).unwrap().into_iter().map(|f| f.path).collect();
     assert_eq!(merged, vec!["side.txt"]);
     fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn log_scopes_remote_groups_and_tags() {
+    let up = fresh_repo("scope-up");
+    let commit = |dir: &Path, msg: &str| {
+        fs::write(dir.join(format!("{msg}.txt")), msg).unwrap();
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", msg]);
+    };
+    commit(&up, "base");
+    let down = std::env::temp_dir().join(format!("graft-scope-down-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&down);
+    git(&up, &["clone", "-q", &up.display().to_string(), &down.display().to_string()]);
+    git(&up, &["switch", "-q", "-c", "remote-only"]);
+    commit(&up, "upstream work");
+    git(&down, &["fetch", "-q"]);
+    git(&down, &["switch", "-q", "-c", "side"]);
+    commit(&down, "local side");
+    git(&down, &["switch", "-q", "main"]);
+    git(&down, &["tag", "-a", "v1", "-m", "one"]);
+
+    let repo = RepoHandle::open(down.display().to_string()).unwrap();
+    let summaries = |scope| repo.log(0, 100, scope).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>();
+    assert_eq!(summaries(LogScope::Current), vec!["base"]);
+    let local = summaries(LogScope::Local);
+    assert!(local.contains(&"local side".into()) && !local.contains(&"upstream work".into()), "{local:?}");
+    assert!(summaries(LogScope::All).contains(&"upstream work".into()));
+
+    let remote = repo.branches().unwrap().into_iter().find(|b| b.name == "origin/remote-only").unwrap();
+    assert_eq!(remote.remote_name.as_deref(), Some("origin"));
+    let tags = repo.tags().unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].id, git_out(&down, &["rev-parse", "HEAD"]).trim(), "annotated tag is peeled to its commit");
+    fs::remove_dir_all(&up).unwrap();
+    fs::remove_dir_all(&down).unwrap();
 }

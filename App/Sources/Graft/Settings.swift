@@ -67,6 +67,8 @@ struct RepositoryCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Repository") {
+            Button("Open Repository…") { model?.picking = true }
+            Divider()
             Toggle("Allow AI in This Repository", isOn: Binding(
                 get: { model?.aiEnabled ?? false },
                 set: { on in model?.perform { try $0.setAiEnabled(enabled: on) } }

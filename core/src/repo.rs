@@ -63,6 +63,17 @@ pub struct LogRow {
     pub bottom: Vec<Edge>,
 }
 
+/// Which commits the history shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum LogScope {
+    /// Every branch, remote branch and tag.
+    All,
+    /// Local branches and tags; no remote branches.
+    Local,
+    /// Only what HEAD can reach.
+    Current,
+}
+
 #[derive(uniffi::Object)]
 pub struct RepoHandle {
     pub(crate) repo: gix::ThreadSafeRepository,
@@ -175,18 +186,13 @@ impl RepoHandle {
         Ok(rows)
     }
 
-    /// History of all branches, remotes, tags and HEAD in topo order, rows `skip..skip+limit`.
+    /// History in topo order, rows `skip..skip+limit`, from HEAD and the refs `scope` includes.
     // ponytail: re-walks from the tips each page (O(skip)); cache lane state per page if deep scrolling gets slow.
-    pub fn log(&self, skip: u32, limit: u32) -> Result<Vec<LogRow>, CoreError> {
+    pub fn log(&self, skip: u32, limit: u32, scope: LogScope) -> Result<Vec<LogRow>, CoreError> {
         let r = self.repo.to_thread_local();
         let head = r.head_id().ok().map(|id| id.detach());
         let mut refs = ref_names(&r)?;
-        // Deterministic tip order (HEAD first, then by ref name) keeps the walk, and thus paging, stable.
-        let mut named: Vec<(&String, ObjectId)> = refs.iter().flat_map(|(id, ns)| ns.iter().map(|n| (n, *id))).collect();
-        named.sort();
-        let mut tips: Vec<ObjectId> = head.into_iter().chain(named.into_iter().map(|(_, id)| id)).collect();
-        let mut seen = std::collections::HashSet::new();
-        tips.retain(|id| seen.insert(*id));
+        let tips = tips(&r, scope)?;
         if tips.is_empty() {
             return Ok(Vec::new()); // unborn repository
         }
@@ -240,4 +246,27 @@ pub(crate) fn ref_names(r: &gix::Repository) -> Result<HashMap<ObjectId, Vec<Str
         }
     }
     Ok(refs)
+}
+
+/// Where a history walk starts: HEAD first, then the refs `scope` includes sorted by full name.
+/// The fixed order keeps the walk, and thus paging, stable.
+pub(crate) fn tips(r: &gix::Repository, scope: LogScope) -> Result<Vec<ObjectId>, CoreError> {
+    let mut tips: Vec<ObjectId> = r.head_id().ok().map(|id| id.detach()).into_iter().collect();
+    if scope != LogScope::Current {
+        let mut named: Vec<(String, ObjectId)> = Vec::new();
+        for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
+            let full = reference.name().as_bstr().to_string();
+            if full.ends_with("/HEAD") || (scope == LogScope::Local && full.starts_with("refs/remotes/")) {
+                continue;
+            }
+            if let Ok(commit) = reference.peel_to_commit() {
+                named.push((full, commit.id));
+            }
+        }
+        named.sort();
+        tips.extend(named.into_iter().map(|(_, id)| id));
+    }
+    let mut seen = std::collections::HashSet::new();
+    tips.retain(|id| seen.insert(*id));
+    Ok(tips)
 }
