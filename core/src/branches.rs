@@ -13,6 +13,8 @@ pub struct BranchRow {
     /// Short name: "main", or "origin/main" for remote branches.
     pub name: String,
     pub remote: bool,
+    /// For a remote branch, the remote it belongs to ("origin").
+    pub remote_name: Option<String>,
     pub is_head: bool,
     pub id: String,
     pub upstream: Option<String>,
@@ -32,6 +34,13 @@ fn current(dir: &Path) -> Result<Vec<String>, CoreError> {
     Ok(argv(&["switch", "--detach", &id]))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TagRow {
+    pub name: String,
+    /// The commit (annotated tags are peeled).
+    pub id: String,
+}
+
 fn local_exists(dir: &Path, name: &str) -> bool {
     git(dir, &["show-ref", "--verify", "-q", &format!("refs/heads/{name}")], &[]).is_ok()
 }
@@ -47,8 +56,12 @@ fn parse_track(track: &str) -> (u32, u32, bool) {
 impl RepoHandle {
     /// Local branches, then remote branches, each sorted by name.
     pub fn branches(&self) -> Result<Vec<BranchRow>, CoreError> {
+        let dir = self.workdir_path()?;
+        // Longest first, so "origin/x" isn't taken for remote "origin" when a remote "origin/x" exists.
+        let mut remotes: Vec<String> = git(&dir, &["remote"], &[])?.lines().map(String::from).collect();
+        remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
         let out = git(
-            &self.workdir_path()?,
+            &dir,
             &[
                 "for-each-ref",
                 "--format=%(refname)%09%(objectname)%09%(HEAD)%09%(upstream:short)%09%(upstream:track,nobracket)",
@@ -73,6 +86,7 @@ impl RepoHandle {
                 Some(BranchRow {
                     name: name.into(),
                     remote,
+                    remote_name: remote.then(|| remotes.iter().find(|r| name.starts_with(&format!("{r}/"))).cloned()).flatten(),
                     is_head: *head == "*",
                     id: id.to_string(),
                     upstream: (!upstream.is_empty()).then(|| upstream.to_string()),
@@ -80,6 +94,23 @@ impl RepoHandle {
                     behind,
                     gone,
                 })
+            })
+            .collect())
+    }
+
+    /// Tags, newest version first, with the commit each one points at.
+    pub fn tags(&self) -> Result<Vec<TagRow>, CoreError> {
+        let out = git(
+            &self.workdir_path()?,
+            &["for-each-ref", "--sort=-v:refname", "--format=%(refname:short)%09%(objectname)%09%(*objectname)", "refs/tags"],
+            &[],
+        )?;
+        Ok(out
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.split('\t');
+                let (name, id, peeled) = (f.next()?, f.next()?, f.next().unwrap_or(""));
+                Some(TagRow { name: name.into(), id: if peeled.is_empty() { id } else { peeled }.into() })
             })
             .collect())
     }
