@@ -65,9 +65,14 @@ final class RepoModel {
     var scope: LogScope = LogScope(stored: UserDefaults.standard.string(forKey: "historyScope")) {
         didSet {
             UserDefaults.standard.set(scope.stored, forKey: "historyScope")
-            if scope != oldValue { refresh() }
+            if scope != oldValue { refresh(); search() }
         }
     }
+    /// Toolbar search: filters the sidebar and replaces the history with matching commits.
+    var query = "" { didSet { if query != oldValue { search() } } }
+    /// Matching commits while searching; nil shows the full history.
+    var results: [LogRow]?
+    private var searchTask: Task<Void, Never>?
     /// The Open Repository panel (toolbar-less: ⌘O and the Repository menu).
     var picking = false
     /// Name of the running network operation, if any.
@@ -252,6 +257,20 @@ final class RepoModel {
         }
     }
 
+    /// Waits for a short typing pause, then searches off the main thread; newer queries win.
+    private func search() {
+        searchTask?.cancel()
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, let repo else { results = nil; return }
+        let scope = scope
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let found = await Task.detached { (try? repo.searchCommits(query: q, scope: scope, limit: 1000)) ?? [] }.value
+            if !Task.isCancelled { results = found }
+        }
+    }
+
     /// Selects a commit (from the sidebar, a parent link, a search result).
     func reveal(_ id: String) { history = .commit(id) }
 
@@ -383,6 +402,7 @@ struct RepoView: View {
                     }
                 }
         }
+        .searchable(text: $model.query, placement: .toolbar, prompt: "Branches, commits, authors, hashes")
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
             Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
@@ -428,8 +448,8 @@ struct RepoView: View {
             VStack(spacing: 0) {
                 if !focusDetail {
                     HistoryBar(model: model)
-                    LogView(rows: model.log, uncommitted: model.rows.count, selection: model.history,
-                            loadMore: model.loadMoreLog) { model.history = $0 }
+                    LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
+                            loadMore: model.results == nil ? model.loadMoreLog : {}) { model.history = $0 }
                         .frame(height: historyHeight)
                     SplitHandle(height: $historyHeight)
                 }

@@ -33,8 +33,15 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 - **Değişiklikler:** staged / unstaged / untracked dosyalar, diff görüntüleyici; dosyanın tamamını,
   tek bir hunk'ı ya da seçili satırları stage, unstage ve discard etme
 - **Commit:** mesaj kutusu (⌘↩), amend; hook'lar ve imzalama ayarlandığı gibi çalışır
-- **Geçmiş:** tüm branch, remote ve tag'ler commit grafiğiyle
-- **Branch'ler:** checkout (remote branch'ler için takip eden branch açılır), oluşturma, silme; ahead/behind
+- **Tek ekran:** üstte commit grafiğiyle geçmiş; altında working tree (dosyalar, commit kutusu, diff) ya da
+  seçili commit (mesaj, yazar, parent'lar, dosyalar, diff). ↑/↓ ile geçmişte gezilir, ⌥⌘↩ geçmişi gizler
+- **Diff:** unified ya da split, değişen kelimeler vurgulu, satır kaydırma; 20 000 satırlık diff'lerde de akıcı
+- **Arama (toolbar):** commit'leri hash, yazar, mesaj ya da branch'e göre bulur (`sha:` `author:` `msg:`
+  `branch:` ile daraltılır); kenar çubuğu yazdıkça süzülür
+- **Geçmiş kapsamı:** tüm branch'ler, yalnız local branch'ler ya da mevcut branch
+- **Branch'ler:** local, remote (remote başına gruplu) ve tag'ler; checkout (remote branch'ler için takip eden
+  branch açılır), oluşturma, silme; ahead/behind. Bir branch'i local bir branch'in üstüne sürükleyip merge
+  ya da rebase et
 - **Senkronizasyon:** fetch, pull (senin `pull.rebase` / `pull.ff` ayarınla), push (ilk push'ta upstream
   ayarlanır, force with lease)
 - **Geri al (⌥⌘Z):** push ve fetch dışındaki her işlem; discard da geri alınabilir

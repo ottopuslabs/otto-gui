@@ -822,3 +822,34 @@ fn log_scopes_remote_groups_and_tags() {
     fs::remove_dir_all(&up).unwrap();
     fs::remove_dir_all(&down).unwrap();
 }
+
+#[test]
+fn search_commits_by_hash_author_message_and_branch() {
+    let tmp = fresh_repo("search");
+    let commit = |msg: &str, author: &str| {
+        fs::write(tmp.join("f.txt"), msg).unwrap();
+        git(&tmp, &["add", "."]);
+        let who = format!("{author} <{}@example.com>", author.to_lowercase());
+        git(&tmp, &["commit", "-q", "--author", &who, "-m", msg]);
+    };
+    commit("Add parser", "Ada");
+    commit("Fix crash\n\nThe Parser panicked on empty input", "Linus");
+    git(&tmp, &["switch", "-q", "-c", "feature/login"]);
+    commit("Login screen", "Grace");
+    git(&tmp, &["switch", "-q", "main"]);
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let find = |q: &str| repo.search_commits(q.into(), LogScope::All, 100).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>();
+    assert_eq!(find("parser"), vec!["Fix crash", "Add parser"], "body text counts, case-insensitive");
+    assert_eq!(find("msg:empty input"), vec!["Fix crash"]);
+    assert_eq!(find("author:ada"), vec!["Add parser"]);
+    assert_eq!(find("grace@example"), vec!["Login screen"]);
+    assert_eq!(find("branch:login"), vec!["Login screen"]);
+    let head = git_out(&tmp, &["rev-parse", "HEAD"]);
+    assert_eq!(find(&head[..7]), vec!["Fix crash"]);
+    assert_eq!(find(&format!("sha:{}", &head[..7].to_uppercase())), vec!["Fix crash"]);
+    assert!(find("nothing like this").is_empty());
+    assert_eq!(repo.search_commits("parser".into(), LogScope::All, 1).unwrap().len(), 1, "limit");
+    assert!(repo.search_commits("login".into(), LogScope::Current, 100).unwrap().is_empty(), "scope");
+    fs::remove_dir_all(&tmp).unwrap();
+}

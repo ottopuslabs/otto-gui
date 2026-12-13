@@ -1,11 +1,13 @@
 //! One commit's details, files and per-file diffs. Diffs come from the git CLI (see ops.rs) and
 //! compare against the first parent, so merges show what they brought into the branch.
 
+use gix::{ObjectId, traverse::commit::topo};
+
 use crate::{
     CoreError, RepoHandle,
     diff::{self, FileDiff},
     ops::git,
-    repo::{ChangeKind, ref_names},
+    repo::{ChangeKind, LogRow, LogScope, ref_names, tips},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -80,6 +82,65 @@ impl RepoHandle {
             None => git(&dir, &[&["show", "--format=", "--no-ext-diff", "--no-textconv", &id], &paths[..]].concat(), &[])?,
         };
         Ok(diff::parse(&out))
+    }
+}
+
+#[uniffi::export]
+impl RepoHandle {
+    /// Commits matching `query`, newest first in topo order, at most `limit`. Case-insensitive;
+    /// plain words match the hash prefix, author name or email, the whole message, or a branch or
+    /// tag on the commit. `sha:`, `author:`, `msg:` and `branch:` limit it to one field.
+    /// Rows carry no graph (col 0, no edges).
+    // ponytail: walks the whole history per query; index messages if it gets slow on huge repos.
+    pub fn search_commits(&self, query: String, scope: LogScope, limit: u32) -> Result<Vec<LogRow>, CoreError> {
+        let (field, needle) = match query.split_once(':') {
+            Some((f @ ("sha" | "author" | "msg" | "branch"), rest)) => (Some(f), rest.trim().to_lowercase()),
+            _ => (None, query.trim().to_lowercase()),
+        };
+        let r = self.repo.to_thread_local();
+        let tips = tips(&r, scope)?;
+        if needle.is_empty() || tips.is_empty() {
+            return Ok(Vec::new());
+        }
+        let head = r.head_id().ok().map(|id| id.detach());
+        let mut refs = ref_names(&r)?;
+        let walk = topo::Builder::from_iters(&r.objects, tips, None::<Vec<ObjectId>>)
+            .with_commit_graph(r.commit_graph_if_enabled().ok().flatten())
+            .sorting(topo::Sorting::TopoOrder)
+            .build()
+            .map_err(CoreError::git)?;
+        let wants = |f: &str| field.is_none_or(|x| x == f);
+        let mut rows = Vec::new();
+        for info in walk {
+            let info = info.map_err(CoreError::git)?;
+            let commit = r.find_commit(info.id).map_err(CoreError::git)?;
+            let author = commit.author().map_err(CoreError::git)?;
+            let message = commit.message_raw_sloppy().to_string();
+            let names = refs.get(&info.id);
+            let hit = (wants("sha") && info.id.to_string().starts_with(&needle))
+                || (wants("author") && (author.name.to_string().to_lowercase().contains(&needle)
+                    || author.email.to_string().to_lowercase().contains(&needle)))
+                || (wants("msg") && message.to_lowercase().contains(&needle))
+                || (wants("branch") && names.is_some_and(|ns| ns.iter().any(|n| n.to_lowercase().contains(&needle))));
+            if !hit {
+                continue;
+            }
+            rows.push(LogRow {
+                id: info.id.to_string(),
+                summary: message.lines().next().unwrap_or("").to_string(),
+                author: author.name.to_string(),
+                time: author.time().map(|t| t.seconds).unwrap_or_default(),
+                refs: refs.remove(&info.id).unwrap_or_default(),
+                is_head: head == Some(info.id),
+                col: 0,
+                top: Vec::new(),
+                bottom: Vec::new(),
+            });
+            if rows.len() == limit as usize {
+                break;
+            }
+        }
+        Ok(rows)
     }
 }
 
