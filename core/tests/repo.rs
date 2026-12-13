@@ -28,7 +28,7 @@ fn fresh_repo(name: &str) -> std::path::PathBuf {
 }
 
 fn row(path: &str, kind: graft_core::ChangeKind, staged: bool) -> ChangeRow {
-    ChangeRow { path: path.into(), kind, staged }
+    ChangeRow { path: path.into(), kind, staged, added: None, removed: None }
 }
 
 #[test]
@@ -47,12 +47,13 @@ fn status_reports_staged_unstaged_and_untracked() {
 
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     assert_eq!(repo.head_name().unwrap(), "main");
+    let counted = |path: &str, kind, staged, added, removed| ChangeRow { added, removed, ..row(path, kind, staged) };
     assert_eq!(
         repo.status().unwrap(),
         vec![
-            row("new.txt", Added, true),
-            row("a.txt", Modified, false),
-            row("gone.txt", Deleted, false),
+            counted("new.txt", Added, true, Some(1), Some(0)),
+            counted("a.txt", Modified, false, Some(1), Some(1)),
+            counted("gone.txt", Deleted, false, Some(0), Some(1)),
             row("loose.txt", Untracked, false),
         ]
     );
@@ -723,5 +724,65 @@ fn ai_setting_and_commit_graph_maintenance() {
     assert!(tmp.join(".git/objects/info/commit-graph").exists() || tmp.join(".git/objects/info/commit-graphs").exists());
     assert!(!repo.maintain().unwrap(), "fresh graph: nothing to do");
     assert_eq!(repo.log(0, 10).unwrap().len(), 1, "history still reads with the graph in place");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn commit_detail_files_and_diffs() {
+    use graft_core::FileChange;
+    let tmp = fresh_repo("history");
+    fs::write(tmp.join("a.txt"), "one\ntwo\n").unwrap();
+    fs::write(tmp.join("old name.txt"), "keep\nkeep\nkeep\nkeep\n").unwrap();
+    fs::write(tmp.join("gone.txt"), "x\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "root"]);
+    let root = git_out(&tmp, &["rev-parse", "HEAD"]).trim().to_string();
+
+    fs::write(tmp.join("a.txt"), "one\n2\nthree\n").unwrap();
+    git(&tmp, &["mv", "old name.txt", "new name.txt"]);
+    git(&tmp, &["rm", "-q", "gone.txt"]);
+    fs::write(tmp.join("pic.bin"), [0u8, 1, 2, 0, 255]).unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "change things", "-m", "with a body"]);
+    let second = git_out(&tmp, &["rev-parse", "HEAD"]).trim().to_string();
+
+    // A merge commit: its files are what it brought in, compared to the first parent.
+    git(&tmp, &["switch", "-q", "-c", "side", &root]);
+    fs::write(tmp.join("side.txt"), "s\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "side"]);
+    git(&tmp, &["switch", "-q", "main"]);
+    git(&tmp, &["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+    let merge = git_out(&tmp, &["rev-parse", "HEAD"]).trim().to_string();
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let d = repo.commit_detail(second.clone()).unwrap();
+    assert_eq!((d.message.as_str(), d.author.as_str(), d.email.as_str()), ("change things\n\nwith a body", "t", "t@t"));
+    assert_eq!(d.parents, vec![root.clone()]);
+    assert_eq!(repo.commit_detail(merge.clone()).unwrap().refs, vec!["main".to_string()]);
+    assert!(repo.commit_detail("zz".into()).is_err());
+
+    let files = repo.commit_files(second.clone()).unwrap();
+    let f = |path: &str| files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path} in {files:?}")).clone();
+    assert_eq!((f("a.txt").kind, f("a.txt").added, f("a.txt").removed), (Modified, Some(2), Some(1)));
+    assert_eq!((f("new name.txt").kind, f("new name.txt").old_path.as_deref()), (Renamed, Some("old name.txt")));
+    assert_eq!(f("gone.txt").kind, Deleted);
+    assert_eq!((f("pic.bin").kind, f("pic.bin").added), (graft_core::ChangeKind::Added, None));
+    assert_eq!(files.len(), 4);
+
+    let diff = repo.commit_file_diff(second.clone(), f("a.txt")).unwrap();
+    let texts: Vec<_> = diff.hunks[0].lines.iter().map(|l| (l.kind, l.text.as_str())).collect();
+    use graft_core::LineKind::*;
+    assert_eq!(texts, vec![(Context, "one"), (Removed, "two"), (Added, "2"), (Added, "three")]);
+    assert!(repo.commit_file_diff(second.clone(), f("pic.bin")).unwrap().binary);
+    assert!(repo.commit_file_diff(second, f("new name.txt")).unwrap().hunks.is_empty(), "pure rename");
+
+    let root_files: Vec<String> = repo.commit_files(root.clone()).unwrap().into_iter().map(|f: FileChange| f.path).collect();
+    assert_eq!(root_files, vec!["a.txt", "gone.txt", "old name.txt"]);
+    let root_diff = repo.commit_file_diff(root, FileChange { path: "a.txt".into(), old_path: None, kind: graft_core::ChangeKind::Added, added: None, removed: None }).unwrap();
+    assert_eq!(root_diff.hunks[0].lines.len(), 2);
+
+    let merged: Vec<String> = repo.commit_files(merge).unwrap().into_iter().map(|f| f.path).collect();
+    assert_eq!(merged, vec!["side.txt"]);
     fs::remove_dir_all(&tmp).unwrap();
 }

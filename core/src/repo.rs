@@ -36,6 +36,9 @@ pub struct ChangeRow {
     pub kind: ChangeKind,
     /// true = HEAD↔index (staged), false = index↔worktree.
     pub staged: bool,
+    /// Changed line counts; None for binary and untracked files.
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -140,7 +143,7 @@ impl RepoHandle {
                         Summary::IntentToAdd => ChangeKind::Added,
                         Summary::Conflict => ChangeKind::Conflicted,
                     };
-                    ChangeRow { path: i.rela_path().to_string(), kind, staged: false }
+                    ChangeRow { path: i.rela_path().to_string(), kind, staged: false, added: None, removed: None }
                 }
                 gix::status::Item::TreeIndex(c) => {
                     use gix::diff::index::ChangeRef::*;
@@ -150,12 +153,25 @@ impl RepoHandle {
                         Modification { .. } => ChangeKind::Modified,
                         Rewrite { .. } => ChangeKind::Renamed,
                     };
-                    ChangeRow { path: c.location().to_string(), kind, staged: true }
+                    ChangeRow { path: c.location().to_string(), kind, staged: true, added: None, removed: None }
                 }
             };
             rows.push(row);
         }
         rows.sort_by(|a, b| b.staged.cmp(&a.staged).then_with(|| a.path.cmp(&b.path)));
+        if let Some(dir) = r.workdir() {
+            for staged in [true, false] {
+                let args: &[&str] = if staged { &["diff", "--cached", "--numstat", "-z"] } else { &["diff", "--numstat", "-z"] };
+                let Ok(out) = git(dir, args, &[]) else { continue }; // e.g. unborn HEAD: counts are optional
+                let counts: HashMap<String, (Option<u32>, Option<u32>)> =
+                    crate::history::parse_changes(&out).into_iter().map(|c| (c.path, (c.added, c.removed))).collect();
+                for row in rows.iter_mut().filter(|r| r.staged == staged) {
+                    if let Some(&(a, d)) = counts.get(&row.path) {
+                        (row.added, row.removed) = (a, d);
+                    }
+                }
+            }
+        }
         Ok(rows)
     }
 
@@ -164,17 +180,7 @@ impl RepoHandle {
     pub fn log(&self, skip: u32, limit: u32) -> Result<Vec<LogRow>, CoreError> {
         let r = self.repo.to_thread_local();
         let head = r.head_id().ok().map(|id| id.detach());
-
-        let mut refs: HashMap<ObjectId, Vec<String>> = HashMap::new();
-        for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
-            let name = reference.name().shorten().to_string();
-            if name.ends_with("/HEAD") {
-                continue; // origin/HEAD duplicates origin/main
-            }
-            if let Ok(commit) = reference.peel_to_commit() {
-                refs.entry(commit.id).or_default().push(name);
-            }
-        }
+        let mut refs = ref_names(&r)?;
         // Deterministic tip order (HEAD first, then by ref name) keeps the walk, and thus paging, stable.
         let mut named: Vec<(&String, ObjectId)> = refs.iter().flat_map(|(id, ns)| ns.iter().map(|n| (n, *id))).collect();
         named.sort();
@@ -219,4 +225,19 @@ impl RepoHandle {
         }
         Ok(rows)
     }
+}
+
+/// Short names of the branches, remotes and tags pointing at each commit.
+pub(crate) fn ref_names(r: &gix::Repository) -> Result<HashMap<ObjectId, Vec<String>>, CoreError> {
+    let mut refs: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
+        let name = reference.name().shorten().to_string();
+        if name.ends_with("/HEAD") {
+            continue; // origin/HEAD duplicates origin/main
+        }
+        if let Ok(commit) = reference.peel_to_commit() {
+            refs.entry(commit.id).or_default().push(name);
+        }
+    }
+    Ok(refs)
 }
