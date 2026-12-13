@@ -1,0 +1,222 @@
+import AppKit
+import GraftCore
+import SwiftUI
+
+/// Below the history: the working tree (files, commit box, diff) or the selected commit (header, files, diff).
+struct DetailPane: View {
+    @Bindable var model: RepoModel
+
+    var body: some View {
+        HSplitView {
+            VStack(spacing: 0) {
+                if model.history == .uncommitted {
+                    List(selection: $model.selected) {
+                        section("Staged", model.rows.filter(\.staged))
+                        section("Changes", model.rows.filter { !$0.staged })
+                    }
+                    Divider()
+                    CommitBox(model: model)
+                } else {
+                    if let commit = model.commit { CommitHeader(model: model, commit: commit) }
+                    Divider()
+                    List(model.commitFiles, id: \.self, selection: $model.commitFile) { file in
+                        FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
+                    }
+                }
+            }
+            .frame(minWidth: 260, idealWidth: 320, maxWidth: 480)
+            diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private var diff: some View {
+        if model.history != .uncommitted {
+            if let diff = model.commitDiff, let file = model.commitFile {
+                DiffView(diff: diff, path: file.path, row: nil) { _, _, _ in }
+            } else if model.commit != nil, model.commitFiles.isEmpty {
+                ContentUnavailableView("No file changes", systemImage: "doc")
+            } else {
+                Color.clear
+            }
+        } else if let row = model.selected, row.kind == .conflicted {
+            ConflictView(model: model, path: row.path).id(row.path)
+        } else if let diff = model.diff, let row = model.selected {
+            DiffView(diff: diff, path: row.path, row: row) { model.applyHunk($0, lines: $1, action: $2) }
+        } else if model.rows.isEmpty {
+            ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
+        } else {
+            ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
+        }
+    }
+
+    @ViewBuilder private func section(_ title: String, _ rows: [ChangeRow]) -> some View {
+        if !rows.isEmpty {
+            let staged = rows[0].staged
+            Section {
+                ForEach(rows, id: \.self) { row in
+                    FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed)
+                        .tag(row)
+                        .contextMenu {
+                            Button(staged ? "Unstage" : "Stage") { model.toggleStage(row) }
+                            if !staged {
+                                Divider()
+                                Button("Discard Changes", role: .destructive) { model.discard([row]) }
+                            }
+                        }
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleStage(row) })
+                }
+            } header: {
+                HStack {
+                    Text("\(title) (\(rows.count))")
+                    Spacer()
+                    Button(staged ? "Unstage All" : "Stage All") { model.stageAll(rows, staged: staged) }
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+}
+
+/// One changed file: status letter, name, folder (dimmed), line counts.
+struct FileRow: View {
+    let path: String
+    let oldPath: String?
+    let kind: ChangeKind
+    let added: UInt32?
+    let removed: UInt32?
+
+    var body: some View {
+        let url = URL(fileURLWithPath: path)
+        let folder = url.deletingLastPathComponent().relativePath
+        HStack(spacing: 8) {
+            Text(kind.letter)
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(.white)
+                .frame(width: 16, height: 16)
+                .background(kind.tint, in: RoundedRectangle(cornerRadius: 4))
+            (Text(url.lastPathComponent)
+                + Text(folder == "." ? "" : "  \(folder)").foregroundStyle(.secondary))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(oldPath.map { "\($0) → \(path)" } ?? path)
+            Spacer(minLength: 4)
+            if let added, let removed, added + removed > 0 {
+                HStack(spacing: 4) {
+                    if added > 0 { Text("+\(added)").foregroundStyle(.green) }
+                    if removed > 0 { Text("−\(removed)").foregroundStyle(.red) }
+                }
+                .font(.caption.monospacedDigit())
+            }
+        }
+    }
+}
+
+/// Summary, body, author, date, id, parents and refs of the selected commit.
+struct CommitHeader: View {
+    let model: RepoModel
+    let commit: CommitDetail
+
+    var body: some View {
+        let (summary, body) = splitMessage(commit.message)
+        let date = Date(timeIntervalSince1970: TimeInterval(commit.authorTime))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(summary).font(.headline).textSelection(.enabled)
+                if !commit.refs.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(commit.refs, id: \.self) { RefBadge(name: $0) }
+                    }
+                }
+                if !body.isEmpty {
+                    Text(body).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                    GridRow {
+                        Text("Author").foregroundStyle(.secondary)
+                        Text("\(commit.author) <\(commit.email)>").textSelection(.enabled)
+                    }
+                    GridRow {
+                        Text("Date").foregroundStyle(.secondary)
+                        Text(date.formatted(.relative(presentation: .named)))
+                            .help(date.formatted(date: .complete, time: .standard))
+                    }
+                    GridRow {
+                        Text("Commit").foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Text(commit.id.prefix(10)).font(.callout.monospaced()).textSelection(.enabled)
+                            Button("Copy", systemImage: "doc.on.doc") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(commit.id, forType: .string)
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .help("Copy the full commit id")
+                        }
+                    }
+                    if !commit.parents.isEmpty {
+                        GridRow {
+                            Text(commit.parents.count > 1 ? "Parents" : "Parent").foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                ForEach(commit.parents, id: \.self) { p in
+                                    Button(String(p.prefix(8))) { model.reveal(p) }
+                                        .buttonStyle(.link)
+                                        .font(.callout.monospaced())
+                                }
+                            }
+                        }
+                    }
+                }
+                .font(.callout)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 220)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A branch or tag name on a commit.
+struct RefBadge: View {
+    let name: String
+    var body: some View {
+        Text(name)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .foregroundStyle(.white)
+            .background(name.hasPrefix("v") ? Color.purple : Color.accentColor, in: Capsule())
+    }
+}
+
+/// "summary\n\nbody" → (summary, body).
+func splitMessage(_ message: String) -> (String, String) {
+    let parts = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+    let summary = parts.first.map(String.init) ?? ""
+    let body = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    return (summary, body)
+}
+
+/// Drag to resize the history above the detail pane.
+struct SplitHandle: View {
+    @Binding var height: Double
+    @State private var start: Double?
+
+    var body: some View {
+        Divider()
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+            .onHover { inside in inside ? NSCursor.resizeUpDown.push() : NSCursor.pop() }
+            .gesture(
+                DragGesture(coordinateSpace: .global)
+                    .onChanged { drag in
+                        let base = start ?? height
+                        start = base
+                        height = min(max(base + drag.translation.height, 100), 900)
+                    }
+                    .onEnded { _ in start = nil }
+            )
+            .padding(.vertical, -3)
+    }
+}
