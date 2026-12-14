@@ -12,8 +12,10 @@ struct DiffView: View {
     var workdir: String?
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
 
-    @AppStorage("diffSplit") private var split = false
+    /// "auto" picks Split when the pane is wide enough for two readable columns.
+    @AppStorage("diffLayout") private var layout = "auto"
     @AppStorage("diffWrap") private var wrap = false
+    var onFocus: () -> Void = {}
 
     private var actions: [HunkAction] {
         guard let row, row.kind == .modified else { return [] }
@@ -29,9 +31,16 @@ struct DiffView: View {
             } else if diff.hunks.isEmpty {
                 ContentUnavailableView("No textual changes", systemImage: "doc")
             } else {
-                DiffTable(diff: diff, actions: actions, split: split, wrap: wrap, onHunk: onHunk)
+                GeometryReader { geo in
+                    // A new or deleted file has one side only: two columns would leave one empty.
+                    let kinds = Set(diff.hunks.flatMap { $0.lines.map(\.kind) })
+                    let twoSided = kinds.contains(.added) && kinds.contains(.removed)
+                    let split = layout == "split" || (layout == "auto" && twoSided && geo.size.width >= 980)
+                    DiffTable(diff: diff, actions: actions, split: split, wrap: wrap, onHunk: onHunk, onFocus: onFocus)
+                }
             }
         }
+        .background(Color(nsColor: .textBackgroundColor))
     }
 
     private var header: some View {
@@ -53,13 +62,15 @@ struct DiffView: View {
                 Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(lines.count) lines are shown")
             }
             Spacer()
-            Picker("View", selection: $split) {
-                Text("Unified").tag(false)
-                Text("Split").tag(true)
+            Picker("Layout", selection: $layout) {
+                Text("Auto").tag("auto")
+                Text("Unified").tag("unified")
+                Text("Split").tag("split")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            .help("Auto shows old and new side by side when the pane is wide enough")
             Toggle(isOn: $wrap) { Image(systemName: "arrow.turn.down.left") }
                 .toggleStyle(.button)
                 .help("Wrap long lines")
@@ -85,11 +96,12 @@ struct DiffTable: NSViewRepresentable {
     let split: Bool
     let wrap: Bool
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
+    var onFocus: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let table = NSTableView()
+        let table = FocusTable()
         table.headerView = nil
         table.style = .plain
         table.intercellSpacing = .zero
@@ -116,11 +128,13 @@ struct DiffTable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
         c.onHunk = onHunk
+        (c.table as? FocusTable)?.onFocus = onFocus
         guard c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
         let newFile = c.diff != diff
         (c.diff, c.split, c.wrap, c.actions) = (diff, split, wrap, actions)
         c.rebuild()
-        table.tableColumns[0].minWidth = wrap ? 200 : c.contentWidth
+        // Split and wrapped lines fit the pane; only unified, unwrapped lines scroll sideways.
+        table.tableColumns[0].minWidth = wrap || split ? 200 : c.contentWidth
         table.tableColumns[0].width = max(table.tableColumns[0].minWidth, scroll.contentSize.width)
         table.reloadData()
         if newFile { table.scrollRowToVisible(0) }
@@ -269,9 +283,11 @@ struct DiffTable: NSViewRepresentable {
 
 /// Font and sizes shared by every row; monospaced, so widths and wrapped heights are arithmetic.
 struct DiffMetrics {
-    let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
     let charWidth: CGFloat
-    let lineHeight: CGFloat = 18
+    let lineHeight: CGFloat = 20
+    /// Space above the glyphs that centres one text line in `lineHeight`.
+    let inset: CGFloat
     let numberWidth: CGFloat
     /// Unified: old number, new number, +/- marker.
     var unifiedGutter: CGFloat { 2 * numberWidth + 2 * charWidth + 8 }
@@ -280,6 +296,7 @@ struct DiffMetrics {
 
     init(digits: Int) {
         charWidth = ("M" as NSString).size(withAttributes: [.font: font]).width
+        inset = ((lineHeight - NSLayoutManager().defaultLineHeight(for: font)) / 2).rounded()
         numberWidth = CGFloat(digits) * charWidth + 12
     }
 
@@ -344,23 +361,25 @@ final class DiffLineView: NSView {
             NSColor.controlAccentColor.withAlphaComponent(0.3).setFill()
             rect.fill()
         } else if let tint {
-            tint.withAlphaComponent(0.12).setFill()
+            tint.withAlphaComponent(0.14).setFill()
             rect.fill()
         }
 
         let m = metrics
         var x = rect.minX
+        NSColor.labelColor.withAlphaComponent(0.035).setFill() // gutter
+        NSRect(x: rect.minX, y: rect.minY, width: CGFloat(numbers.count) * m.numberWidth, height: rect.height).fill()
         let numberAttrs: [NSAttributedString.Key: Any] = [.font: m.font, .foregroundColor: NSColor.tertiaryLabelColor]
         for n in numbers {
             if let n {
                 let s = String(n) as NSString
                 let w = s.size(withAttributes: numberAttrs).width
-                s.draw(at: NSPoint(x: x + m.numberWidth - 6 - w, y: rect.minY + 2), withAttributes: numberAttrs)
+                s.draw(at: NSPoint(x: x + m.numberWidth - 6 - w, y: rect.minY + m.inset), withAttributes: numberAttrs)
             }
             x += m.numberWidth
         }
         let marker = switch line.kind { case .added: "+"; case .removed: "−"; case .context: " " }
-        (marker as NSString).draw(at: NSPoint(x: x + 2, y: rect.minY + 2),
+        (marker as NSString).draw(at: NSPoint(x: x + 2, y: rect.minY + m.inset),
                                   withAttributes: [.font: m.font, .foregroundColor: tint ?? NSColor.tertiaryLabelColor])
         NSColor.separatorColor.setFill()
         NSRect(x: x - 1, y: rect.minY, width: 1, height: rect.height).fill()
@@ -374,15 +393,20 @@ final class DiffLineView: NSView {
         if let tint {
             for span in line.spans {
                 if let range = Self.range(of: span, in: line.text) {
-                    text.addAttribute(.backgroundColor, value: tint.withAlphaComponent(0.32), range: range)
+                    text.addAttribute(.backgroundColor, value: tint.withAlphaComponent(0.38), range: range)
                 }
             }
         }
         if line.noEol {
             text.append(.init(string: " ⏎̸", attributes: [.font: m.font, .foregroundColor: NSColor.tertiaryLabelColor]))
         }
-        let textRect = NSRect(x: x, y: rect.minY + 2, width: max(10, rect.maxX - x - 6), height: rect.height - 2)
-        text.draw(with: textRect, options: wrap ? [.usesLineFragmentOrigin] : [])
+        // usesLineFragmentOrigin: the rect's top is the top of the text. Without it the origin is the
+        // baseline and every line is drawn half a line too high, cut off by the row above.
+        let textRect = NSRect(x: x, y: rect.minY + m.inset, width: max(10, rect.maxX - x - 6), height: rect.height - m.inset)
+        NSGraphicsContext.saveGraphicsState()
+        rect.clip()
+        text.draw(with: textRect, options: [.usesLineFragmentOrigin])
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private var paragraph: NSParagraphStyle {
@@ -390,8 +414,7 @@ final class DiffLineView: NSView {
         p.lineBreakMode = wrap ? .byCharWrapping : .byClipping
         p.tabStops = []
         p.defaultTabInterval = 4 * metrics.charWidth
-        p.minimumLineHeight = metrics.lineHeight
-        p.maximumLineHeight = metrics.lineHeight
+        p.lineSpacing = 2 * metrics.inset // wrapped lines keep the row rhythm
         return p
     }
 
@@ -465,4 +488,15 @@ final class ClosureButton: NSButton {
     }
 
     @objc private func fire() { run() }
+}
+
+/// A table that reports when it takes keyboard focus, so the layout can follow what is being read.
+final class FocusTable: NSTableView {
+    var onFocus: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { onFocus?() }
+        return ok
+    }
 }

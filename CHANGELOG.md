@@ -9,7 +9,9 @@ User-visible changes per version. The release workflow uses the matching section
 First release.
 
 - One screen: history with a commit graph above, the working tree or the selected commit's files and diff below
-- Diff viewer with unified and split views, word highlights and line wrapping; smooth on huge diffs
+- Glass panels over a translucent window; code sits on a solid sheet so it stays easy to read
+- Diff viewer with unified and split views (Auto picks split when there is room), word highlights and line wrapping; smooth on huge diffs
+- The history shrinks while you read a diff or write a commit and comes back when you return to it; it never grows taller than its rows
 - Stage, unstage and discard files, hunks or selected lines; live refresh while an agent works
 - Commit with summary and description, amend
 - Search commits by hash, author, message or branch; filter branches and tags

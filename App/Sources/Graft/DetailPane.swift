@@ -6,15 +6,18 @@ import SwiftUI
 struct DetailPane: View {
     @Bindable var model: RepoModel
     @State private var confirmDiscard: ChangeRow?
+    @AppStorage("filesWidth") private var filesWidth = 320.0
 
     var body: some View {
-        HSplitView {
+        HStack(spacing: 0) {
             VStack(spacing: 0) {
                 if model.history == .uncommitted {
-                    List(selection: $model.selected) {
+                    // Picking a file means reading its diff: the history makes room (see RepoModel.reading).
+                    List(selection: Binding(get: { model.selected }, set: { model.selected = $0; model.reading = true })) {
                         section("Unstaged", model.rows.filter { !$0.staged })
                         section("Staged", model.rows.filter(\.staged))
                     }
+                    .scrollContentBackground(.hidden)
                     // Space stages / unstages the selected file, ⌫ discards it (after asking).
                     .onKeyPress(.space) {
                         guard let row = model.selected else { return .ignored }
@@ -37,20 +40,25 @@ struct DetailPane: View {
                 } else {
                     if let commit = model.commit { CommitHeader(model: model, commit: commit) }
                     Divider()
-                    List(model.commitFiles, id: \.self, selection: $model.commitFile) { file in
+                    List(model.commitFiles, id: \.self,
+                         selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
                         FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
                     }
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .frame(minWidth: 260, idealWidth: 320, maxWidth: 480)
-            diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: filesWidth)
+            .glassPanel()
+            SplitHandle(value: $filesWidth, axis: .horizontal, range: 240...560)
+            diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
         }
     }
 
     @ViewBuilder private var diff: some View {
         if model.history != .uncommitted {
             if let diff = model.commitDiff, let file = model.commitFile {
-                DiffView(diff: diff, path: file.path, row: nil, workdir: model.repo?.workdir()) { _, _, _ in }
+                DiffView(diff: diff, path: file.path, row: nil, workdir: model.repo?.workdir(),
+                         onHunk: { _, _, _ in }, onFocus: { model.reading = true })
             } else if model.commit != nil, model.commitFiles.isEmpty {
                 ContentUnavailableView("No file changes", systemImage: "doc")
             } else {
@@ -59,7 +67,8 @@ struct DetailPane: View {
         } else if let row = model.selected, row.kind == .conflicted {
             ConflictView(model: model, path: row.path).id(row.path)
         } else if let diff = model.diff, let row = model.selected {
-            DiffView(diff: diff, path: row.path, row: row, workdir: model.repo?.workdir()) { model.applyHunk($0, lines: $1, action: $2) }
+            DiffView(diff: diff, path: row.path, row: row, workdir: model.repo?.workdir(),
+                     onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true })
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
@@ -118,11 +127,13 @@ struct FileRow: View {
                 .foregroundStyle(.white)
                 .frame(width: 16, height: 16)
                 .background(kind.tint, in: RoundedRectangle(cornerRadius: 4))
-            (Text(url.lastPathComponent)
-                + Text(folder == "." ? "" : "  \(folder)").foregroundStyle(.secondary))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(oldPath.map { "\($0) → \(path)" } ?? path)
+            HStack(spacing: 6) { // the name stays whole; a long folder loses its start
+                Text(url.lastPathComponent).lineLimit(1).layoutPriority(1)
+                if folder != "." {
+                    Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                }
+            }
+            .help(oldPath.map { "\($0) → \(path)" } ?? path)
             Spacer(minLength: 4)
             if hovering, let (title, symbol, run) = action {
                 Button(title, systemImage: symbol, action: run)
@@ -227,25 +238,72 @@ func splitMessage(_ message: String) -> (String, String) {
     return (summary, body)
 }
 
-/// Drag to resize the history above the detail pane.
+/// The gap between two panels; drag it to resize the one before it.
 struct SplitHandle: View {
-    @Binding var height: Double
+    @Binding var value: Double
+    let axis: Axis
+    let range: ClosedRange<Double>
+    var onDrag: () -> Void = {}
     @State private var start: Double?
+    @State private var hovering = false
 
     var body: some View {
-        Divider()
-            .padding(.vertical, 3)
-            .contentShape(Rectangle())
-            .onHover { inside in inside ? NSCursor.resizeUpDown.push() : NSCursor.pop() }
-            .gesture(
-                DragGesture(coordinateSpace: .global)
-                    .onChanged { drag in
-                        let base = start ?? height
-                        start = base
-                        height = min(max(base + drag.translation.height, 100), 900)
-                    }
-                    .onEnded { _ in start = nil }
-            )
-            .padding(.vertical, -3)
+        let vertical = axis == .vertical
+        ZStack {
+            Capsule()
+                .fill(.secondary.opacity(hovering || start != nil ? 0.6 : 0.2))
+                .frame(width: vertical ? 36 : 4, height: vertical ? 4 : 36)
+        }
+        .frame(maxWidth: vertical ? .infinity : 10, maxHeight: vertical ? 10 : .infinity)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            hovering = inside
+            inside ? (vertical ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).push() : NSCursor.pop()
+        }
+        .gesture(
+            DragGesture(coordinateSpace: .global)
+                .onChanged { drag in
+                    if start == nil { onDrag() }
+                    let base = start ?? value
+                    start = base
+                    let delta = vertical ? drag.translation.height : drag.translation.width
+                    value = min(max(base + delta, range.lowerBound), range.upperBound)
+                }
+                .onEnded { _ in start = nil }
+        )
+    }
+}
+
+/// The window's backdrop: the desktop, blurred, behind every panel.
+struct WindowBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .underWindowBackground
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+extension View {
+    /// History, file list, commit box: Liquid Glass on macOS 26 and later, a material before.
+    @ViewBuilder func glassPanel(_ radius: CGFloat = 14) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if #available(macOS 26, *) {
+            clipShape(shape).glassEffect(.regular, in: shape)
+        } else {
+            clipShape(shape).background(.regularMaterial, in: shape)
+        }
+    }
+
+    /// The code: the one opaque surface in the window, so text never sits on blur.
+    func paperSheet(_ radius: CGFloat = 14) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Color(nsColor: .textBackgroundColor))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.5)))
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
     }
 }
