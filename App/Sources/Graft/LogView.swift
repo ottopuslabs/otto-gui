@@ -54,6 +54,10 @@ struct LogView: NSViewRepresentable {
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
         context.coordinator.table = table
+        // Start with the keyboard in the history (↑/↓), not in the island's search field.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak table] in
+            if let table, let window = table.window, !(window.firstResponder is NSTableView) { window.makeFirstResponder(table) }
+        }
 
         let scroll = NSScrollView()
         scroll.documentView = table

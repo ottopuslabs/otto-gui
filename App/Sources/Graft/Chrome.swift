@@ -13,6 +13,7 @@ struct Island: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            // Where macOS puts it: right after the window buttons.
             Button("Sidebar", systemImage: "sidebar.left") {
                 withAnimation(.snappy) { sidebar = sidebar == .detailOnly ? .all : .detailOnly }
             }
@@ -29,7 +30,7 @@ struct Island: View {
                 .fixedSize()
                 .disabled(model.repo == nil)
             status
-            Divider().frame(height: 18)
+            Spacer(minLength: 12)
             Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
                 .help("Fetch all remotes (⇧⌘F)")
                 .keyboardShortcut("f", modifiers: [.command, .shift])
@@ -84,10 +85,9 @@ struct Island: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .menuStyle(.borderlessButton)
-        .padding(.horizontal, 16)
-        .frame(height: 40)
-        .glassPanel(20)
-        .frame(maxWidth: .infinity) // centred over the content, like an island
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .glassPanel(19)
         .animation(.snappy(duration: 0.3), value: model.busy)
         .animation(.snappy(duration: 0.3), value: model.notice)
         .animation(.snappy(duration: 0.2), value: searching)
@@ -144,15 +144,16 @@ struct Sidebar: View {
     var body: some View {
         List(selection: Binding<LogScope?>(get: { model.scope }, set: { if let s = $0 { model.scope = s } })) {
             Section("History") {
-                Label("All Branches", systemImage: "point.3.filled.connected.trianglepath.dotted").tag(LogScope.all)
-                Label("Local Branches", systemImage: "laptopcomputer").tag(LogScope.local)
-                Label("Current Branch", systemImage: "smallcircle.filled.circle").tag(LogScope.current)
+                Text("All Branches").tag(LogScope.all)
+                Text("Local Branches").tag(LogScope.local)
+                Text("Current Branch").tag(LogScope.current)
             }
             if model.repo != nil {
                 BranchList(model: model, newBranch: newBranch)
             }
         }
         .listStyle(.sidebar)
+        .contentMargins(.top, 6, for: .scrollContent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
                 .padding(8)
@@ -345,4 +346,62 @@ extension Color {
     /// Brand: the rootstock (deep moss) and the new growth (leaf green).
     static let graftMoss = Color(red: 0.24, green: 0.55, blue: 0.42)
     static let graftLeaf = Color(red: 0.48, green: 0.83, blue: 0.54)
+    // ponytail: placeholder until a brand direction is chosen (see build/graft-brand-options.png).
+    static let graftAccent = Color.accentColor
+}
+
+/// Lets the window be dragged by its empty areas (there is no title bar) and reports full screen,
+/// where the window buttons disappear and the island can start at the edge.
+struct WindowState: NSViewRepresentable {
+    @Binding var fullScreen: Bool
+
+    final class Probe: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            guard let window else { return }
+            window.isMovableByWindowBackground = true
+            changed(window.styleMask.contains(.fullScreen))
+            observers = [NSWindow.didEnterFullScreenNotification, NSWindow.willExitFullScreenNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.changed(name == NSWindow.didEnterFullScreenNotification)
+                }
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.changed = { value in DispatchQueue.main.async { fullScreen = value } }
+        return probe
+    }
+
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
+/// Sidebar marks drawn like the history graph's nodes, instead of symbols: the checked-out branch
+/// is the filled node with a ring, other local branches plain nodes, remote ones hollow, tags diamonds.
+struct RefGlyph: View {
+    enum Kind { case head, local, remote, tag }
+    let kind: Kind
+
+    var body: some View {
+        ZStack {
+            switch kind {
+            case .head:
+                Circle().fill(Color.graftAccent).frame(width: 9, height: 9)
+                Circle().strokeBorder(Color.graftAccent.opacity(0.35), lineWidth: 2).frame(width: 15, height: 15)
+            case .local:
+                Circle().fill(.secondary).frame(width: 7, height: 7)
+            case .remote:
+                Circle().strokeBorder(.secondary, lineWidth: 1.5).frame(width: 8, height: 8)
+            case .tag:
+                RoundedRectangle(cornerRadius: 1.5).fill(.secondary).frame(width: 6.5, height: 6.5).rotationEffect(.degrees(45))
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
 }

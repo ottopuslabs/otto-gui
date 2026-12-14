@@ -389,24 +389,33 @@ struct RepoView: View {
     /// A hard reset waiting for confirmation.
     @State private var hardReset: String?
     @State private var sidebar = NavigationSplitViewVisibility.all
+    @State private var fullScreen = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $sidebar) {
-            Sidebar(model: model) { newBranchStart = .some($0) }
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
-                .toolbar(removing: .sidebarToggle)
-        } detail: {
-            VStack(spacing: 8) {
-                Island(model: model, sidebar: $sidebar, newBranch: { newBranchStart = .some(nil) },
-                       addWorktree: { addingWorktree = true })
+        // The island spans the window's top, starting right after the window buttons (at the edge in
+        // full screen, where they are hidden); sidebar and content sit below it.
+        VStack(spacing: 0) {
+            Island(model: model, sidebar: $sidebar, newBranch: { newBranchStart = .some(nil) },
+                   addWorktree: { addingWorktree = true })
+                .padding(.leading, fullScreen ? 10 : 80)
+                .padding(.trailing, 10)
+                .padding(.top, fullScreen ? 10 : 6)
+            NavigationSplitView(columnVisibility: $sidebar) {
+                Sidebar(model: model) { newBranchStart = .some($0) }
+                    .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+                    .toolbar(removing: .sidebarToggle)
+            } detail: {
                 content
+                    .padding([.horizontal, .bottom], 10)
+                    .padding(.top, 8)
+                    .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
             }
-            .padding([.horizontal, .bottom], 10)
-            .padding(.top, 6)
-            .background { WindowBackdrop().ignoresSafeArea() }
-            .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
         }
+        .ignoresSafeArea(.container, edges: .top)
+        .background { WindowBackdrop().ignoresSafeArea() }
+        .background { WindowState(fullScreen: $fullScreen) }
+        .tint(.graftAccent)
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
             Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
@@ -502,6 +511,7 @@ struct CommitWindow: View {
         DetailPane(model: model)
             .padding(10)
             .background { WindowBackdrop().ignoresSafeArea() }
+            .tint(.graftAccent)
             .navigationTitle(model.commit.map { splitMessage($0.message).0 } ?? "Commit")
             .navigationSubtitle(ref.map { String($0.id.prefix(8)) } ?? "")
             .frame(minWidth: 900, minHeight: 500)

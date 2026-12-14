@@ -33,7 +33,7 @@ struct BranchList: View {
                                                         set: { if $0 { collapsed.remove(name) } else { collapsed.insert(name) } })) {
                         ForEach(groups[name] ?? [], id: \.name) { row($0) }
                     } label: {
-                        Label(name, systemImage: "network")
+                        Text(name)
                     }
                 }
             }
@@ -42,7 +42,7 @@ struct BranchList: View {
         if !tags.isEmpty {
             Section("Tags", isExpanded: $showTags) {
                 ForEach(tags, id: \.name) { tag in
-                    Label(tag.name, systemImage: "tag")
+                    Label { Text(tag.name) } icon: { RefGlyph(kind: .tag) }
                         .contentShape(Rectangle())
                         .onTapGesture { model.reveal(tag.id) }
                         .draggable(tag.name)
@@ -61,9 +61,7 @@ struct BranchList: View {
             Label {
                 Text(shown).fontWeight(b.isHead ? .semibold : .regular)
             } icon: {
-                // The checked-out branch wears the leaf; the rest are plain branches.
-                Image(systemName: b.isHead ? "leaf.fill" : "arrow.triangle.branch")
-                    .foregroundStyle(b.isHead ? Color.graftLeaf : .secondary)
+                RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
             }
             .help(b.isHead ? "\(b.name) (checked out)" : b.name)
             Spacer()
