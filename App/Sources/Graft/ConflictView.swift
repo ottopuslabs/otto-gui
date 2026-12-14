@@ -52,7 +52,7 @@ struct ConflictView: View {
                 let final = results.map { $0 ?? "" }
                 model.perform { try $0.resolveRegions(path: path, resolutions: final) }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.graftProminent)
             .disabled(results.isEmpty || results.contains(where: { $0 == nil }))
         }
         .controlSize(.small)
@@ -210,7 +210,7 @@ struct OperationBanner: View {
             }
             Button("Abort", role: .destructive) { model.perform { try $0.abortOperation() } }
             Button("Continue") { model.perform { try $0.continueOperation() } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.graftProminent)
                 .disabled(!state.conflicted.isEmpty)
         }
         .controlSize(.small)

@@ -18,6 +18,7 @@ struct DetailPane: View {
                         section("Staged", model.rows.filter(\.staged))
                     }
                     .scrollContentBackground(.hidden)
+                    .frame(minHeight: 96) // the commit box never squeezes the files away
                     // Space stages / unstages the selected file, ⌫ discards it (after asking).
                     .onKeyPress(.space) {
                         guard let row = model.selected else { return .ignored }
@@ -245,8 +246,8 @@ struct RefBadge: View {
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .foregroundStyle(.white)
-            .background(name.hasPrefix("v") ? Color.gray : Color.graftAccent, in: Capsule())
+            .foregroundStyle(name.hasPrefix("v") ? Color.primary : Color.graftOnAccent)
+            .background(name.hasPrefix("v") ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.graftAccent), in: Capsule())
     }
 }
 

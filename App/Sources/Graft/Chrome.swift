@@ -27,7 +27,7 @@ struct Island: View {
             }
             BranchMenu(model: model, newBranch: newBranch)
                 .menuStyle(.borderlessButton)
-                .tint(.graftAccent) // the brand colour marks the branch; the controls stay neutral
+                .tint(.primary)
                 .fixedSize()
                 .disabled(model.repo == nil)
             status
@@ -197,7 +197,7 @@ struct ProfileButton: View {
     }
 }
 
-/// Initials on a brand-violet disc.
+/// Initials on an ink disc.
 struct Avatar: View {
     let name: String
     let size: CGFloat
@@ -205,12 +205,12 @@ struct Avatar: View {
     var body: some View {
         let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         Circle()
-            .fill(LinearGradient(colors: [.graftAccent, .graftDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .fill(Color.graftAccent)
             .overlay {
                 if initials.isEmpty {
-                    Image(systemName: "person.fill").foregroundStyle(.white)
+                    Image(systemName: "person.fill").foregroundStyle(Color.graftOnAccent)
                 } else {
-                    Text(initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
+                    Text(initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color.graftOnAccent)
                 }
             }
             .frame(width: size, height: size)
@@ -319,7 +319,7 @@ struct ProfileSheet: View {
     }
 }
 
-/// Graft's mark: a lane joining the trunk at a commit (the "Union" mark of the app icon).
+/// Graft's mark: a lane joining the trunk at a commit (the mark of the app icon), in ink.
 struct GraftMark: View {
     var body: some View {
         Canvas { ctx, size in
@@ -371,14 +371,42 @@ struct RefGlyph: View {
 }
 
 extension NSColor {
-    /// Brand: ink violet. Chosen to stay clear of the diff's green and red.
-    static let graftAccent = NSColor(red: 0x6A / 255.0, green: 0x4B / 255.0, blue: 0xE0 / 255.0, alpha: 1)
-    static let graftDeep = NSColor(red: 0x3B / 255.0, green: 0x23 / 255.0, blue: 0xA6 / 255.0, alpha: 1)
+    /// Brand: monochrome. Ink is the text colour (black in light mode, white in dark); text drawn on
+    /// an ink fill uses the paper colour. Hue is left to meaning: the diff's green and red, the graph's lanes.
+    static let graftAccent = NSColor.labelColor
+    static let graftOnAccent = NSColor.textBackgroundColor
 }
 
 extension Color {
     static let graftAccent = Color(nsColor: .graftAccent)
-    static let graftDeep = Color(nsColor: .graftDeep)
+    static let graftOnAccent = Color(nsColor: .graftOnAccent)
+}
+
+/// The one filled button style: ink fill, paper text, in both appearances.
+struct GraftProminentStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
+
+    private struct Filled: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.controlSize) private var size
+
+        var body: some View {
+            let large = size == .large
+            configuration.label
+                .font(large ? .body.weight(.semibold) : .callout.weight(.medium))
+                .foregroundStyle(Color.graftOnAccent)
+                .padding(.horizontal, large ? 14 : 9)
+                .padding(.vertical, large ? 7 : 3)
+                .background(Color.graftAccent.opacity(configuration.isPressed ? 0.7 : 1),
+                            in: RoundedRectangle(cornerRadius: large ? 9 : 6, style: .continuous))
+                .opacity(enabled ? 1 : 0.3)
+        }
+    }
+}
+
+extension ButtonStyle where Self == GraftProminentStyle {
+    static var graftProminent: Self { .init() }
 }
 
 /// Lets the window be dragged by its empty areas (there is no title bar) and reports full screen,

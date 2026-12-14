@@ -478,19 +478,23 @@ struct RepoView: View {
             }
         } else {
             let compact = autoHistory && model.reading
+            GeometryReader { geo in
             VStack(spacing: 0) {
                 if !focusDetail {
                     LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
                             compact: compact, loadMore: model.results == nil ? model.loadMoreLog : {},
                             onFocus: { model.reading = false }, branch: model.branch, act: act) { model.history = $0 }
-                        // Never taller than its rows: a young repo doesn't leave a blank panel.
-                        .frame(height: min(compact ? 150 : historyHeight,
-                                           CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32))
+                        // Never taller than its rows (a young repo leaves no blank panel), and always
+                        // leaving the files, commit box and diff at least 340 points.
+                        .frame(height: max(120, min(compact ? 150 : historyHeight,
+                                                    CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32,
+                                                    geo.size.height - 340)))
                         .glassPanel()
                     SplitHandle(value: $historyHeight, axis: .vertical, range: 120...900) { model.reading = false }
                 }
                 if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
                 DetailPane(model: model)
+            }
             }
             .animation(.snappy(duration: 0.25), value: compact)
         }
