@@ -246,7 +246,7 @@ struct RefBadge: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .foregroundStyle(.white)
-            .background(name.hasPrefix("v") ? Color.purple : Color.accentColor, in: Capsule())
+            .background(name.hasPrefix("v") ? Color.gray : Color.graftAccent, in: Capsule())
     }
 }
 

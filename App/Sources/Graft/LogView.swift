@@ -235,7 +235,7 @@ struct LogView: NSViewRepresentable {
                 s.append(.init(string: " \(name) ", attributes: [
                     .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
                     .foregroundColor: NSColor.white,
-                    .backgroundColor: name.hasPrefix("v") ? NSColor.systemPurple : NSColor.controlAccentColor,
+                    .backgroundColor: name.hasPrefix("v") ? NSColor.systemGray : NSColor.graftAccent,
                 ]))
                 s.append(.init(string: " "))
             }
@@ -260,7 +260,8 @@ struct LogView: NSViewRepresentable {
 /// Draws one row of the commit graph from LogRow's col/top/bottom edges (see core/src/graph.rs).
 final class GraphCell: NSView {
     static let laneWidth: CGFloat = 14
-    private static let colors: [NSColor] = [.systemBlue, .systemOrange, .systemGreen, .systemPink, .systemPurple,
+    // The first lane (usually the main line) carries the brand colour.
+    private static let colors: [NSColor] = [.graftAccent, .systemOrange, .systemBlue, .systemPink, .systemPurple,
                                             .systemTeal, .systemYellow, .systemRed]
     var row: LogRow? { didSet { needsDisplay = true } }
     /// Drawn instead of a commit when `row` is nil: the working tree, above HEAD.

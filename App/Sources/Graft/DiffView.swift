@@ -380,7 +380,7 @@ final class DiffLineView: NSView {
         case .context: nil
         }
         if selected, line.kind != .context {
-            NSColor.controlAccentColor.withAlphaComponent(0.3).setFill()
+            NSColor.graftAccent.withAlphaComponent(0.3).setFill()
             rect.fill()
         } else if let tint {
             tint.withAlphaComponent(0.14).setFill()
