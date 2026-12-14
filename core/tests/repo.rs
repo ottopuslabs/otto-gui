@@ -853,3 +853,83 @@ fn search_commits_by_hash_author_message_and_branch() {
     assert!(repo.search_commits("login".into(), LogScope::Current, 100).unwrap().is_empty(), "scope");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn reset_cherry_pick_file_changes_identity_and_remotes_with_undo() {
+    use graft_core::ResetMode;
+    let tmp = fresh_repo("rewrite");
+    let commit = |file: &str, text: &str, msg: &str| {
+        fs::write(tmp.join(file), text).unwrap();
+        git(&tmp, &["add", "."]);
+        git(&tmp, &["commit", "-q", "-m", msg]);
+        git_out(&tmp, &["rev-parse", "HEAD"]).trim().to_string()
+    };
+    let base = commit("a.txt", "1\n", "base");
+    commit("a.txt", "1\n2\n", "two");
+    let tip = commit("b.txt", "b\n", "add b");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let staged = || git_out(&tmp, &["diff", "--cached", "--name-only"]);
+
+    // Soft keeps the changes staged; undo puts the branch back.
+    repo.reset(base.clone(), ResetMode::Soft).unwrap();
+    assert_eq!(git_out(&tmp, &["rev-parse", "HEAD"]).trim(), base);
+    assert_eq!(staged(), "a.txt\nb.txt\n");
+    repo.undo().unwrap();
+    assert_eq!(git_out(&tmp, &["rev-parse", "HEAD"]).trim(), tip);
+    assert_eq!(staged(), "");
+
+    // Mixed: unstaged; hard: gone, together with an uncommitted edit, and undo brings both back.
+    repo.reset(base.clone(), ResetMode::Mixed).unwrap();
+    assert_eq!(staged(), "");
+    assert_eq!(fs::read_to_string(tmp.join("a.txt")).unwrap(), "1\n2\n");
+    repo.undo().unwrap();
+    fs::write(tmp.join("a.txt"), "1\n2\nwip\n").unwrap();
+    repo.reset(base.clone(), ResetMode::Hard).unwrap();
+    assert_eq!(fs::read_to_string(tmp.join("a.txt")).unwrap(), "1\n");
+    assert!(!tmp.join("b.txt").exists());
+    repo.undo().unwrap();
+    assert_eq!(git_out(&tmp, &["rev-parse", "HEAD"]).trim(), tip);
+    assert_eq!(fs::read_to_string(tmp.join("a.txt")).unwrap(), "1\n2\nwip\n");
+    assert_eq!(fs::read_to_string(tmp.join("b.txt")).unwrap(), "b\n");
+    git(&tmp, &["checkout", "-q", "--", "a.txt"]);
+
+    // Cherry-pick two commits from another branch, handed over newest first: applied oldest first.
+    git(&tmp, &["switch", "-q", "-c", "side", &base]);
+    let c1 = commit("c.txt", "c\n", "c one");
+    let c2 = commit("c.txt", "c\nc2\n", "c two");
+    git(&tmp, &["switch", "-q", "main"]);
+    repo.cherry_pick(vec![c2, c1.clone()]).unwrap();
+    assert_eq!(git_out(&tmp, &["log", "--format=%s", "-2"]), "c two\nc one\n");
+    repo.undo().unwrap();
+    assert_eq!(git_out(&tmp, &["rev-parse", "HEAD"]).trim(), tip);
+
+    // One file's change from a commit: applied to the working tree and index, then undone.
+    repo.apply_file_change(c1.clone(), "c.txt".into(), None).unwrap();
+    assert_eq!(fs::read_to_string(tmp.join("c.txt")).unwrap(), "c\n");
+    assert_eq!(staged(), "c.txt\n");
+    repo.undo().unwrap();
+    assert!(!tmp.join("c.txt").exists());
+    assert_eq!(staged(), "");
+
+    // A file as it was in an older commit.
+    repo.restore_file(base.clone(), "a.txt".into()).unwrap();
+    assert_eq!(fs::read_to_string(tmp.join("a.txt")).unwrap(), "1\n");
+    repo.undo().unwrap();
+    assert_eq!(fs::read_to_string(tmp.join("a.txt")).unwrap(), "1\n2\n");
+    assert_eq!(git_out(&tmp, &["status", "--porcelain"]), "");
+
+    // Identity per repository, remotes with undo.
+    repo.set_identity("Ada".into(), "ada@example.com".into(), true).unwrap();
+    let id = repo.identity().unwrap();
+    assert_eq!((id.name.as_str(), id.email.as_str(), id.local), ("Ada", "ada@example.com", true));
+    repo.set_remote("origin".into(), "https://example.com/a.git".into()).unwrap();
+    repo.set_remote("origin".into(), "https://example.com/b.git".into()).unwrap();
+    assert_eq!(repo.remotes().unwrap()[0].url, "https://example.com/b.git");
+    repo.undo().unwrap();
+    assert_eq!(repo.remotes().unwrap()[0].url, "https://example.com/a.git");
+    repo.remove_remote("origin".into()).unwrap();
+    assert!(repo.remotes().unwrap().is_empty());
+    repo.undo().unwrap();
+    assert_eq!(repo.remotes().unwrap().len(), 1);
+    fs::remove_dir_all(&tmp).unwrap();
+}

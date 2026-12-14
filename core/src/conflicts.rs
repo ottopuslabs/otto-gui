@@ -155,7 +155,7 @@ fn verb(kind: OperationKind) -> &'static str {
     }
 }
 
-fn head(dir: &Path) -> Result<String, CoreError> {
+pub(crate) fn head(dir: &Path) -> Result<String, CoreError> {
     Ok(git(dir, &["rev-parse", "HEAD"], &[])?.trim().to_string())
 }
 
@@ -307,7 +307,7 @@ impl RepoHandle {
 }
 
 /// git exits non-zero when an operation stops on conflicts; that is a normal outcome here.
-fn stop_on_conflict(git_dir: &Path, result: Result<String, CoreError>) -> Result<(), CoreError> {
+pub(crate) fn stop_on_conflict(git_dir: &Path, result: Result<String, CoreError>) -> Result<(), CoreError> {
     match result {
         Ok(_) => Ok(()),
         Err(_) if operation(git_dir).is_some() => Ok(()),
@@ -315,7 +315,7 @@ fn stop_on_conflict(git_dir: &Path, result: Result<String, CoreError>) -> Result
     }
 }
 
-fn undo_start(git_dir: &Path, kind: OperationKind, before: &str) -> Vec<Vec<String>> {
+pub(crate) fn undo_start(git_dir: &Path, kind: OperationKind, before: &str) -> Vec<Vec<String>> {
     if operation(git_dir).is_some() { vec![argv(&[verb(kind), "--abort"])] } else { vec![argv(&["reset", "--keep", before])] }
 }
 
