@@ -117,11 +117,11 @@ struct DiffTable: NSViewRepresentable {
         table.delegate = context.coordinator
         context.coordinator.table = table
 
-        let scroll = NSScrollView()
+        let scroll = DiffScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
+        scroll.onHorizontal = { [weak coordinator = context.coordinator] dx in coordinator?.shift(by: dx) }
         return scroll
     }
 
@@ -133,8 +133,10 @@ struct DiffTable: NSViewRepresentable {
         let newFile = c.diff != diff
         (c.diff, c.split, c.wrap, c.actions) = (diff, split, wrap, actions)
         c.rebuild()
-        // Split and wrapped lines fit the pane; only unified, unwrapped lines scroll sideways.
-        table.tableColumns[0].minWidth = wrap || split ? 200 : c.contentWidth
+        // The table always fits the pane: sideways scrolling moves only the code (see shift(by:)),
+        // so the line numbers stay put and both sides of a split move together.
+        c.offset = 0
+        table.tableColumns[0].minWidth = 200
         table.tableColumns[0].width = max(table.tableColumns[0].minWidth, scroll.contentSize.width)
         table.reloadData()
         if newFile { table.scrollRowToVisible(0) }
@@ -151,7 +153,10 @@ struct DiffTable: NSViewRepresentable {
         weak var table: NSTableView?
         private(set) var items: [Item] = []
         private(set) var metrics = DiffMetrics(digits: 3)
-        private(set) var contentWidth: CGFloat = 0
+        /// Widest line's text in points.
+        private var textWidth: CGFloat = 0
+        /// How far the code is scrolled sideways.
+        var offset: CGFloat = 0
         /// Selected line indices per hunk.
         private var picked: [Int: Set<UInt32>] = [:]
 
@@ -174,11 +179,26 @@ struct DiffTable: NSViewRepresentable {
             }
             if diff.truncated { items.append(.note("Diff truncated: the file has too many changed lines to show.")) }
             metrics = DiffMetrics(digits: max(3, String(biggest).count))
-            let text = CGFloat(longest) * metrics.charWidth + 24
-            contentWidth = split ? 2 * (metrics.sideGutter + text) : metrics.unifiedGutter + text
+            textWidth = CGFloat(longest) * metrics.charWidth + 24
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+
+        /// Horizontal scroll (trackpad, or ⇧ + wheel): moves the code in every visible line.
+        func shift(by dx: CGFloat) {
+            guard !wrap, let table else { return }
+            let width = table.bounds.width
+            let visible = split ? width / 2 - metrics.sideGutter - 6 : width - metrics.unifiedGutter - 6
+            let next = min(max(offset - dx, 0), max(0, textWidth - visible))
+            guard next != offset else { return }
+            offset = next
+            let rows = table.rows(in: table.visibleRect)
+            for row in rows.location..<(rows.location + rows.length) {
+                if let view = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DiffLineView {
+                    view.offset = offset
+                }
+            }
+        }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard let diff else { return metrics.lineHeight }
@@ -262,6 +282,7 @@ struct DiffTable: NSViewRepresentable {
             let view = tableView.makeView(withIdentifier: DiffLineView.id, owner: nil) as? DiffLineView ?? DiffLineView()
             view.metrics = metrics
             view.wrap = wrap
+            view.offset = wrap ? 0 : offset
             fill(view)
             view.selected = tableView.isRowSelected(row)
             view.needsDisplay = true
@@ -320,6 +341,7 @@ final class DiffLineView: NSView {
     var metrics = DiffMetrics(digits: 3)
     var wrap = false
     var selected = false { didSet { if selected != oldValue { needsDisplay = true } } }
+    var offset: CGFloat = 0 { didSet { if offset != oldValue { needsDisplay = true } } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -402,9 +424,11 @@ final class DiffLineView: NSView {
         }
         // usesLineFragmentOrigin: the rect's top is the top of the text. Without it the origin is the
         // baseline and every line is drawn half a line too high, cut off by the row above.
-        let textRect = NSRect(x: x, y: rect.minY + m.inset, width: max(10, rect.maxX - x - 6), height: rect.height - m.inset)
+        let textRect = wrap
+            ? NSRect(x: x, y: rect.minY + m.inset, width: max(10, rect.maxX - x - 6), height: rect.height - m.inset)
+            : NSRect(x: x - offset, y: rect.minY + m.inset, width: 100_000, height: rect.height - m.inset)
         NSGraphicsContext.saveGraphicsState()
-        rect.clip()
+        NSRect(x: x, y: rect.minY, width: max(0, rect.maxX - x), height: rect.height).clip() // keep the gutter clear
         text.draw(with: textRect, options: [.usesLineFragmentOrigin])
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -498,5 +522,15 @@ final class FocusTable: NSTableView {
         let ok = super.becomeFirstResponder()
         if ok { onFocus?() }
         return ok
+    }
+}
+
+/// Sends horizontal wheel and trackpad movement to the diff instead of scrolling the table.
+final class DiffScrollView: NSScrollView {
+    var onHorizontal: ((CGFloat) -> Void)?
+
+    override func scrollWheel(with event: NSEvent) {
+        if event.scrollingDeltaX != 0 { onHorizontal?(event.scrollingDeltaX) }
+        super.scrollWheel(with: event) // vertical part; the table fits the width, so nothing moves sideways
     }
 }

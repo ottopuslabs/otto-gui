@@ -10,6 +10,12 @@ First release.
 
 - One screen: history with a commit graph above, the working tree or the selected commit's files and diff below
 - Glass panels over a translucent window; code sits on a solid sheet so it stays easy to read
+- A floating island instead of the toolbar: repository, branch, sync, undo, checkpoints, worktrees, search; it shows what is running and what just finished
+- Sidebar: history scope, branches and tags, and your git profile (name, email, remotes, settings) at the bottom
+- Right-click a commit: cherry-pick it (or several selected ones), reset the branch to it (soft, mixed, hard), new branch from it; double-click opens it in its own window
+- Right-click a commit's file: apply only that file's change, or restore the file as it was in the commit
+- Diffs scroll sideways with the line numbers kept in place, both sides of a split together
+- App icon
 - Diff viewer with unified and split views (Auto picks split when there is room), word highlights and line wrapping; smooth on huge diffs
 - The history shrinks while you read a diff or write a commit and comes back when you return to it; it never grows taller than its rows
 - Stage, unstage and discard files, hunks or selected lines; live refresh while an agent works

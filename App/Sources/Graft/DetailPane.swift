@@ -43,6 +43,7 @@ struct DetailPane: View {
                     List(model.commitFiles, id: \.self,
                          selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
                         FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
+                            .contextMenu { fileMenu(file) }
                     }
                     .scrollContentBackground(.hidden)
                 }
@@ -73,6 +74,25 @@ struct DetailPane: View {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
             ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
+        }
+    }
+
+    /// Take one file's change from the selected commit into the working tree.
+    @ViewBuilder private func fileMenu(_ file: FileChange) -> some View {
+        if case let .commit(id) = model.history {
+            Button("Apply This Change to Working Tree") {
+                model.perform { try $0.applyFileChange(id: id, path: file.path, oldPath: file.oldPath) }
+            }
+            .help("Like a cherry-pick of this file only; conflicts are left as markers")
+            Button("Restore File as of This Commit") {
+                model.perform { try $0.restoreFile(id: id, path: file.path) }
+            }
+            .disabled(file.kind == .deleted)
+            Divider()
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(file.path, forType: .string)
+            }
         }
     }
 

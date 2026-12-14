@@ -4,6 +4,14 @@ import SwiftUI
 
 extension LogRow: Identifiable {}
 
+/// What the history's context menu and double-click ask for.
+enum CommitAction {
+    case open(String)
+    case cherryPick([String])
+    case reset(String, ResetMode)
+    case newBranch(String)
+}
+
 /// Commit history with graph. NSTableView: SwiftUI Table pads cells, which breaks graph lines between rows.
 /// Row 0 is the working tree ("Uncommitted changes"); commits follow.
 struct LogView: NSViewRepresentable {
@@ -14,6 +22,9 @@ struct LogView: NSViewRepresentable {
     var compact = false
     let loadMore: () -> Void
     var onFocus: () -> Void = {}
+    /// The branch commits are cherry-picked onto / reset; shown in the menu.
+    var branch = ""
+    var act: (CommitAction) -> Void = { _ in }
     let select: (HistorySelection) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -26,6 +37,12 @@ struct LogView: NSViewRepresentable {
         table.backgroundColor = .clear // the glass panel shows through
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.allowsEmptySelection = true
+        table.allowsMultipleSelection = true // ⌘/⇧-click commits to cherry-pick them together
+        table.target = context.coordinator
+        table.doubleAction = #selector(Coordinator.doubleClick)
+        let menu = NSMenu()
+        menu.delegate = context.coordinator
+        table.menu = menu
         for (id, title, width) in [("graph", "", 40.0), ("summary", "Description", 420), ("author", "Author", 140),
                                    ("date", "Date", 150), ("sha", "Commit", 80)] {
             let col = NSTableColumn(identifier: .init(id))
@@ -49,6 +66,8 @@ struct LogView: NSViewRepresentable {
         let c = context.coordinator
         c.loadMore = loadMore
         c.select = select
+        c.act = act
+        c.branch = branch
         guard let table = c.table else { return }
         (table as? FocusTable)?.onFocus = onFocus
         if c.compact != compact {
@@ -70,7 +89,8 @@ struct LogView: NSViewRepresentable {
         case .uncommitted: 0
         case let .commit(id): rows.firstIndex { $0.id == id }.map { $0 + 1 }
         }
-        if table.selectedRow != (index ?? -1) {
+        // A multiple selection that already contains the model's commit is left alone.
+        if !(index.map { table.selectedRowIndexes.contains($0) } ?? (table.selectedRow == -1)) {
             c.syncing = true
             if let index {
                 table.selectRowIndexes([index], byExtendingSelection: false)
@@ -82,7 +102,7 @@ struct LogView: NSViewRepresentable {
         }
     }
 
-    @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
         static let rowHeight: CGFloat = 24
         var rows: [LogRow] = []
         var uncommitted = 0
@@ -90,17 +110,74 @@ struct LogView: NSViewRepresentable {
         var select: (HistorySelection) -> Void = { _ in }
         var syncing = false
         var compact = false
+        var act: (CommitAction) -> Void = { _ in }
+        var branch = ""
         weak var table: NSTableView?
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count + 1 }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !syncing, let table else { return }
-            let i = table.selectedRow
+            // With several rows selected the detail follows the one clicked last.
+            let i = table.selectedRowIndexes.contains(table.clickedRow) ? table.clickedRow : table.selectedRow
             guard i >= 0 else { return }
             let selection: HistorySelection = i == 0 ? .uncommitted : .commit(rows[i - 1].id)
             // Deferred like loadMore: the model change re-renders this table.
             DispatchQueue.main.async { [select] in select(selection) }
+        }
+
+        /// Commit ids for a menu opened on `row`: the whole selection if the row is part of it.
+        private func ids(for row: Int) -> [String] {
+            guard let table, row > 0 else { return [] }
+            let rowsHit = table.selectedRowIndexes.contains(row) ? table.selectedRowIndexes : [row]
+            return rowsHit.filter { $0 > 0 }.map { rows[$0 - 1].id }
+        }
+
+        @objc func doubleClick() {
+            guard let table, table.clickedRow > 0 else { return }
+            act(.open(rows[table.clickedRow - 1].id))
+        }
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            menu.removeAllItems()
+            guard let table, table.clickedRow > 0 else { return }
+            let row = rows[table.clickedRow - 1]
+            let picked = ids(for: table.clickedRow)
+            let onto = branch.isEmpty ? "" : " onto \(branch)"
+            func item(_ title: String, _ action: CommitAction) -> NSMenuItem {
+                let item = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = ActionBox(action)
+                return item
+            }
+            menu.addItem(item("Open in New Window", .open(row.id)))
+            menu.addItem(.separator())
+            menu.addItem(item(picked.count == 1 ? "Cherry-pick Commit\(onto)" : "Cherry-pick \(picked.count) Commits\(onto)",
+                              .cherryPick(picked)))
+            if picked.count == 1 {
+                let reset = NSMenuItem(title: branch.isEmpty ? "Reset to Here" : "Reset \(branch) to Here", action: nil, keyEquivalent: "")
+                let sub = NSMenu()
+                sub.addItem(item("Keep Changes Staged (Soft)", .reset(row.id, .soft)))
+                sub.addItem(item("Keep Changes Unstaged (Mixed)", .reset(row.id, .mixed)))
+                sub.addItem(item("Discard All Changes (Hard)…", .reset(row.id, .hard)))
+                reset.submenu = sub
+                menu.addItem(reset)
+                menu.addItem(.separator())
+                menu.addItem(item("New Branch Here…", .newBranch(row.id)))
+                let copy = NSMenuItem(title: "Copy Commit ID", action: #selector(copyID(_:)), keyEquivalent: "")
+                copy.target = self
+                copy.representedObject = row.id
+                menu.addItem(copy)
+            }
+        }
+
+        @objc private func run(_ sender: NSMenuItem) {
+            if let box = sender.representedObject as? ActionBox { act(box.action) }
+        }
+
+        @objc private func copyID(_ sender: NSMenuItem) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(sender.representedObject as? String ?? "", forType: .string)
         }
 
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
@@ -230,4 +307,10 @@ final class GraphCell: NSView {
             ctx.strokeEllipse(in: node.insetBy(dx: 1.5, dy: 1.5))
         }
     }
+}
+
+/// Carries a CommitAction through NSMenuItem.representedObject.
+final class ActionBox: NSObject {
+    let action: CommitAction
+    init(_ action: CommitAction) { self.action = action }
 }
