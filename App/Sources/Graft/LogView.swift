@@ -184,6 +184,8 @@ struct LogView: NSViewRepresentable {
             NSPasteboard.general.setString(sender.representedObject as? String ?? "", forType: .string)
         }
 
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { MonoRowView() }
+
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
             if row == 0 { return workingTree(tableView, column) }
             // Prefetch the next page before the end is reached. Deferred: changing the rows inside
@@ -234,8 +236,9 @@ struct LogView: NSViewRepresentable {
             for name in r.refs {
                 s.append(.init(string: " \(name) ", attributes: [
                     .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
-                    .foregroundColor: NSColor.white,
-                    .backgroundColor: name.hasPrefix("v") ? NSColor.systemGray : NSColor.graftAccent,
+                    // Branches: ink with paper text; tags: a light grey chip.
+                    .foregroundColor: name.hasPrefix("v") ? NSColor.labelColor : NSColor.graftOnAccent,
+                    .backgroundColor: name.hasPrefix("v") ? NSColor.quaternaryLabelColor : NSColor.graftAccent,
                 ]))
                 s.append(.init(string: " "))
             }
@@ -260,7 +263,7 @@ struct LogView: NSViewRepresentable {
 /// Draws one row of the commit graph from LogRow's col/top/bottom edges (see core/src/graph.rs).
 final class GraphCell: NSView {
     static let laneWidth: CGFloat = 14
-    // The first lane (usually the main line) carries the brand colour.
+    // The first lane (usually the main line) is ink; the others keep hues so lanes stay apart.
     private static let colors: [NSColor] = [.graftAccent, .systemOrange, .systemBlue, .systemPink, .systemPurple,
                                             .systemTeal, .systemYellow, .systemRed]
     var row: LogRow? { didSet { needsDisplay = true } }
@@ -318,4 +321,14 @@ final class GraphCell: NSView {
 final class ActionBox: NSObject {
     let action: CommitAction
     init(_ action: CommitAction) { self.action = action }
+}
+
+/// Selection in ink instead of the system's blue; text keeps its own colours on it.
+final class MonoRowView: NSTableRowView {
+    override var isEmphasized: Bool { get { false } set {} }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        NSColor.labelColor.withAlphaComponent(0.13).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 1), xRadius: 5, yRadius: 5).fill()
+    }
 }

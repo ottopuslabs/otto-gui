@@ -74,7 +74,7 @@ struct CommitBox: View {
                 Text(title).lineLimit(1).frame(maxWidth: .infinity)
             }
             .keyboardShortcut(.return, modifiers: .command)
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.graftProminent)
             .controlSize(.large)
             .disabled(!canCommit)
             .help("⌘↩")
