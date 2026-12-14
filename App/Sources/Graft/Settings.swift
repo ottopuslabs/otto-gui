@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("preferredAgent") private var preferredAgent = "Claude"
     @AppStorage("maintenance") private var maintenance = true
+    @AppStorage("autoHistory") private var autoHistory = true
     @State private var found: [AgentKind]?
 
     var body: some View {
@@ -25,6 +26,11 @@ struct SettingsView: View {
                         }
                     }
                     Text("Graft runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Layout") {
+                    Toggle("Shrink the history while reading a diff", isOn: $autoHistory)
+                    Text("Picking a file or typing a commit message gives the code the room; clicking the history brings it back.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Performance") {
@@ -51,7 +57,7 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
-        .frame(width: 480, height: 360)
+        .frame(width: 480, height: 440)
         .task { found = await Task.detached { availableAgents() }.value }
     }
 }
@@ -74,14 +80,7 @@ struct RepositoryCommands: Commands {
                 set: { on in model?.perform { try $0.setAiEnabled(enabled: on) } }
             ))
             .disabled(model?.repo == nil)
-            Button("Edit .graftignore…") {
-                guard let repo = model?.repo else { return }
-                let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".graftignore")
-                if !FileManager.default.fileExists(atPath: url.path) {
-                    try? "# Files Graft never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
-                }
-                NSWorkspace.shared.open(url)
-            }
+            Button("Edit .graftignore…") { model?.editGraftignore() }
             .disabled(model?.repo == nil)
         }
     }

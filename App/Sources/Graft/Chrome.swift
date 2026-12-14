@@ -1,0 +1,348 @@
+import AppKit
+import GraftCore
+import SwiftUI
+
+/// The window's top: a floating glass capsule instead of a toolbar. It grows to show what is
+/// running (fetching, pushing) or what just happened, with the way to undo it.
+struct Island: View {
+    @Bindable var model: RepoModel
+    @Binding var sidebar: NavigationSplitViewVisibility
+    let newBranch: () -> Void
+    let addWorktree: () -> Void
+    @FocusState private var searching: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button("Sidebar", systemImage: "sidebar.left") {
+                withAnimation(.snappy) { sidebar = sidebar == .detailOnly ? .all : .detailOnly }
+            }
+            .help("Show or hide the sidebar (⌃⌘S)")
+            .keyboardShortcut("s", modifiers: [.command, .control])
+            HStack(spacing: 6) {
+                GraftMark().frame(width: 18, height: 18)
+                Text(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+            }
+            BranchMenu(model: model, newBranch: newBranch)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(model.repo == nil)
+            status
+            Divider().frame(height: 18)
+            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
+                .help("Fetch all remotes (⇧⌘F)")
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(model.repo == nil || model.busy != nil)
+            Button("Pull", systemImage: "arrow.down") { model.sync("Pulling…") { try $0.pull() } }
+                .help("Pull the current branch (⇧⌘L)")
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(model.repo == nil || model.busy != nil)
+            Menu {
+                Button("Force Push (with lease)") { model.sync("Pushing…") { try $0.push(force: true) } }
+            } label: {
+                Label("Push", systemImage: "arrow.up")
+            } primaryAction: {
+                model.sync("Pushing…") { try $0.push(force: false) }
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Push the current branch (⇧⌘P)")
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+            .disabled(model.repo == nil || model.busy != nil)
+            Divider().frame(height: 18)
+            Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
+                .keyboardShortcut("z", modifiers: [.command, .option])
+                .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
+                .disabled(model.undoLabel == nil)
+            Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
+                Button("Create Checkpoint") {
+                    let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
+                    model.perform { _ = try $0.createCheckpoint(label: label) }
+                }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+                if !model.checkpoints.isEmpty {
+                    Section("Restore working tree to…") {
+                        ForEach(model.checkpoints, id: \.id) { cp in
+                            Button("\(cp.label), \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
+                                model.perform { try $0.restoreCheckpoint(id: cp.id) }
+                            }
+                        }
+                    }
+                }
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
+            .disabled(model.repo == nil)
+            WorktreeMenu(model: model, add: addWorktree)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(model.repo == nil)
+            search
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .menuStyle(.borderlessButton)
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+        .glassPanel(20)
+        .frame(maxWidth: .infinity) // centred over the content, like an island
+        .animation(.snappy(duration: 0.3), value: model.busy)
+        .animation(.snappy(duration: 0.3), value: model.notice)
+        .animation(.snappy(duration: 0.2), value: searching)
+        .background { Button("") { searching = true }.keyboardShortcut("f").hidden() }
+    }
+
+    /// Grows while something runs or just finished; empty otherwise.
+    @ViewBuilder private var status: some View {
+        if let busy = model.busy {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(busy).foregroundStyle(.secondary)
+            }
+            .transition(.scale(scale: 0.8).combined(with: .opacity))
+        } else if let notice = model.notice {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(notice).lineLimit(1)
+                if model.undoLabel == notice {
+                    Text("⌥⌘Z undoes").foregroundStyle(.tertiary)
+                }
+            }
+            .font(.callout)
+            .transition(.scale(scale: 0.8).combined(with: .opacity))
+        }
+    }
+
+    private var search: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search", text: $model.query, prompt: Text("Commits, branches, authors"))
+                .textFieldStyle(.plain)
+                .focused($searching)
+                .onSubmit {}
+                .onExitCommand { model.query = ""; searching = false }
+            if !model.query.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { model.query = "" }
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(width: searching || !model.query.isEmpty ? 280 : 190, height: 26)
+        .background(.quaternary.opacity(0.6), in: Capsule())
+        .help("Search by hash, author, message or branch; sha:, author:, msg:, branch: narrow it (⌘F)")
+    }
+}
+
+/// History scopes, branches and tags, and the git profile at the bottom.
+struct Sidebar: View {
+    @Bindable var model: RepoModel
+    let newBranch: (String?) -> Void
+    @State private var profile = false
+
+    var body: some View {
+        List(selection: Binding<LogScope?>(get: { model.scope }, set: { if let s = $0 { model.scope = s } })) {
+            Section("History") {
+                Label("All Branches", systemImage: "point.3.filled.connected.trianglepath.dotted").tag(LogScope.all)
+                Label("Local Branches", systemImage: "laptopcomputer").tag(LogScope.local)
+                Label("Current Branch", systemImage: "smallcircle.filled.circle").tag(LogScope.current)
+            }
+            if model.repo != nil {
+                BranchList(model: model, newBranch: newBranch)
+            }
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ProfileButton(model: model) { profile = true }
+                .padding(8)
+        }
+        .sheet(isPresented: $profile) { ProfileSheet(model: model) }
+    }
+}
+
+/// Bottom-left: who commits here. Opens the profile and settings.
+struct ProfileButton: View {
+    let model: RepoModel
+    let open: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 9) {
+                Avatar(name: model.identity?.name ?? "", size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.identity.map { $0.name.isEmpty ? "Set your name" : $0.name } ?? "Profile")
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                    Text(model.identity?.email ?? "Git identity and settings")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "gearshape").foregroundStyle(.secondary)
+            }
+            .padding(8)
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Git name and email, remotes and settings")
+    }
+}
+
+/// Initials on a leaf-green disc.
+struct Avatar: View {
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
+        let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        Circle()
+            .fill(LinearGradient(colors: [.graftLeaf, .graftMoss], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                if initials.isEmpty {
+                    Image(systemName: "person.fill").foregroundStyle(.white)
+                } else {
+                    Text(initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
+                }
+            }
+            .frame(width: size, height: size)
+    }
+}
+
+/// Git identity, remotes and the repository's settings.
+struct ProfileSheet: View {
+    let model: RepoModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var email = ""
+    @State private var local = false
+    @State private var remotes: [RemoteRow] = []
+    @State private var urls: [String: String] = [:]
+    @State private var newName = ""
+    @State private var newURL = ""
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 12) {
+                    Avatar(name: name, size: 44)
+                    VStack(alignment: .leading) {
+                        Text(name.isEmpty ? "No name yet" : name).font(.title3.weight(.semibold))
+                        Text(email.isEmpty ? "No email yet" : email).foregroundStyle(.secondary)
+                    }
+                }
+                TextField("Name", text: $name, prompt: Text("Ada Lovelace"))
+                TextField("Email", text: $email, prompt: Text("ada@example.com"))
+                Toggle("Only for this repository", isOn: $local)
+            } header: {
+                Text("Git identity")
+            } footer: {
+                Text(local ? "Commits in this repository use this name and email; other repositories keep the global one."
+                           : "Commits in every repository use this name and email (global git config).")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Remotes") {
+                ForEach(remotes, id: \.name) { r in
+                    HStack {
+                        Text(r.name).fontWeight(.medium).frame(width: 80, alignment: .leading)
+                        TextField("URL", text: Binding(get: { urls[r.name] ?? r.url }, set: { urls[r.name] = $0 }))
+                            .labelsHidden()
+                            .onSubmit { setRemote(r.name, urls[r.name] ?? r.url) }
+                        Button("Remove", systemImage: "minus.circle") {
+                            let n = r.name
+                            model.perform({ try $0.removeRemote(name: n) }) { reload() }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Remove \(r.name) (⌥⌘Z adds it back)")
+                    }
+                }
+                HStack {
+                    TextField("Name", text: $newName, prompt: Text("origin")).labelsHidden().frame(width: 80)
+                    TextField("URL", text: $newURL, prompt: Text("https://github.com/you/repo.git")).labelsHidden()
+                    Button("Add Remote") {
+                        setRemote(newName.trimmingCharacters(in: .whitespaces), newURL.trimmingCharacters(in: .whitespaces))
+                        (newName, newURL) = ("", "")
+                    }
+                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || newURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+
+            Section("This repository") {
+                Toggle("Allow AI", isOn: Binding(get: { model.aiEnabled },
+                                                 set: { on in model.perform { try $0.setAiEnabled(enabled: on) } }))
+                Button("Edit .graftignore…") { model.editGraftignore() }
+                Toggle("Shrink the history while reading a diff", isOn: Binding(
+                    get: { UserDefaults.standard.object(forKey: "autoHistory") as? Bool ?? true },
+                    set: { UserDefaults.standard.set($0, forKey: "autoHistory") }))
+            }
+
+            Section {
+                SettingsLink { Text("App Settings…") }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520, height: 600)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    let (n, e, l) = (name, email, local)
+                    model.perform({ try $0.setIdentity(name: n, email: e, local: l) }) { model.loadIdentity() }
+                    dismiss()
+                }
+            }
+        }
+        .onAppear { reload() }
+    }
+
+    private func setRemote(_ name: String, _ url: String) {
+        model.perform({ try $0.setRemote(name: name, url: url) }) { reload() }
+    }
+
+    private func reload() {
+        guard let repo = model.repo else { return }
+        if let id = try? repo.identity(), name.isEmpty, email.isEmpty {
+            (name, email, local) = (id.name, id.email, id.local)
+        }
+        remotes = (try? repo.remotes()) ?? []
+        urls = [:]
+    }
+}
+
+/// Graft's mark: a trunk with a scion joined to it, and the leaf it grows.
+struct GraftMark: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let s = min(size.width, size.height) / 24
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+            var trunk = Path()
+            trunk.move(to: p(8, 21.5))
+            trunk.addLine(to: p(8, 3))
+            var scion = Path()
+            scion.move(to: p(8, 16))
+            scion.addCurve(to: p(15.5, 8.5), control1: p(8, 11.5), control2: p(12, 9))
+            let style = StrokeStyle(lineWidth: 2.4 * s, lineCap: .round)
+            ctx.stroke(trunk, with: .color(.graftMoss), style: style)
+            ctx.stroke(scion, with: .color(.graftMoss), style: style)
+            var leaf = Path()
+            leaf.move(to: p(14.5, 9.5))
+            leaf.addQuadCurve(to: p(21.5, 2.5), control: p(15, 3))
+            leaf.addQuadCurve(to: p(14.5, 9.5), control: p(21, 9))
+            ctx.fill(leaf, with: .color(.graftLeaf))
+            ctx.fill(Path(ellipseIn: CGRect(origin: p(6, 14), size: CGSize(width: 4 * s, height: 4 * s))), with: .color(.graftLeaf))
+        }
+    }
+}
+
+extension Color {
+    /// Brand: the rootstock (deep moss) and the new growth (leaf green).
+    static let graftMoss = Color(red: 0.24, green: 0.55, blue: 0.42)
+    static let graftLeaf = Color(red: 0.48, green: 0.83, blue: 0.54)
+}

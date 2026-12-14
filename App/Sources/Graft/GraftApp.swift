@@ -14,7 +14,10 @@ struct GraftApp: App {
         // One repository (or worktree) per window; macOS merges windows into tabs on request.
         // A window opened without a path (first launch, ⌘N) shows the last repository.
         WindowGroup(for: String.self) { $path in RepoView(path: path) }
+            .windowStyle(.hiddenTitleBar) // the island replaces the toolbar
             .commands { RepositoryCommands() }
+        WindowGroup("Commit", id: "commit", for: CommitRef.self) { $ref in CommitWindow(ref: ref) }
+            .defaultSize(width: 1300, height: 820)
         Settings { SettingsView() }
     }
 }
@@ -80,6 +83,8 @@ final class RepoModel {
     var picking = false
     /// Name of the running network operation, if any.
     var busy: String?
+    /// The operation that just finished, shown briefly in the island.
+    var notice: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
     var agents: [AgentKind] = []
     /// Merge / rebase / cherry-pick / revert in progress.
@@ -111,12 +116,13 @@ final class RepoModel {
     private var logLoading = false
     private var logDone = false
 
-    func open(_ path: String) {
+    func open(_ path: String, remember: Bool = true) {
         do {
             let repo = try RepoHandle.open(path: path)
             self.repo = repo
-            UserDefaults.standard.set(path, forKey: "lastRepo")
+            if remember { UserDefaults.standard.set(path, forKey: "lastRepo") }
             refresh()
+            loadIdentity()
             try repo.watch(observer: WatchBridge(model: self))
             if UserDefaults.standard.object(forKey: "maintenance") as? Bool ?? true {
                 Task.detached(priority: .background) { _ = try? repo.maintain() }
@@ -169,9 +175,44 @@ final class RepoModel {
         Task.detached {
             do {
                 try work(repo)
-                await MainActor.run { success?() }
+                let done = repo.undoLabel()
+                await MainActor.run {
+                    success?()
+                    self.announce(done)
+                }
             } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
+        }
+    }
+
+    /// The name and email commits get here, for the profile in the sidebar.
+    var identity: Identity?
+
+    func loadIdentity() {
+        guard let repo else { return }
+        Task.detached {
+            let id = try? repo.identity()
+            await MainActor.run { self.identity = id }
+        }
+    }
+
+    /// Opens .graftignore in the default editor, creating it with a comment if needed.
+    func editGraftignore() {
+        guard let repo else { return }
+        let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".graftignore")
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? "# Files Graft never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    /// Shows what just happened in the island for a few seconds.
+    func announce(_ text: String?) {
+        guard let text else { return }
+        notice = text
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if notice == text { notice = nil }
         }
     }
 
@@ -180,8 +221,12 @@ final class RepoModel {
         guard busy == nil, let repo else { return }
         busy = label
         Task.detached {
-            do { try work(repo) } catch { await MainActor.run { self.alert = error.message } }
+            let result = Result { try work(repo) }
+            if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
+            let ok = (try? result.get()) != nil
             await MainActor.run {
+                // "Fetching…" → "Fetched", "Pulling…" → "Pulled", "Pushing…" → "Pushed".
+                if ok { self.announce(String(label.dropLast("ing…".count)) + "ed") }
                 self.busy = nil
                 self.refresh()
             }
@@ -335,82 +380,33 @@ struct RepoView: View {
     @State private var addingWorktree = false
     /// History list height above the detail pane; dragged with the handle between them.
     @AppStorage("historyHeight") private var historyHeight = 260.0
-    /// Shrink the history while a diff or the commit box is in use (toggle in the history bar).
+    /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
     @AppStorage("autoHistory") private var autoHistory = true
     /// Hides the history so files and diff get the whole window (⌥⌘↩).
     @State private var focusDetail = false
     /// Non-nil while the New Branch sheet is open; the inner value is the start point (nil = HEAD).
     @State private var newBranchStart: String??
+    /// A hard reset waiting for confirmation.
+    @State private var hardReset: String?
+    @State private var sidebar = NavigationSplitViewVisibility.all
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        NavigationSplitView {
-            List {
-                if model.repo != nil {
-                    BranchList(model: model) { newBranchStart = .some($0) }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 220)
+        NavigationSplitView(columnVisibility: $sidebar) {
+            Sidebar(model: model) { newBranchStart = .some($0) }
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
-            content
-                .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
-                .toolbar {
-                    ToolbarItem(placement: .navigation) {
-                        BranchMenu(model: model) { newBranchStart = .some(nil) }
-                            .disabled(model.repo == nil)
-                    }
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        if let busy = model.busy {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text(busy).foregroundStyle(.secondary)
-                            }
-                        }
-                        ControlGroup {
-                            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
-                                .help("Fetch all remotes (⇧⌘F)")
-                                .keyboardShortcut("f", modifiers: [.command, .shift])
-                            Button("Pull", systemImage: "arrow.down") { model.sync("Pulling…") { try $0.pull() } }
-                                .help("Pull the current branch (⇧⌘L)")
-                                .keyboardShortcut("l", modifiers: [.command, .shift])
-                            Menu {
-                                Button("Force Push (with lease)") { model.sync("Pushing…") { try $0.push(force: true) } }
-                            } label: {
-                                Label("Push", systemImage: "arrow.up")
-                            } primaryAction: {
-                                model.sync("Pushing…") { try $0.push(force: false) }
-                            }
-                            .help("Push the current branch (⇧⌘P)")
-                            .keyboardShortcut("p", modifiers: [.command, .shift])
-                        }
-                        .disabled(model.repo == nil || model.busy != nil)
-                        Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
-                            .keyboardShortcut("z", modifiers: [.command, .option])
-                            .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
-                            .disabled(model.undoLabel == nil)
-                        Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
-                            Button("Create Checkpoint") {
-                                let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
-                                model.perform { _ = try $0.createCheckpoint(label: label) }
-                            }
-                            .keyboardShortcut("k", modifiers: [.command, .shift])
-                            if !model.checkpoints.isEmpty {
-                                Section("Restore working tree to…") {
-                                    ForEach(model.checkpoints, id: \.id) { cp in
-                                        Button("\(cp.label) — \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
-                                            model.perform { try $0.restoreCheckpoint(id: cp.id) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
-                        .disabled(model.repo == nil)
-                        WorktreeMenu(model: model) { addingWorktree = true }
-                            .disabled(model.repo == nil)
-                    }
-                }
+            VStack(spacing: 8) {
+                Island(model: model, sidebar: $sidebar, newBranch: { newBranchStart = .some(nil) },
+                       addWorktree: { addingWorktree = true })
+                content
+            }
+            .padding([.horizontal, .bottom], 10)
+            .padding(.top, 6)
+            .background { WindowBackdrop().ignoresSafeArea() }
+            .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
         }
-        .searchable(text: $model.query, placement: .toolbar, prompt: "Branches, commits, authors, hashes")
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
             Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
@@ -427,6 +423,14 @@ struct RepoView: View {
                 model.perform { try $0.createBranch(name: name, start: start, checkout: checkout) }
             }
         }
+        .confirmationDialog("Discard all changes and reset \(model.branch) to \(hardReset?.prefix(7) ?? "")?",
+                            isPresented: Binding(get: { hardReset != nil }, set: { if !$0 { hardReset = nil } })) {
+            Button("Reset and Discard", role: .destructive) {
+                if let id = hardReset { model.perform { try $0.reset(id: id, mode: .hard) } }
+            }
+        } message: {
+            Text("Commits after it and uncommitted changes leave the working tree. A checkpoint is taken first, and ⌥⌘Z brings everything back.")
+        }
         .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
             Button("OK") { model.alert = nil }
         } message: {
@@ -440,6 +444,17 @@ struct RepoView: View {
         }
         .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
         .focusedSceneValue(\.repoModel, model)
+    }
+
+    private func act(_ action: CommitAction) {
+        switch action {
+        case let .open(id):
+            if let repo = model.repo { openWindow(value: CommitRef(repo: repo.workdir(), id: id)) }
+        case let .cherryPick(ids): model.perform { try $0.cherryPick(ids: ids) }
+        case let .reset(id, .hard): hardReset = id
+        case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
+        case let .newBranch(id): newBranchStart = .some(id)
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -456,26 +471,50 @@ struct RepoView: View {
             let compact = autoHistory && model.reading
             VStack(spacing: 0) {
                 if !focusDetail {
-                    VStack(spacing: 0) {
-                        HistoryBar(model: model)
-                        LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
-                                compact: compact, loadMore: model.results == nil ? model.loadMoreLog : {},
-                                onFocus: { model.reading = false }) { model.history = $0 }
-                    }
-                    // Never taller than its rows: a young repo doesn't leave a blank panel.
-                    .frame(height: min(compact ? 150 : historyHeight,
-                                       CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 66))
-                    .glassPanel()
+                    LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
+                            compact: compact, loadMore: model.results == nil ? model.loadMoreLog : {},
+                            onFocus: { model.reading = false }, branch: model.branch, act: act) { model.history = $0 }
+                        // Never taller than its rows: a young repo doesn't leave a blank panel.
+                        .frame(height: min(compact ? 150 : historyHeight,
+                                           CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32))
+                        .glassPanel()
                     SplitHandle(value: $historyHeight, axis: .vertical, range: 120...900) { model.reading = false }
                 }
                 if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
                 DetailPane(model: model)
             }
             .animation(.snappy(duration: 0.25), value: compact)
-            .padding([.horizontal, .bottom], 10)
-            .padding(.top, 4)
-            .background { WindowBackdrop().ignoresSafeArea() }
         }
+    }
+}
+
+/// A commit opened on its own (double-click in the history): details and files beside the diff.
+struct CommitRef: Codable, Hashable {
+    var repo: String
+    var id: String
+}
+
+struct CommitWindow: View {
+    let ref: CommitRef?
+    @State private var model = RepoModel()
+
+    var body: some View {
+        DetailPane(model: model)
+            .padding(10)
+            .background { WindowBackdrop().ignoresSafeArea() }
+            .navigationTitle(model.commit.map { splitMessage($0.message).0 } ?? "Commit")
+            .navigationSubtitle(ref.map { String($0.id.prefix(8)) } ?? "")
+            .frame(minWidth: 900, minHeight: 500)
+            .onAppear {
+                guard let ref else { return }
+                model.open(ref.repo, remember: false)
+                model.history = .commit(ref.id)
+            }
+            .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
+                Button("OK") { model.alert = nil }
+            } message: {
+                Text(model.alert ?? "")
+            }
     }
 }
 

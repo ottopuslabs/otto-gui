@@ -20,17 +20,9 @@ struct BranchList: View {
     }
 
     var body: some View {
-        Section {
+        // New branches: the branch menu in the island, a commit's or branch's context menu, ⇧⌘N.
+        Section("Local") {
             ForEach(model.branches.filter { !$0.remote && shown($0.name) }, id: \.name) { row($0) }
-        } header: {
-            HStack {
-                Text("Local")
-                Spacer()
-                Button("New Branch", systemImage: "plus") { newBranch(nil) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("New Branch… (⇧⌘N)")
-            }
         }
         let remote = model.branches.filter { $0.remote && shown($0.name) }
         if !remote.isEmpty {
@@ -66,9 +58,14 @@ struct BranchList: View {
     private func row(_ b: BranchRow) -> some View {
         let shown = b.remote ? String(b.name.dropFirst((b.remoteName?.count ?? -1) + 1)) : b.name
         return HStack {
-            Label(shown, systemImage: b.isHead ? "checkmark.circle.fill" : (b.remote ? "arrow.triangle.branch" : "arrow.triangle.branch"))
-                .fontWeight(b.isHead ? .semibold : .regular)
-                .help(b.name)
+            Label {
+                Text(shown).fontWeight(b.isHead ? .semibold : .regular)
+            } icon: {
+                // The checked-out branch wears the leaf; the rest are plain branches.
+                Image(systemName: b.isHead ? "leaf.fill" : "arrow.triangle.branch")
+                    .foregroundStyle(b.isHead ? Color.graftLeaf : .secondary)
+            }
+            .help(b.isHead ? "\(b.name) (checked out)" : b.name)
             Spacer()
             if b.gone {
                 Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
@@ -165,36 +162,6 @@ struct BranchMenu: View {
                 .labelStyle(.titleAndIcon)
         }
         .help("Current branch")
-    }
-}
-
-/// Above the history: which refs it walks.
-struct HistoryBar: View {
-    @Bindable var model: RepoModel
-    @AppStorage("autoHistory") private var autoHistory = true
-
-    var body: some View {
-        HStack {
-            Picker("History", selection: $model.scope) {
-                Text("All Branches").tag(LogScope.all)
-                Text("Local").tag(LogScope.local)
-                Text("Current").tag(LogScope.current)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .controlSize(.small)
-            .help("All branches and remotes, local branches only, or what the current branch contains")
-            Spacer()
-            Toggle(isOn: $autoHistory) { Image(systemName: "arrow.up.and.down.text.horizontal") }
-                .toggleStyle(.button)
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .help(autoHistory ? "History shrinks while you read a diff or write a commit. Click to keep it at full height."
-                                  : "Keep the history at full height. Click to let it shrink while you read a diff.")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
     }
 }
 
