@@ -10,17 +10,20 @@ struct LogView: NSViewRepresentable {
     let rows: [LogRow]
     let uncommitted: Int
     let selection: HistorySelection
+    /// Shrunk to a few rows while the user reads a diff; the selected commit stays in view.
+    var compact = false
     let loadMore: () -> Void
+    var onFocus: () -> Void = {}
     let select: (HistorySelection) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let table = NSTableView()
+        let table = FocusTable()
         table.style = .fullWidth
         table.rowHeight = Coordinator.rowHeight
         table.intercellSpacing = .zero
-        table.usesAlternatingRowBackgroundColors = true
+        table.backgroundColor = .clear // the glass panel shows through
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.allowsEmptySelection = true
         for (id, title, width) in [("graph", "", 40.0), ("summary", "Description", 420), ("author", "Author", 140),
@@ -38,6 +41,7 @@ struct LogView: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
         return scroll
     }
 
@@ -46,6 +50,14 @@ struct LogView: NSViewRepresentable {
         c.loadMore = loadMore
         c.select = select
         guard let table = c.table else { return }
+        (table as? FocusTable)?.onFocus = onFocus
+        if c.compact != compact {
+            c.compact = compact
+            // After the height animation, bring the selected commit back into the smaller view.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak table] in
+                if let table, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
+            }
+        }
         if c.rows != rows || c.uncommitted != uncommitted {
             c.rows = rows
             c.uncommitted = uncommitted
@@ -77,6 +89,7 @@ struct LogView: NSViewRepresentable {
         var loadMore: () -> Void = {}
         var select: (HistorySelection) -> Void = { _ in }
         var syncing = false
+        var compact = false
         weak var table: NSTableView?
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count + 1 }

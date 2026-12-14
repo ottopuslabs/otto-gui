@@ -69,7 +69,10 @@ final class RepoModel {
         }
     }
     /// Toolbar search: filters the sidebar and replaces the history with matching commits.
-    var query = "" { didSet { if query != oldValue { search() } } }
+    var query = "" { didSet { if query != oldValue { reading = false; search() } } }
+    /// True while the user works below the history (file list, diff, commit box): the history then
+    /// shrinks to a few rows so the code gets the room. Focusing the history brings it back.
+    var reading = false
     /// Matching commits while searching; nil shows the full history.
     var results: [LogRow]?
     private var searchTask: Task<Void, Never>?
@@ -272,7 +275,10 @@ final class RepoModel {
     }
 
     /// Selects a commit (from the sidebar, a parent link, a search result).
-    func reveal(_ id: String) { history = .commit(id) }
+    func reveal(_ id: String) {
+        reading = false
+        history = .commit(id)
+    }
 
     func loadDiff() {
         guard let repo, let row = selected, row.kind != .conflicted else { diff = nil; return }
@@ -329,6 +335,8 @@ struct RepoView: View {
     @State private var addingWorktree = false
     /// History list height above the detail pane; dragged with the handle between them.
     @AppStorage("historyHeight") private var historyHeight = 260.0
+    /// Shrink the history while a diff or the commit box is in use (toggle in the history bar).
+    @AppStorage("autoHistory") private var autoHistory = true
     /// Hides the history so files and diff get the whole window (⌥⌘↩).
     @State private var focusDetail = false
     /// Non-nil while the New Branch sheet is open; the inner value is the start point (nil = HEAD).
@@ -445,17 +453,28 @@ struct RepoView: View {
                 Button("Open Repository…") { model.picking = true }
             }
         } else {
+            let compact = autoHistory && model.reading
             VStack(spacing: 0) {
                 if !focusDetail {
-                    HistoryBar(model: model)
-                    LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
-                            loadMore: model.results == nil ? model.loadMoreLog : {}) { model.history = $0 }
-                        .frame(height: historyHeight)
-                    SplitHandle(height: $historyHeight)
+                    VStack(spacing: 0) {
+                        HistoryBar(model: model)
+                        LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
+                                compact: compact, loadMore: model.results == nil ? model.loadMoreLog : {},
+                                onFocus: { model.reading = false }) { model.history = $0 }
+                    }
+                    // Never taller than its rows: a young repo doesn't leave a blank panel.
+                    .frame(height: min(compact ? 150 : historyHeight,
+                                       CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 66))
+                    .glassPanel()
+                    SplitHandle(value: $historyHeight, axis: .vertical, range: 120...900) { model.reading = false }
                 }
-                if let op = model.operation { OperationBanner(model: model, state: op) }
+                if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
                 DetailPane(model: model)
             }
+            .animation(.snappy(duration: 0.25), value: compact)
+            .padding([.horizontal, .bottom], 10)
+            .padding(.top, 4)
+            .background { WindowBackdrop().ignoresSafeArea() }
         }
     }
 }

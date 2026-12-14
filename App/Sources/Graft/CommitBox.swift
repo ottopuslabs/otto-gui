@@ -8,6 +8,7 @@ struct CommitBox: View {
     @State private var details = ""
     @State private var amend = false
     @State private var generating = false
+    @FocusState private var editing: Bool
 
     private var staged: Int { model.rows.filter(\.staged).count }
     private var hasStaged: Bool { staged > 0 }
@@ -27,6 +28,7 @@ struct CommitBox: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 TextField("Summary", text: $summary)
+                    .focused($editing)
                     .textFieldStyle(.plain)
                     .fontWeight(.medium)
                 let left = 72 - summary.count
@@ -42,6 +44,7 @@ struct CommitBox: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $details)
+                    .focused($editing)
                     .scrollContentBackground(.hidden)
                     .font(.body)
                 if details.isEmpty {
@@ -77,6 +80,7 @@ struct CommitBox: View {
             .help("⌘↩")
         }
         .padding(10)
+        .onChange(of: editing) { _, on in if on { model.reading = true } }
     }
 
     private var field: some View {

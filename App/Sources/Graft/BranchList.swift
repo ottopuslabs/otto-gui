@@ -171,6 +171,7 @@ struct BranchMenu: View {
 /// Above the history: which refs it walks.
 struct HistoryBar: View {
     @Bindable var model: RepoModel
+    @AppStorage("autoHistory") private var autoHistory = true
 
     var body: some View {
         HStack {
@@ -185,10 +186,15 @@ struct HistoryBar: View {
             .controlSize(.small)
             .help("All branches and remotes, local branches only, or what the current branch contains")
             Spacer()
+            Toggle(isOn: $autoHistory) { Image(systemName: "arrow.up.and.down.text.horizontal") }
+                .toggleStyle(.button)
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help(autoHistory ? "History shrinks while you read a diff or write a commit. Click to keep it at full height."
+                                  : "Keep the history at full height. Click to let it shrink while you read a diff.")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        Divider()
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 }
 
