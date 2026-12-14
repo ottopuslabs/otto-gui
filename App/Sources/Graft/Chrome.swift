@@ -13,6 +13,7 @@ struct Island: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            // Where macOS puts it: right after the window buttons.
             Button("Sidebar", systemImage: "sidebar.left") {
                 withAnimation(.snappy) { sidebar = sidebar == .detailOnly ? .all : .detailOnly }
             }
@@ -26,10 +27,11 @@ struct Island: View {
             }
             BranchMenu(model: model, newBranch: newBranch)
                 .menuStyle(.borderlessButton)
+                .tint(.graftAccent) // the brand colour marks the branch; the controls stay neutral
                 .fixedSize()
                 .disabled(model.repo == nil)
             status
-            Divider().frame(height: 18)
+            Spacer(minLength: 12)
             Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
                 .help("Fetch all remotes (⇧⌘F)")
                 .keyboardShortcut("f", modifiers: [.command, .shift])
@@ -84,10 +86,10 @@ struct Island: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .menuStyle(.borderlessButton)
-        .padding(.horizontal, 16)
-        .frame(height: 40)
-        .glassPanel(20)
-        .frame(maxWidth: .infinity) // centred over the content, like an island
+        .tint(.primary)
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .glassPanel(19)
         .animation(.snappy(duration: 0.3), value: model.busy)
         .animation(.snappy(duration: 0.3), value: model.notice)
         .animation(.snappy(duration: 0.2), value: searching)
@@ -144,15 +146,16 @@ struct Sidebar: View {
     var body: some View {
         List(selection: Binding<LogScope?>(get: { model.scope }, set: { if let s = $0 { model.scope = s } })) {
             Section("History") {
-                Label("All Branches", systemImage: "point.3.filled.connected.trianglepath.dotted").tag(LogScope.all)
-                Label("Local Branches", systemImage: "laptopcomputer").tag(LogScope.local)
-                Label("Current Branch", systemImage: "smallcircle.filled.circle").tag(LogScope.current)
+                Text("All Branches").tag(LogScope.all)
+                Text("Local Branches").tag(LogScope.local)
+                Text("Current Branch").tag(LogScope.current)
             }
             if model.repo != nil {
                 BranchList(model: model, newBranch: newBranch)
             }
         }
         .listStyle(.sidebar)
+        .contentMargins(.top, 6, for: .scrollContent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
                 .padding(8)
@@ -194,7 +197,7 @@ struct ProfileButton: View {
     }
 }
 
-/// Initials on a leaf-green disc.
+/// Initials on a brand-violet disc.
 struct Avatar: View {
     let name: String
     let size: CGFloat
@@ -202,7 +205,7 @@ struct Avatar: View {
     var body: some View {
         let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         Circle()
-            .fill(LinearGradient(colors: [.graftLeaf, .graftMoss], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .fill(LinearGradient(colors: [.graftAccent, .graftDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
                 if initials.isEmpty {
                     Image(systemName: "person.fill").foregroundStyle(.white)
@@ -316,33 +319,96 @@ struct ProfileSheet: View {
     }
 }
 
-/// Graft's mark: a trunk with a scion joined to it, and the leaf it grows.
+/// Graft's mark: a lane joining the trunk at a commit (the "Union" mark of the app icon).
 struct GraftMark: View {
     var body: some View {
         Canvas { ctx, size in
             let s = min(size.width, size.height) / 24
             func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+            let ink = GraphicsContext.Shading.color(.graftAccent)
+            let style = StrokeStyle(lineWidth: 2.6 * s, lineCap: .round)
             var trunk = Path()
-            trunk.move(to: p(8, 21.5))
-            trunk.addLine(to: p(8, 3))
-            var scion = Path()
-            scion.move(to: p(8, 16))
-            scion.addCurve(to: p(15.5, 8.5), control1: p(8, 11.5), control2: p(12, 9))
-            let style = StrokeStyle(lineWidth: 2.4 * s, lineCap: .round)
-            ctx.stroke(trunk, with: .color(.graftMoss), style: style)
-            ctx.stroke(scion, with: .color(.graftMoss), style: style)
-            var leaf = Path()
-            leaf.move(to: p(14.5, 9.5))
-            leaf.addQuadCurve(to: p(21.5, 2.5), control: p(15, 3))
-            leaf.addQuadCurve(to: p(14.5, 9.5), control: p(21, 9))
-            ctx.fill(leaf, with: .color(.graftLeaf))
-            ctx.fill(Path(ellipseIn: CGRect(origin: p(6, 14), size: CGSize(width: 4 * s, height: 4 * s))), with: .color(.graftLeaf))
+            trunk.move(to: p(8.5, 3))
+            trunk.addLine(to: p(8.5, 21))
+            var lane = Path()
+            lane.move(to: p(16, 5))
+            lane.addCurve(to: p(8.5, 15), control1: p(16, 10.5), control2: p(8.5, 10))
+            ctx.stroke(trunk, with: ink, style: style)
+            ctx.stroke(lane, with: ink, style: style)
+            ctx.fill(Path(ellipseIn: CGRect(origin: p(13.6, 2.6), size: CGSize(width: 4.8 * s, height: 4.8 * s))), with: ink)
+            // The merge commit: a ring, hollow so the glass shows through.
+            ctx.blendMode = .clear
+            ctx.fill(Path(ellipseIn: CGRect(origin: p(5.3, 11.8), size: CGSize(width: 6.4 * s, height: 6.4 * s))), with: ink)
+            ctx.blendMode = .normal
+            ctx.stroke(Path(ellipseIn: CGRect(origin: p(6.2, 12.7), size: CGSize(width: 4.6 * s, height: 4.6 * s))), with: ink,
+                       lineWidth: 1.8 * s)
         }
     }
 }
 
+/// Sidebar marks drawn like the history graph's nodes, instead of symbols: the checked-out branch
+/// is the filled node with a ring, other local branches plain nodes, remote ones hollow, tags diamonds.
+struct RefGlyph: View {
+    enum Kind { case head, local, remote, tag }
+    let kind: Kind
+
+    var body: some View {
+        ZStack {
+            switch kind {
+            case .head:
+                Circle().fill(Color.graftAccent).frame(width: 9, height: 9)
+                Circle().strokeBorder(Color.graftAccent.opacity(0.35), lineWidth: 2).frame(width: 15, height: 15)
+            case .local:
+                Circle().fill(.secondary).frame(width: 7, height: 7)
+            case .remote:
+                Circle().strokeBorder(.secondary, lineWidth: 1.5).frame(width: 8, height: 8)
+            case .tag:
+                RoundedRectangle(cornerRadius: 1.5).fill(.secondary).frame(width: 6.5, height: 6.5).rotationEffect(.degrees(45))
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+extension NSColor {
+    /// Brand: ink violet. Chosen to stay clear of the diff's green and red.
+    static let graftAccent = NSColor(red: 0x6A / 255.0, green: 0x4B / 255.0, blue: 0xE0 / 255.0, alpha: 1)
+    static let graftDeep = NSColor(red: 0x3B / 255.0, green: 0x23 / 255.0, blue: 0xA6 / 255.0, alpha: 1)
+}
+
 extension Color {
-    /// Brand: the rootstock (deep moss) and the new growth (leaf green).
-    static let graftMoss = Color(red: 0.24, green: 0.55, blue: 0.42)
-    static let graftLeaf = Color(red: 0.48, green: 0.83, blue: 0.54)
+    static let graftAccent = Color(nsColor: .graftAccent)
+    static let graftDeep = Color(nsColor: .graftDeep)
+}
+
+/// Lets the window be dragged by its empty areas (there is no title bar) and reports full screen,
+/// where the window buttons disappear and the island can start at the edge.
+struct WindowState: NSViewRepresentable {
+    @Binding var fullScreen: Bool
+
+    final class Probe: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            guard let window else { return }
+            window.isMovableByWindowBackground = true
+            changed(window.styleMask.contains(.fullScreen))
+            observers = [NSWindow.didEnterFullScreenNotification, NSWindow.willExitFullScreenNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.changed(name == NSWindow.didEnterFullScreenNotification)
+                }
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.changed = { value in DispatchQueue.main.async { fullScreen = value } }
+        return probe
+    }
+
+    func updateNSView(_ view: Probe, context: Context) {}
 }
