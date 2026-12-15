@@ -9,10 +9,19 @@ struct Island: View {
     @Binding var sidebar: NavigationSplitViewVisibility
     let newBranch: () -> Void
     let addWorktree: () -> Void
+    var fullScreen = false
     @FocusState private var searching: Bool
 
     var body: some View {
         HStack(spacing: 12) {
+            // In full screen the window buttons are hidden until the pointer finds the top edge,
+            // so the way out sits where they would be.
+            if fullScreen {
+                Button("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
+                    NSApp.keyWindow?.toggleFullScreen(nil)
+                }
+                .help("Exit full screen (⌃⌘F)")
+            }
             // Where macOS puts it: right after the window buttons.
             Button("Sidebar", systemImage: "sidebar.left") {
                 withAnimation(.snappy) { sidebar = sidebar == .detailOnly ? .all : .detailOnly }

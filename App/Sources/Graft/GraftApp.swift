@@ -397,7 +397,7 @@ struct RepoView: View {
         // full screen, where they are hidden); sidebar and content sit below it.
         VStack(spacing: 0) {
             Island(model: model, sidebar: $sidebar, newBranch: { newBranchStart = .some(nil) },
-                   addWorktree: { addingWorktree = true })
+                   addWorktree: { addingWorktree = true }, fullScreen: fullScreen)
                 .padding(.leading, fullScreen ? 10 : 80)
                 .padding(.trailing, 10)
                 .padding(.top, fullScreen ? 10 : 6)
