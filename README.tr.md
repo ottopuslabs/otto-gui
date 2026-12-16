@@ -45,6 +45,8 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 - **Commit aksiyonları (history'de sağ tık):** bir ya da birden çok seçili commit'i cherry-pick et, branch'i
   bir commit'e reset et (değişiklikler staged kalsın, unstaged kalsın ya da atılsın), commit'ten yeni branch.
   Bir commit'in dosyasına sağ tıklayıp yalnızca o dosyanın değişikliğini uygula ya da dosyayı o haline döndür
+- **Değişiklikler arasında gezinme (↑/↓):** önce dosyanın içinde, bitince sonraki dosyada. F7 / ⇧F7 ve diff
+  başlığındaki oklar da aynısını yapar; dosya listesinde ⌥↑/⌥↓ doğrudan dosya atlar
 - **Profil (sol alt):** git adın ve e-postan (global ya da bu repoya özel), remote'lar, repo ayarları
 - **Arama (araç çubuğu, ⌘F):** commit'leri hash, yazar, mesaj ya da branch'e göre bulur (`sha:` `author:` `msg:`
   `branch:` ile daraltılır); kenar çubuğu yazdıkça süzülür

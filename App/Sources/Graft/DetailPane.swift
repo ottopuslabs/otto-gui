@@ -10,51 +10,59 @@ struct DetailPane: View {
     var wide = false
     @AppStorage("filesWidth") private var filesWidth = 320.0
     @AppStorage("filesHeight") private var filesHeight = 230.0
+    @State private var steps = DiffSteps()
 
     var body: some View {
         let outer = wide ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         let inner = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         outer {
-            inner {
-                if model.history == .uncommitted {
-                    // Picking a file means reading its diff: the history makes room (see RepoModel.reading).
-                    List(selection: Binding(get: { model.selected }, set: { model.selected = $0; model.reading = true })) {
-                        section("Unstaged", model.rows.filter { !$0.staged })
-                        section("Staged", model.rows.filter(\.staged))
+            ScrollViewReader { list in
+                inner {
+                    if model.history == .uncommitted {
+                        // Picking a file means reading its diff: the history makes room (see RepoModel.reading).
+                        List(selection: Binding(get: { model.selected }, set: { model.selected = $0; model.reading = true })) {
+                            section("Unstaged", model.rows.filter { !$0.staged })
+                            section("Staged", model.rows.filter(\.staged))
+                        }
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 96) // the commit box never squeezes the files away
+                        .onKeyPress(keys: [.upArrow, .downArrow], action: arrow)
+                        // Space stages / unstages the selected file, ⌫ discards it (after asking).
+                        .onKeyPress(.space) {
+                            guard let row = model.selected else { return .ignored }
+                            model.toggleStage(row)
+                            return .handled
+                        }
+                        .onKeyPress(.delete) {
+                            guard let row = model.selected, !row.staged else { return .ignored }
+                            confirmDiscard = row
+                            return .handled
+                        }
+                        .confirmationDialog("Discard changes to \(confirmDiscard?.path ?? "")?",
+                                            isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } })) {
+                            Button("Discard", role: .destructive) { if let row = confirmDiscard { model.discard([row]) } }
+                        } message: {
+                            Text("A checkpoint is taken first, and ⌥⌘Z brings the changes back.")
+                        }
+                        Divider()
+                        CommitBox(model: model)
+                    } else {
+                        if let stash = model.stashes.first(where: { model.history == .stash($0.id) }) {
+                            StashHeader(model: model, stash: stash)
+                        } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
+                        Divider()
+                        List(model.commitFiles, id: \.self,
+                             selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
+                            FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
+                                .contextMenu { fileMenu(file) }
+                        }
+                        .scrollContentBackground(.hidden)
+                        .onKeyPress(keys: [.upArrow, .downArrow], action: arrow)
                     }
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 96) // the commit box never squeezes the files away
-                    // Space stages / unstages the selected file, ⌫ discards it (after asking).
-                    .onKeyPress(.space) {
-                        guard let row = model.selected else { return .ignored }
-                        model.toggleStage(row)
-                        return .handled
-                    }
-                    .onKeyPress(.delete) {
-                        guard let row = model.selected, !row.staged else { return .ignored }
-                        confirmDiscard = row
-                        return .handled
-                    }
-                    .confirmationDialog("Discard changes to \(confirmDiscard?.path ?? "")?",
-                                        isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } })) {
-                        Button("Discard", role: .destructive) { if let row = confirmDiscard { model.discard([row]) } }
-                    } message: {
-                        Text("A checkpoint is taken first, and ⌥⌘Z brings the changes back.")
-                    }
-                    Divider()
-                    CommitBox(model: model)
-                } else {
-                    if let stash = model.stashes.first(where: { model.history == .stash($0.id) }) {
-                        StashHeader(model: model, stash: stash)
-                    } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
-                    Divider()
-                    List(model.commitFiles, id: \.self,
-                         selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
-                        FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
-                            .contextMenu { fileMenu(file) }
-                    }
-                    .scrollContentBackground(.hidden)
                 }
+                // Stepping through changes walks down the files: keep the one shown in sight.
+                .onChange(of: model.selected) { if let row = model.selected { list.scrollTo(row) } }
+                .onChange(of: model.commitFile) { if let file = model.commitFile { list.scrollTo(file) } }
             }
             .frame(width: wide ? nil : filesWidth, height: wide ? filesHeight : nil)
             .glassPanel()
@@ -65,13 +73,56 @@ struct DetailPane: View {
             }
             diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
         }
+        .background { // also from the file list, and past files without a diff to show
+            let f7 = KeyEquivalent(Character(UnicodeScalar(NSF7FunctionKey)!))
+            Button("") { step(1) }.keyboardShortcut(f7, modifiers: []).hidden()
+            Button("") { step(-1) }.keyboardShortcut(f7, modifiers: .shift).hidden()
+            Button("") { step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).hidden()
+            Button("") { step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).hidden()
+        }
+    }
+
+    private func id(of file: FileChange) -> String { "\(model.history.id ?? "") \(file.path)" }
+    private func id(of row: ChangeRow) -> String { "\(row.staged ? "staged" : "unstaged") \(row.path)" }
+
+    /// The next change in this file, else the first of the next file; backwards the other way round.
+    private func step(_ direction: Int) {
+        steps.takeFocus()
+        stepInPlace(direction)
+    }
+
+    /// Without taking the keyboard from the file list. `wholeFile` skips the changes left in this one.
+    private func stepInPlace(_ direction: Int, wholeFile: Bool = false) {
+        model.reading = true
+        if !wholeFile, steps.go(direction) { return }
+        func neighbour<T: Equatable>(_ files: [T], of file: T?) -> T? {
+            guard let i = files.firstIndex(where: { $0 == file }), files.indices.contains(i + direction) else { return nil }
+            return files[i + direction]
+        }
+        if model.history == .uncommitted {
+            let listed = model.rows.filter { !$0.staged } + model.rows.filter(\.staged)
+            guard let next = neighbour(listed, of: model.selected) else { NSSound.beep(); return }
+            steps.entering = (id(of: next), wholeFile ? 1 : direction)
+            model.selected = next
+        } else {
+            guard let next = neighbour(model.commitFiles, of: model.commitFile) else { NSSound.beep(); return }
+            steps.entering = (id(of: next), wholeFile ? 1 : direction)
+            model.commitFile = next
+        }
+    }
+
+    /// ↑ and ↓ in the file list walk through the changes as well; with ⌥ from file to file.
+    private func arrow(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.shift, .command, .control]) else { return .ignored }
+        stepInPlace(press.key == .downArrow ? 1 : -1, wholeFile: press.modifiers.contains(.option))
+        return .handled
     }
 
     @ViewBuilder private var diff: some View {
         if model.history != .uncommitted {
-            if let diff = model.commitDiff, let file = model.commitFile {
-                DiffView(diff: diff, path: file.path, row: nil, openInEditor: { model.openInEditor(file.path) },
-                         onHunk: { _, _, _ in }, onFocus: { model.reading = true })
+            if let diff = model.commitDiff, let file = model.commitDiffFile, model.commitFile != nil {
+                DiffView(diff: diff, path: file.path, row: nil, id: id(of: file), steps: steps, openInEditor: { model.openInEditor(file.path) },
+                         onHunk: { _, _, _ in }, onFocus: { model.reading = true }, step: step)
             } else if model.commit != nil, model.commitFiles.isEmpty {
                 ContentUnavailableView("No file changes", systemImage: "doc")
             } else {
@@ -79,9 +130,9 @@ struct DetailPane: View {
             }
         } else if let row = model.selected, row.kind == .conflicted {
             ConflictView(model: model, path: row.path).id(row.path)
-        } else if let diff = model.diff, let row = model.selected {
-            DiffView(diff: diff, path: row.path, row: row, openInEditor: { model.openInEditor(row.path) },
-                     onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true })
+        } else if let diff = model.diff, let row = model.diffRow, model.selected != nil {
+            DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
+                     onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true }, step: step)
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
