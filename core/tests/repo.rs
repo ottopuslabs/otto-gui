@@ -720,6 +720,13 @@ fn ai_setting_and_commit_graph_maintenance() {
     repo.set_ai_enabled(true).unwrap();
     assert!(repo.ai_enabled().unwrap());
 
+    assert_eq!(repo.editor().unwrap(), "");
+    repo.set_editor(String::new()).unwrap(); // clearing an unset editor is fine
+    repo.set_editor("/Applications/My Editor.app".into()).unwrap();
+    assert_eq!(repo.editor().unwrap(), "/Applications/My Editor.app");
+    repo.set_editor(String::new()).unwrap();
+    assert_eq!(repo.editor().unwrap(), "");
+
     assert!(repo.maintain().unwrap(), "first run writes the commit-graph");
     assert!(tmp.join(".git/objects/info/commit-graph").exists() || tmp.join(".git/objects/info/commit-graphs").exists());
     assert!(!repo.maintain().unwrap(), "fresh graph: nothing to do");

@@ -2,45 +2,50 @@ import AppKit
 import GraftCore
 import SwiftUI
 
-/// The window's top: a floating glass capsule instead of a toolbar. It grows to show what is
-/// running (fetching, pushing) or what just happened, with the way to undo it.
-struct Island: View {
+/// The window's toolbar. Being the system's own, it brings the large window buttons, a glass capsule
+/// per group (macOS 26), its place over the right pane, and full screen that never covers it.
+struct Controls: ToolbarContent {
     @Bindable var model: RepoModel
-    @Binding var sidebar: NavigationSplitViewVisibility
     let newBranch: () -> Void
     let addWorktree: () -> Void
-    var fullScreen = false
-    @FocusState private var searching: Bool
+    let fullScreen: Bool
+    /// Set while a commit or file fills the window: goes back to the history.
+    let back: (() -> Void)?
+    /// The sidebar then shows the way out of full screen, in the window buttons' place.
+    let sidebarShown: Bool
 
-    var body: some View {
-        HStack(spacing: 12) {
-            // In full screen the window buttons are hidden until the pointer finds the top edge,
-            // so the way out sits where they would be.
-            if fullScreen {
-                Button("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
-                    NSApp.keyWindow?.toggleFullScreen(nil)
+    var body: some ToolbarContent {
+        // The window buttons are hidden in full screen until the pointer finds the top edge.
+        if fullScreen, !sidebarShown { ToolbarItem(placement: .navigation) { ExitFullScreenButton() } }
+        if let back {
+            ToolbarItem(placement: .navigation) {
+                Button("Back to History", systemImage: "chevron.left", action: back)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Back to the history (Esc)")
+            }
+        }
+        ToolbarItem(placement: .navigation) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    GraftMark().frame(width: 18, height: 18)
+                    Text(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
                 }
-                .help("Exit full screen (⌃⌘F)")
+                BranchMenu(model: model, newBranch: newBranch)
+                    .menuStyle(.borderlessButton)
+                    .tint(.primary)
+                    .fixedSize()
+                    .disabled(model.repo == nil)
             }
-            // Where macOS puts it: right after the window buttons.
-            Button("Sidebar", systemImage: "sidebar.left") {
-                withAnimation(.snappy) { sidebar = sidebar == .detailOnly ? .all : .detailOnly }
-            }
-            .help("Show or hide the sidebar (⌃⌘S)")
-            .keyboardShortcut("s", modifiers: [.command, .control])
-            HStack(spacing: 6) {
-                GraftMark().frame(width: 18, height: 18)
-                Text(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-            }
-            BranchMenu(model: model, newBranch: newBranch)
-                .menuStyle(.borderlessButton)
-                .tint(.primary)
-                .fixedSize()
-                .disabled(model.repo == nil)
-            status
-            Spacer(minLength: 12)
+            .padding(.horizontal, 10)
+        }
+        // What is running (fetching, pushing), or what just happened and how to undo it.
+        if model.busy != nil || model.notice != nil {
+            ToolbarItem(placement: .principal) { status.padding(.horizontal, 10) }
+        }
+        if #available(macOS 26, *) { ToolbarSpacer(.flexible) } // the rest goes to the right edge
+        ToolbarItemGroup(placement: .primaryAction) {
             Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
                 .help("Fetch all remotes (⇧⌘F)")
                 .keyboardShortcut("f", modifiers: [.command, .shift])
@@ -57,11 +62,12 @@ struct Island: View {
                 model.sync("Pushing…") { try $0.push(force: false) }
             }
             .menuIndicator(.hidden)
-            .fixedSize()
             .help("Push the current branch (⇧⌘P)")
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(model.repo == nil || model.busy != nil)
-            Divider().frame(height: 18)
+        }
+        if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
+        ToolbarItemGroup(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])
                 .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
@@ -83,36 +89,20 @@ struct Island: View {
                 }
             }
             .menuIndicator(.hidden)
-            .fixedSize()
             .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
             .disabled(model.repo == nil)
             WorktreeMenu(model: model, add: addWorktree)
                 .menuIndicator(.hidden)
-                .fixedSize()
                 .disabled(model.repo == nil)
-            search
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .menuStyle(.borderlessButton)
-        .tint(.primary)
-        .padding(.horizontal, 14)
-        .frame(height: 38)
-        .glassPanel(19)
-        .animation(.snappy(duration: 0.3), value: model.busy)
-        .animation(.snappy(duration: 0.3), value: model.notice)
-        .animation(.snappy(duration: 0.2), value: searching)
-        .background { Button("") { searching = true }.keyboardShortcut("f").hidden() }
     }
 
-    /// Grows while something runs or just finished; empty otherwise.
     @ViewBuilder private var status: some View {
         if let busy = model.busy {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
                 Text(busy).foregroundStyle(.secondary)
             }
-            .transition(.scale(scale: 0.8).combined(with: .opacity))
         } else if let notice = model.notice {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -122,27 +112,7 @@ struct Island: View {
                 }
             }
             .font(.callout)
-            .transition(.scale(scale: 0.8).combined(with: .opacity))
         }
-    }
-
-    private var search: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search", text: $model.query, prompt: Text("Commits, branches, authors"))
-                .textFieldStyle(.plain)
-                .focused($searching)
-                .onSubmit {}
-                .onExitCommand { model.query = ""; searching = false }
-            if !model.query.isEmpty {
-                Button("Clear", systemImage: "xmark.circle.fill") { model.query = "" }
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 8)
-        .frame(width: searching || !model.query.isEmpty ? 280 : 190, height: 26)
-        .background(.quaternary.opacity(0.6), in: Capsule())
-        .help("Search by hash, author, message or branch; sha:, author:, msg:, branch: narrow it (⌘F)")
     }
 }
 
@@ -164,7 +134,6 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .contentMargins(.top, 6, for: .scrollContent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
                 .padding(8)
@@ -237,6 +206,8 @@ struct ProfileSheet: View {
     @State private var urls: [String: String] = [:]
     @State private var newName = ""
     @State private var newURL = ""
+    @State private var editor = ""
+    @AppStorage(Editor.key) private var appEditor = ""
 
     var body: some View {
         Form {
@@ -289,6 +260,12 @@ struct ProfileSheet: View {
             Section("This repository") {
                 Toggle("Allow AI", isOn: Binding(get: { model.aiEnabled },
                                                  set: { on in model.perform { try $0.setAiEnabled(enabled: on) } }))
+                EditorPicker(title: "Open files in",
+                             fallback: "App setting (\(appEditor.isEmpty ? "automatic" : Editor.name(appEditor)))",
+                             app: Binding(get: { editor }, set: { app in
+                                 editor = app
+                                 model.perform { try $0.setEditor(app: app) }
+                             }))
                 Button("Edit .graftignore…") { model.editGraftignore() }
                 Toggle("Shrink the history while reading a diff", isOn: Binding(
                     get: { UserDefaults.standard.object(forKey: "autoHistory") as? Bool ?? true },
@@ -324,6 +301,7 @@ struct ProfileSheet: View {
             (name, email, local) = (id.name, id.email, id.local)
         }
         remotes = (try? repo.remotes()) ?? []
+        editor = (try? repo.editor()) ?? ""
         urls = [:]
     }
 }
@@ -381,9 +359,35 @@ struct RefGlyph: View {
 
 extension NSColor {
     /// Brand: monochrome. Ink is the text colour (black in light mode, white in dark); text drawn on
-    /// an ink fill uses the paper colour. Hue is left to meaning: the diff's green and red, the graph's lanes.
+    /// an ink fill uses the paper colour. Hue is left to meaning: the diff's green and red, the graph's
+    /// lanes and the refs on them.
     static let graftAccent = NSColor.labelColor
     static let graftOnAccent = NSColor.textBackgroundColor
+
+    /// Surfaces, far enough apart to read at a glance: the window is nearly black (pale grey in light
+    /// mode), panels stand out on it, and the code sits on the darkest (whitest) sheet.
+    static let graftCanvas = surface(light: .init(white: 0.88, alpha: 0.75), dark: .init(white: 0, alpha: 0.84))
+    static let graftPanel = surface(light: .init(white: 1, alpha: 0.8), dark: .init(white: 0.115, alpha: 0.92))
+    static let graftPaper = surface(light: .white, dark: .init(white: 0.065, alpha: 1))
+
+    /// Colour of a graph lane. No red, green or yellow: those mean removed, added and tags.
+    static func lane(_ i: UInt32) -> NSColor {
+        let hues: [NSColor] = [.systemBlue, .systemOrange, .systemPink, .systemPurple, .systemTeal, .systemBrown, .systemIndigo]
+        return hues[Int(i) % hues.count]
+    }
+
+    /// A ref's chip: local branches filled in their lane's colour, remote ones tinted with it, tags yellow.
+    static func chip(_ kind: RefGlyph.Kind, lane i: UInt32) -> (fill: NSColor, text: NSColor) {
+        switch kind {
+        case .head, .local: (lane(i), .black) // black reads on every lane colour, in light and dark
+        case .remote: (lane(i).withAlphaComponent(0.28), .labelColor)
+        case .tag: (.systemYellow.withAlphaComponent(0.28), .labelColor)
+        }
+    }
+
+    private static func surface(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
+    }
 }
 
 extension Color {
@@ -418,8 +422,20 @@ extension ButtonStyle where Self == GraftProminentStyle {
     static var graftProminent: Self { .init() }
 }
 
-/// Lets the window be dragged by its empty areas (there is no title bar) and reports full screen,
-/// where the window buttons disappear and the island can start at the edge.
+/// The way out of full screen, where the window buttons are hidden.
+struct ExitFullScreenButton: View {
+    var body: some View {
+        Button("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
+            // Like the menu item: in full screen the toolbar is a window of its own, so "the key
+            // window" may not be the one to leave.
+            NSApp.sendAction(#selector(NSWindow.toggleFullScreen(_:)), to: nil, from: nil)
+        }
+        .help("Exit full screen (⌃⌘F)")
+    }
+}
+
+/// Reports full screen. (The toolbar moves the window; making the whole background do it would
+/// turn clicks on table rows into window drags.)
 struct WindowState: NSViewRepresentable {
     @Binding var fullScreen: Bool
 
@@ -431,7 +447,6 @@ struct WindowState: NSViewRepresentable {
             super.viewDidMoveToWindow()
             observers.forEach(NotificationCenter.default.removeObserver)
             guard let window else { return }
-            window.isMovableByWindowBackground = true
             changed(window.styleMask.contains(.fullScreen))
             observers = [NSWindow.didEnterFullScreenNotification, NSWindow.willExitFullScreenNotification].map { name in
                 NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in

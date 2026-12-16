@@ -43,7 +43,7 @@ struct ConflictView: View {
             Button("Take \(theirs)") { model.perform { try $0.resolveSide(path: path, side: .theirs) } }
                 .help("Use their whole version of the file")
             Button("Open in Editor") {
-                if let repo = model.repo { NSWorkspace.shared.open(URL(fileURLWithPath: repo.workdir()).appendingPathComponent(path)) }
+                model.openInEditor(path)
             }
             aiButton
             Button("Mark Resolved") { model.perform { try $0.markResolved(path: path) } }

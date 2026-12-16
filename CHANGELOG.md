@@ -10,12 +10,12 @@ First release.
 
 - One screen: history with a commit graph above, the working tree or the selected commit's files and diff below
 - Glass panels over a translucent window; code sits on a solid sheet so it stays easy to read
-- A floating island instead of the toolbar: repository, branch, sync, undo, checkpoints, worktrees, search; it shows what is running and what just finished
+- A native toolbar in separate glass groups: repository and branch, sync, undo with checkpoints and worktrees, search; it shows what is running and what just finished, and in full screen the way out
 - Sidebar: history scope, branches and tags, and your git profile (name, email, remotes, settings) at the bottom
-- Right-click a commit: cherry-pick it (or several selected ones), reset the branch to it (soft, mixed, hard), new branch from it; double-click opens it in its own window
+- Right-click a commit: cherry-pick it (or several selected ones), reset the branch to it (soft, mixed, hard), new branch from it; double-click fills the window with its full change, and Esc or the back button returns
 - Right-click a commit's file: apply only that file's change, or restore the file as it was in the commit
 - Diffs scroll sideways with the line numbers kept in place, both sides of a split together
-- Graft's own look: monochrome, in black and white that follow light and dark mode, with the "Union" mark (a lane joining the trunk at a commit) on a graphite icon and in the island; colour is kept for meaning only (diff, file status, graph lanes)
+- Graft's own look: monochrome, in black and white that follow light and dark mode, with the "Union" mark (a lane joining the trunk at a commit) on a graphite icon and in the toolbar; colour is kept for meaning only (diff, file status, graph lanes and the refs on them)
 - Diff viewer with unified and split views (Auto picks split when there is room), word highlights and line wrapping; smooth on huge diffs
 - The history shrinks while you read a diff or write a commit and comes back when you return to it; it never grows taller than its rows
 - Stage, unstage and discard files, hunks or selected lines; live refresh while an agent works
@@ -27,5 +27,6 @@ First release.
 - Undo for every local operation, and checkpoints of the working tree
 - AI commit messages and AI conflict resolution through the installed `claude` / `codex` CLI
 - Per-repository AI switch, `.graftignore` and a built-in deny list for secrets
+- Open files in the editor you choose in Settings, or in a different one per repository
 - Worktrees, one window per repository, Settings
 - Universal DMG and Homebrew cask

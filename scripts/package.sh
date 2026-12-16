@@ -11,11 +11,14 @@ APP=build/Graft.app
 DMG=build/Graft-$VERSION.dmg
 
 ./scripts/build-core.sh release
+# SwiftPM stamps the binary with the deployment target as its SDK, and macOS then shows it in the
+# look of that old release (small window buttons, no glass toolbar). Stamp the SDK really used.
+STAMP="-Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker $(xcrun --sdk macosx --show-sdk-version)"
 if lipo -info App/GraftCoreFFI.xcframework/*/libgraft_core.a 2>/dev/null | grep -q x86_64; then
-  swift build -c release --package-path App --arch arm64 --arch x86_64
+  swift build -c release --package-path App --arch arm64 --arch x86_64 $STAMP
   BIN=App/.build/apple/Products/Release/Graft
 else
-  swift build -c release --package-path App
+  swift build -c release --package-path App $STAMP
   BIN=App/.build/release/Graft
 fi
 

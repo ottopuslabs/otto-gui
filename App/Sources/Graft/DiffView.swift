@@ -9,7 +9,7 @@ struct DiffView: View {
     let path: String
     /// The working-tree row being shown; nil for a commit's diff (read-only).
     let row: ChangeRow?
-    var workdir: String?
+    var openInEditor: (() -> Void)?
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
 
     /// "auto" picks Split when the pane is wide enough for two readable columns.
@@ -40,7 +40,7 @@ struct DiffView: View {
                 }
             }
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Color(nsColor: .graftPaper))
     }
 
     private var header: some View {
@@ -74,12 +74,10 @@ struct DiffView: View {
             Toggle(isOn: $wrap) { Image(systemName: "arrow.turn.down.left") }
                 .toggleStyle(.button)
                 .help("Wrap long lines")
-            if let workdir {
-                Button("Open in Editor", systemImage: "arrow.up.forward.app") {
-                    NSWorkspace.shared.open(URL(fileURLWithPath: workdir).appending(path: path))
-                }
-                .labelStyle(.iconOnly)
-                .help("Open in the default editor")
+            if let openInEditor {
+                Button("Open in Editor", systemImage: "arrow.up.forward.app", action: openInEditor)
+                    .labelStyle(.iconOnly)
+                    .help("Open in your editor (Settings ▸ Editor, or per repository in your profile)")
             }
         }
         .controlSize(.small)
@@ -108,7 +106,7 @@ struct DiffTable: NSViewRepresentable {
         table.selectionHighlightStyle = .none // lines draw their own selection over the +/- tint
         table.allowsMultipleSelection = true
         table.allowsEmptySelection = true
-        table.backgroundColor = .textBackgroundColor
+        table.backgroundColor = .graftPaper
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         let column = NSTableColumn(identifier: .init("diff"))
         column.resizingMask = .autoresizingMask
@@ -465,6 +463,7 @@ final class HunkHeaderView: NSView {
         title.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) // the buttons keep their size
         stack.orientation = .horizontal
         stack.spacing = 6
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
