@@ -29,7 +29,7 @@ struct ConflictView: View {
             }
         }
         .task(id: path) { await load() }
-        .onChange(of: model.proposals[path]) { applyProposals() }
+        .onChange(of: model.proposals[path]?.answers) { applyProposals() }
     }
 
     private var fileBar: some View {
@@ -61,7 +61,7 @@ struct ConflictView: View {
 
     private func regionCard(_ i: Int) -> some View {
         let r = regions[i]
-        let proposal = model.proposals[path].flatMap { $0.indices.contains(i) ? $0[i] : nil }
+        let proposal = proposals.flatMap { $0.indices.contains(i) ? $0[i] : nil }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Conflict \(i + 1)").font(.headline)
@@ -162,10 +162,15 @@ struct ConflictView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Fills each region's result with the AI proposal, where there is one.
+    /// The AI's answers, if they are for the conflicts shown.
+    private var proposals: [Proposal]? {
+        model.proposals[path].flatMap { $0.regions == regions && $0.answers.count == regions.count ? $0.answers : nil }
+    }
+
+    /// Fills each undecided region with the AI proposal, where there is one. What was typed or picked
+    /// meanwhile stays; the button under the region takes the proposal instead.
     private func applyProposals() {
-        guard let proposals = model.proposals[path], proposals.count == results.count else { return }
-        for (i, p) in proposals.enumerated() where p.resolution != nil {
+        for (i, p) in (proposals ?? []).enumerated() where results[i] == nil {
             results[i] = p.resolution
         }
     }

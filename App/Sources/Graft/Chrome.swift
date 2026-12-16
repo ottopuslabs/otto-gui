@@ -218,6 +218,8 @@ struct ProfileSheet: View {
     @State private var name = ""
     @State private var email = ""
     @State private var local = false
+    /// As it was when the sheet opened.
+    @State private var saved: Identity?
     @State private var remotes: [RemoteRow] = []
     @State private var urls: [String: String] = [:]
     @State private var newName = ""
@@ -238,6 +240,10 @@ struct ProfileSheet: View {
                 TextField("Name", text: $name, prompt: Text("Ada Lovelace"))
                 TextField("Email", text: $email, prompt: Text("ada@example.com"))
                 Toggle("Only for this repository", isOn: $local)
+                    .onChange(of: local) { _, on in
+                        // Off means the shared identity, not this repository's one for everybody.
+                        if !on, let saved, saved.local { (name, email) = (saved.sharedName, saved.sharedEmail) }
+                    }
             } header: {
                 Text("Git identity")
             } footer: {
@@ -299,7 +305,9 @@ struct ProfileSheet: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     let (n, e, l) = (name, email, local)
-                    model.perform({ try $0.setIdentity(name: n, email: e, local: l) }) { model.loadIdentity() }
+                    if saved.map({ ($0.name, $0.email, $0.local) != (n, e, l) }) ?? true {
+                        model.perform({ try $0.setIdentity(name: n, email: e, local: l) }) { model.loadIdentity() }
+                    }
                     dismiss()
                 }
             }
@@ -313,7 +321,8 @@ struct ProfileSheet: View {
 
     private func reload() {
         guard let repo = model.repo else { return }
-        if let id = try? repo.identity(), name.isEmpty, email.isEmpty {
+        if saved == nil, let id = try? repo.identity() {
+            saved = id
             (name, email, local) = (id.name, id.email, id.local)
         }
         remotes = (try? repo.remotes()) ?? []
