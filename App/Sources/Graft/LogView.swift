@@ -331,11 +331,21 @@ struct LogView: NSViewRepresentable {
 
         private func text(_ table: NSTableView, _ id: String, _ value: NSAttributedString) -> NSView {
             let id = NSUserInterfaceItemIdentifier(id)
-            let field = table.makeView(withIdentifier: id, owner: nil) as? NSTextField ?? {
-                let f = NSTextField(labelWithString: "")
-                f.identifier = id
+            let cell = table.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? {
+                // A bare text field as the cell would draw its text at the row's top, off the graph's dots.
+                let (cell, f) = (NSTableCellView(), NSTextField(labelWithString: ""))
+                cell.identifier = id
                 f.lineBreakMode = .byTruncatingTail
-                return f
+                f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                f.translatesAutoresizingMaskIntoConstraints = false
+                cell.addSubview(f)
+                cell.textField = f
+                NSLayoutConstraint.activate([
+                    f.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+                    f.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+                    f.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                ])
+                return cell
             }()
             // An attributed string ignores the field's own line break mode and would wrap out of the row.
             let line = NSMutableAttributedString(attributedString: value)
@@ -343,8 +353,8 @@ struct LogView: NSViewRepresentable {
             style.lineBreakMode = .byTruncatingTail
             if twoLine { (style.paragraphSpacingBefore, style.lineSpacing) = (3, 0) }
             line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
-            field.attributedStringValue = line
-            return field
+            cell.textField?.attributedStringValue = line
+            return cell
         }
     }
 }

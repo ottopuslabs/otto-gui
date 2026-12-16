@@ -458,6 +458,7 @@ struct RepoView: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding([.horizontal, .bottom], 10)
+                .padding(.top, 8) // clear of the toolbar
                 .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
                 .toolbar {
                     Controls(model: model, newBranch: { newBranchStart = .some(nil) },
