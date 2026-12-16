@@ -854,7 +854,7 @@ fn search_commits_by_hash_author_message_and_branch() {
     assert_eq!(find("branch:login"), vec!["Login screen"]);
     let head = git_out(&tmp, &["rev-parse", "HEAD"]);
     assert_eq!(find(&head[..7]), vec!["Fix crash"]);
-    assert_eq!(find(&format!("sha:{}", &head[..7].to_uppercase())), vec!["Fix crash"]);
+    assert_eq!(find(&format!("sha:{}", head[..7].to_uppercase())), vec!["Fix crash"]);
     assert!(find("nothing like this").is_empty());
     assert_eq!(repo.search_commits("parser".into(), LogScope::All, 1).unwrap().len(), 1, "limit");
     assert!(repo.search_commits("login".into(), LogScope::Current, 100).unwrap().is_empty(), "scope");

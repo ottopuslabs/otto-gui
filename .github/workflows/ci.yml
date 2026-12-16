@@ -4,17 +4,18 @@ on: [push, pull_request]
 jobs:
   core:
     strategy:
+      fail-fast: false # one system's failure says nothing about the others
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
   app:
     runs-on: macos-26 # the macOS 26 SDK, as in release.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: ./scripts/package.sh   # universal app + unsigned DMG, keeps packaging working

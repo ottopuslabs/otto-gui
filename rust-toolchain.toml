@@ -1,0 +1,4 @@
+# One version here and in CI: a new Rust brings new lints, which would fail a build nobody touched.
+[toolchain]
+channel = "1.96.0"
+components = ["clippy"]
