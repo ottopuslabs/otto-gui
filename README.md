@@ -45,6 +45,8 @@ Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex 
 - **Commit actions (right-click in the history):** cherry-pick one or several selected commits, reset the
   branch to a commit (keep changes staged, keep them unstaged, or discard them), new branch from a commit.
   Right-click a file of a commit to apply only that file's change, or restore the file as it was there
+- **Step through changes (↑/↓):** from change to change in a file, then on to the next file. F7 / ⇧F7 and
+  the arrows in the diff's header do the same; ⌥↑/⌥↓ in the file list skip to the next file
 - **Profile (bottom left):** your git name and email (global or for this repository), remotes, repository settings
 - **Search (toolbar, ⌘F):** commits by hash, author, message or branch (`sha:` `author:` `msg:` `branch:`
   narrow it); the sidebar filters as you type

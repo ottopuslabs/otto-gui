@@ -9,6 +9,9 @@ struct DiffView: View {
     let path: String
     /// The working-tree row being shown; nil for a commit's diff (read-only).
     let row: ChangeRow?
+    /// Tells files apart that share a path: the staged side, another commit.
+    let id: String
+    let steps: DiffSteps
     var openInEditor: (() -> Void)?
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
 
@@ -16,6 +19,8 @@ struct DiffView: View {
     @AppStorage("diffLayout") private var layout = "auto"
     @AppStorage("diffWrap") private var wrap = false
     var onFocus: () -> Void = {}
+    /// Goes to the next (1) or previous (-1) change, on to the next or previous file at the end.
+    let step: (Int) -> Void
 
     private var actions: [HunkAction] {
         guard let row, row.kind == .modified else { return [] }
@@ -28,13 +33,16 @@ struct DiffView: View {
             VStack(spacing: 0) {
                 header(split: split)
                 Divider()
-                if diff.binary {
-                    ContentUnavailableView("Binary file", systemImage: "doc.zipper")
-                } else if diff.hunks.isEmpty {
-                    ContentUnavailableView("No textual changes", systemImage: "doc")
-                } else {
-                    DiffTable(diff: diff, syntax: Syntax(path: path), actions: actions, split: split, wrap: wrap, onHunk: onHunk, onFocus: onFocus)
-                }
+                // The table stays also without lines: it has the keyboard, and ↑ and ↓ go on to the next file.
+                DiffTable(diff: diff, id: id, steps: steps, syntax: Syntax(path: path), actions: actions, split: split, wrap: wrap,
+                          onHunk: onHunk, onFocus: onFocus, step: step)
+                    .overlay {
+                        if diff.binary {
+                            ContentUnavailableView("Binary file", systemImage: "doc.zipper")
+                        } else if diff.hunks.isEmpty {
+                            ContentUnavailableView("No textual changes", systemImage: "doc")
+                        }
+                    }
             }
         }
         .background(Color(nsColor: .graftPaper))
@@ -67,6 +75,12 @@ struct DiffView: View {
                 Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(lines.count) lines are shown")
             }
             Spacer()
+            ControlGroup {
+                Button("Previous Change", systemImage: "chevron.up") { step(-1) }.help("Previous change, then the file before (⇧F7, ⌥⌘↑)")
+                Button("Next Change", systemImage: "chevron.down") { step(1) }.help("Next change, then the next file (F7, ⌥⌘↓)")
+            }
+            .labelStyle(.iconOnly)
+            .fixedSize()
             // Shows the layout in use, also while it is chosen automatically (Settings ▸ Layout).
             Picker("Layout", selection: Binding(get: { split }, set: { layout = $0 ? "split" : "unified" })) {
                 Text("Unified").tag(false)
@@ -91,16 +105,32 @@ struct DiffView: View {
     }
 }
 
+/// Connects the buttons and shortcuts that go from change to change with the table showing the diff.
+@MainActor final class DiffSteps {
+    fileprivate weak var table: DiffTable.Coordinator?
+    /// The file being opened by a step, and the end to start from: its first change (1) or last (-1).
+    var entering: (id: String, direction: Int)?
+
+    /// False when the file has no further change that way.
+    func go(_ direction: Int) -> Bool { table?.go(direction) ?? false }
+
+    /// ↑ and ↓ go on from the diff, also after a click on the buttons.
+    func takeFocus() { table?.takeFocus() }
+}
+
 /// NSTableView with fixed-height (or computed, when wrapping) rows: smooth with 20 000 lines,
 /// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines.
 struct DiffTable: NSViewRepresentable {
     let diff: FileDiff
+    let id: String
+    let steps: DiffSteps
     let syntax: Syntax
     let actions: [HunkAction]
     let split: Bool
     let wrap: Bool
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
     var onFocus: () -> Void = {}
+    let step: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -134,9 +164,11 @@ struct DiffTable: NSViewRepresentable {
         c.onHunk = onHunk
         c.syntax = syntax
         (c.table as? FocusTable)?.onFocus = onFocus
-        guard c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
-        let newFile = c.diff != diff
-        (c.diff, c.split, c.wrap, c.actions) = (diff, split, wrap, actions)
+        (c.table as? FocusTable)?.onStep = step
+        steps.table = c
+        guard c.id != id || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
+        let newFile = c.id != id
+        (c.id, c.diff, c.split, c.wrap, c.actions) = (id, diff, split, wrap, actions)
         c.rebuild()
         // The table always fits the pane: sideways scrolling moves only the code (see shift(by:)),
         // so the line numbers stay put and both sides of a split move together.
@@ -144,13 +176,24 @@ struct DiffTable: NSViewRepresentable {
         table.tableColumns[0].minWidth = 200
         table.tableColumns[0].width = max(table.tableColumns[0].minWidth, scroll.contentSize.width)
         table.reloadData()
-        if newFile { table.scrollRowToVisible(0) }
+        if newFile {
+            let backwards = steps.entering.map { $0.id == id && $0.direction < 0 } ?? false
+            steps.entering = nil
+            c.enter(at: backwards ? c.changes.count - 1 : 0)
+        } else {
+            // The same file with a part staged or edited: stay at the change that is now in its place.
+            c.current = c.current.flatMap { c.changes.isEmpty ? nil : min($0, c.changes.count - 1) }
+        }
     }
 
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         enum Item { case header(Int), line(Int, Int), pair(Int, SplitRow), note(String) }
 
+        var id = ""
         var diff: FileDiff?
+        /// Rows of each run of changed lines, and the run the reader is at.
+        private(set) var changes: [Range<Int>] = []
+        var current: Int? { didSet { if current != oldValue { mark() } } }
         var syntax = Syntax.plain
         var split = false
         var wrap = false
@@ -184,8 +227,72 @@ struct DiffTable: NSViewRepresentable {
                 }
             }
             if diff.truncated { items.append(.note("Diff truncated: the file has too many changed lines to show.")) }
+            changes = []
+            for (row, item) in items.enumerated() where isChange(item) {
+                if let last = changes.last, last.upperBound == row { changes[changes.count - 1] = last.lowerBound..<(row + 1) }
+                else { changes.append(row..<(row + 1)) }
+            }
             metrics = DiffMetrics(digits: max(3, String(biggest).count))
             textWidth = CGFloat(longest) * metrics.charWidth + 24
+        }
+
+        private func isChange(_ item: Item) -> Bool {
+            guard let diff else { return false }
+            switch item {
+            case let .line(h, i): return diff.hunks[h].lines[i].kind != .context
+            case let .pair(h, r): return [r.left, r.right].contains { $0.map { diff.hunks[h].lines[Int($0)].kind != .context } ?? false }
+            default: return false
+            }
+        }
+
+        /// Opens a file at one of its changes.
+        func enter(at change: Int) {
+            guard let table else { return }
+            current = changes.isEmpty ? nil : change
+            table.layoutSubtreeIfNeeded()
+            if change == 0 { table.scrollRowToVisible(0) } else { show(change) } // the first one with the lines above it
+        }
+
+        func takeFocus() { table?.window?.makeFirstResponder(table) }
+
+        func go(_ direction: Int) -> Bool {
+            guard let table, !changes.isEmpty else { return false }
+            let seen = table.rows(in: table.visibleRect), visible = seen.location..<NSMaxRange(seen)
+            let next: Int?
+            if let current, changes[current].overlaps(visible) {
+                next = current + direction
+            } else { // scrolled away: go on from what is on screen
+                next = direction > 0 ? changes.firstIndex { $0.lowerBound >= visible.lowerBound } : changes.lastIndex { $0.upperBound <= visible.upperBound }
+            }
+            guard let next, changes.indices.contains(next) else { return false }
+            current = next
+            show(next)
+            return true
+        }
+
+        /// Scrolls a change to the upper third, unless all of it is on screen.
+        private func show(_ change: Int) {
+            guard let table, let scroll = table.enclosingScrollView else { return }
+            let rows = changes[change]
+            let rect = table.rect(ofRow: rows.lowerBound).union(table.rect(ofRow: rows.upperBound - 1))
+            let view = scroll.contentView.bounds
+            guard !view.contains(CGRect(x: view.minX, y: rect.minY, width: 1, height: rect.height)) else { return }
+            let top = min(max(0, rect.minY - view.height / 3), max(0, table.bounds.height - view.height))
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.15
+                scroll.contentView.animator().setBoundsOrigin(NSPoint(x: view.minX, y: top))
+            }
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+
+        private func isCurrent(_ row: Int) -> Bool { current.map { changes.indices.contains($0) && changes[$0].contains(row) } ?? false }
+
+        private func mark() {
+            guard let table else { return }
+            let visible = table.rows(in: table.visibleRect)
+            for row in visible.location..<NSMaxRange(visible) {
+                (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DiffLineView)?.current = isCurrent(row)
+            }
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { items.count }
@@ -233,12 +340,7 @@ struct DiffTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-            guard !actions.isEmpty, let diff else { return false }
-            switch items[row] {
-            case let .line(h, i): return diff.hunks[h].lines[i].kind != .context
-            case let .pair(h, r): return [r.left, r.right].contains { $0.map { diff.hunks[h].lines[Int($0)].kind != .context } ?? false }
-            default: return false
-            }
+            !actions.isEmpty && isChange(items[row])
         }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
@@ -292,6 +394,7 @@ struct DiffTable: NSViewRepresentable {
             view.offset = wrap ? 0 : offset
             fill(view)
             view.selected = tableView.isRowSelected(row)
+            view.current = isCurrent(row)
             view.needsDisplay = true
             return view
         }
@@ -357,6 +460,8 @@ final class DiffLineView: NSView {
     var syntax = Syntax.plain
     var wrap = false
     var selected = false { didSet { if selected != oldValue { needsDisplay = true } } }
+    /// Part of the change the reader is at.
+    var current = false { didSet { if current != oldValue { needsDisplay = true } } }
     var offset: CGFloat = 0 { didSet { if offset != oldValue { needsDisplay = true } } }
 
     override init(frame: NSRect) {
@@ -369,6 +474,12 @@ final class DiffLineView: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
+        defer {
+            if current {
+                NSColor.graftAccent.setFill()
+                NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill()
+            }
+        }
         switch content {
         case let .unified(line):
             draw(line, in: bounds, number: line.kind == .removed ? line.oldLine : line.newLine)
@@ -526,6 +637,17 @@ final class ClosureButton: NSButton {
 /// A table that reports when it takes keyboard focus, so the layout can follow what is being read.
 final class FocusTable: NSTableView {
     var onFocus: (() -> Void)?
+    /// ↑ and ↓ without modifiers, when set.
+    var onStep: ((Int) -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control])
+        switch event.specialKey {
+        case .downArrow? where plain && onStep != nil: onStep?(1)
+        case .upArrow? where plain && onStep != nil: onStep?(-1)
+        default: super.keyDown(with: event)
+        }
+    }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()

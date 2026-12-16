@@ -65,9 +65,13 @@ final class RepoModel {
     var commitFiles: [FileChange] = []
     var commitFile: FileChange? { didSet { if commitFile != oldValue { loadCommitDiff() } } }
     var commitDiff: FileDiff?
+    /// The file `commitDiff` is of: the last one until the next one's diff is read.
+    private(set) var commitDiffFile: FileChange?
     /// Bumped on every commit selection, so answers for a commit left behind (fast ↑/↓) are dropped.
     private var commitGeneration = 0
     var diff: FileDiff?
+    /// The row `diff` is of, as `commitDiffFile`.
+    private(set) var diffRow: ChangeRow?
     var undoLabel: String?
     var checkpoints: [Checkpoint] = []
     var branches: [BranchRow] = []
@@ -326,7 +330,7 @@ final class RepoModel {
     }
 
     func applyHunk(_ hunk: Hunk, lines: [UInt32]?, action: HunkAction) {
-        guard let row = selected else { return }
+        guard let row = diffRow else { return } // the file the hunk was shown for
         perform { try $0.applyHunk(row: row, hunk: hunk, lines: lines, action: action) }
     }
 
@@ -357,7 +361,7 @@ final class RepoModel {
         Task.detached {
             let diff = try? history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
             await MainActor.run {
-                if generation == self.commitGeneration, self.commitFile == file { self.commitDiff = diff }
+                if generation == self.commitGeneration, self.commitFile == file { (self.commitDiff, self.commitDiffFile) = (diff, file) }
             }
         }
     }
@@ -386,7 +390,7 @@ final class RepoModel {
         guard let repo, let row = selected, row.kind != .conflicted else { diff = nil; return }
         Task.detached {
             let diff = try? repo.diffFile(row: row)
-            await MainActor.run { if self.isOpen(repo), self.selected == row { self.diff = diff } }
+            await MainActor.run { if self.isOpen(repo), self.selected == row { (self.diff, self.diffRow) = (diff, row) } }
         }
     }
 
