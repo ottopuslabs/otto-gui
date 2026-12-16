@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes Casks/ from the graft.rb asset of each release in $SRC (owner/graft):
+# Writes Casks/ from the graft.rb asset of each release in $SRC (owner/graft-gui):
 #   graft.rb          newest stable release
 #   graft@beta.rb     newest release, release candidates included
 #   graft@X.Y.Z.rb    every stable release, written once and kept
