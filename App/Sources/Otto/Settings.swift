@@ -64,7 +64,7 @@ struct SettingsView: View {
             Form {
                 Section("What is sent") {
                     Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.")
-                    Text("Requests run without tools, in an empty folder, so the agent can't read anything else.")
+                    Text("Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.")
                         .foregroundStyle(.secondary)
                 }
                 Section("What is never sent") {

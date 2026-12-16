@@ -1,18 +1,38 @@
-<img src="docs/icon.png" width="96" alt="">
+<p align="center">
+  <img src="docs/images/icon.png" width="120" alt="Otto: kolları branch olan tek gözlü bir ahtapot">
+</p>
+<h1 align="center">Otto</h1>
+<p align="center">AI kodlama agent'larıyla birlikte çalışmak için yapılmış, hızlı ve native bir Mac Git istemcisi.</p>
+<p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
-# Otto
+![Commit grafiğiyle geçmiş; altında değişen dosyalar, AI'ın yazdığı commit mesajı ve diff](docs/images/hero.png)
 
-[English](README.md) · **Türkçe**
+Agent'lar kısa sürede çok kod yazar. Otto o koda baktığın, iyisini tutup gerisini geri aldığın yer:
 
-AI kodlama agent'larıyla birlikte çalışmak için yapılmış hızlı, native bir macOS Git istemcisi.
-Rust çekirdek (okumalar için gitoxide, yazmalar için `git` CLI) + SwiftUI arayüz.
-AI özellikleri (conflict çözümü, commit mesajı) kurulu `claude` / `codex` CLI'ı ve onun mevcut
-oturumu üzerinden çalışır, API anahtarı gerekmez.
+- **Hızlı incele.** ↑ ve ↓ ile tüm değişiklikleri dosya dosya gez; hunk ya da tek satır stage'le.
+- **Her şeyi geri al.** Commit, merge, reset, hatta discard edilen değişiklikler ⌥⌘Z ile geri gelir. Bir
+  agent'ı çalıştırmadan önce checkpoint al.
+- **Hep güncel.** Agent repoda çalışırken pencere onu izler.
+- **Zaten kullandığın AI.** Commit mesajları ve conflict önerileri kurulu `claude` ya da `codex` CLI'ı ve onun
+  oturumu üzerinden çalışır. Girilecek bir API anahtarı yok.
 
-Tasarım: [docs/DESIGN.md](docs/DESIGN.md) · Branch ve sürüm akışı: [docs/RELEASING.md](docs/RELEASING.md) (İngilizce) ·
-Katkı: [CONTRIBUTING.tr.md](CONTRIBUTING.tr.md) · Değişiklikler: [CHANGELOG.md](CHANGELOG.md)
+### Her conflict için bir öneri
+
+Otto iki tarafı ve AI'ın birleştirmesini, gerekçesi ve ne kadar emin olduğuyla birlikte gösterir. Sen
+bakmadan hiçbir şey stage edilmez.
+
+![İki tarafı, ortada AI'ın sonucu ve altında açıklamasıyla bir merge conflict'i](docs/images/conflict.png)
+
+### İki düzen, açık ve koyu
+
+Geçmiş, dosyaların ve diff'in üstünde ya da yanlarında bir sütunda durur.
+
+![Açık temada geçmiş solda bir sütunda, bir commit'in diff'i sağda](docs/images/columns.png)
 
 ## Kurulum
+
+> **Otto yeni.** 0.1.0 sürümü hazırlanıyor. [Releases](https://github.com/ottopuslabs/otto-gui/releases)
+> sayfasında görünene kadar [kaynaktan derleyebilirsin](#kaynaktan-derleme).
 
 ```sh
 brew install --cask ottopuslabs/tap/otto           # son sürüm
@@ -75,8 +95,10 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 
 Otto kurulu **Claude Code** (`claude`) ya da **Codex** (`codex`) CLI'ını arka planda çalıştırır,
 yani zaten oturum açtığın hesabı kullanır. API anahtarı yok, uygulama hiçbir token okumaz.
-İstekler araçsız ve boş bir dizinde çalışır, yalnızca özelliğin ihtiyaç duyduğunu alır: staged diff
-ya da bağlamıyla birlikte conflict bölgeleri. Senin onayın olmadan hiçbir şey stage edilmez.
+İstekler boş bir dizinde çalışır ve yalnızca özelliğin ihtiyaç duyduğunu alır: staged diff ya da
+bağlamıyla birlikte conflict bölgeleri. Claude Code araçsız çalışır, yani hiçbir dosyayı açamaz;
+Codex salt okunur sandbox'ında çalışır, dosya değiştiremez ama okuyabilir. Senin onayın olmadan
+hiçbir şey stage edilmez.
 
 Kodu AI'dan uzak tutmak için:
 
@@ -101,6 +123,11 @@ cargo test                     # core testleri (macOS, Linux, Windows)
 
 Gerçek AI çağrısı yapan testler (Claude oturumunu kullanır) isteğe bağlıdır:
 `cargo test -p otto-core real_claude -- --ignored --nocapture`
+
+## Dahası
+
+[Katkı](CONTRIBUTING.tr.md) · [Değişiklikler](CHANGELOG.md) · [Tasarım](docs/DESIGN.md) ·
+[Branch ve sürüm akışı](docs/RELEASING.md) (İngilizce) · [Güvenlik](SECURITY.md)
 
 ## Lisans
 
