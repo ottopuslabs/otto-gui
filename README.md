@@ -18,7 +18,7 @@ brew install --cask graftgit/tap/graft@beta      # newest build, release candida
 brew install --cask graftgit/tap/graft@0.1.0     # one specific version
 ```
 
-Or download `Graft-<version>.dmg` from [Releases](https://github.com/graftgit/graft/releases)
+Or download `Graft-<version>.dmg` from [Releases](https://github.com/graftgit/graft-gui/releases)
 and drag Graft to Applications. Every version keeps its own release page and cask, so older
 versions stay installable.
 

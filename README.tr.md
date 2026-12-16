@@ -18,7 +18,7 @@ brew install --cask graftgit/tap/graft@beta      # release candidate'ler dahil e
 brew install --cask graftgit/tap/graft@0.1.0     # belirli bir sürüm
 ```
 
-Ya da [Releases](https://github.com/graftgit/graft/releases) sayfasından `Graft-<sürüm>.dmg`
+Ya da [Releases](https://github.com/graftgit/graft-gui/releases) sayfasından `Graft-<sürüm>.dmg`
 dosyasını indirip Graft'ı Applications klasörüne sürükle. Her sürümün kendi release sayfası ve
 cask'i kalır, yani eski sürümler her zaman kurulabilir.
 

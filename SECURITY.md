@@ -3,7 +3,7 @@
 **English** · Türkçe aşağıda
 
 Please do not report security problems in public issues. Use
-[private vulnerability reporting](https://github.com/graftgit/graft/security/advisories/new)
+[private vulnerability reporting](https://github.com/graftgit/graft-gui/security/advisories/new)
 on this repository. You will get an answer within a week.
 
 Especially relevant: anything that sends files to an AI agent despite `graft.ai false`,
@@ -16,7 +16,7 @@ Only the latest release gets security fixes.
 ## Güvenlik
 
 Güvenlik sorunlarını herkese açık issue olarak bildirme. Bu repodaki
-[gizli zafiyet bildirimi](https://github.com/graftgit/graft/security/advisories/new) formunu kullan.
+[gizli zafiyet bildirimi](https://github.com/graftgit/graft-gui/security/advisories/new) formunu kullan.
 Bir hafta içinde yanıt alırsın.
 
 Özellikle önemli olanlar: `graft.ai false`, `.graftignore` ya da yerleşik engel listesine rağmen
