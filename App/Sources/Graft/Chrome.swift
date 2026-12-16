@@ -112,19 +112,23 @@ struct Sidebar: View {
     @State private var profile = false
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            // Above the list, not in it: the list indents its rows differently with and without remotes.
             if model.repo != nil {
-                Section("History") {
+                VStack(alignment: .leading, spacing: 2) {
+                    RepoMenu(model: model).padding(.bottom, 6)
+                    Text("History").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                        .padding(.leading, 6).padding(.bottom, 2)
                     scope("All Branches", .all)
                     scope("Local Branches", .local)
                     scope("Current Branch", .current)
                 }
-                BranchList(model: model, newBranch: newBranch)
+                .padding(8) // in line with the panels beside it
             }
-        }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if model.repo != nil { RepoMenu(model: model).padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 6) } // in line with the panels beside it
+            List {
+                if model.repo != nil { BranchList(model: model, newBranch: newBranch) }
+            }
+            .listStyle(.sidebar)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
@@ -145,8 +149,6 @@ struct Sidebar: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .padding(.leading, -17).padding(.trailing, -8) // past the list's own margins, as wide as the menu above
-        .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

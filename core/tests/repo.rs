@@ -942,6 +942,25 @@ fn reset_cherry_pick_file_changes_identity_and_remotes_with_undo() {
 }
 
 #[test]
+fn history_leaves_out_checkpoints() {
+    let tmp = fresh_repo("hidden-refs");
+    fs::write(tmp.join("a.txt"), "a\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    fs::write(tmp.join("a.txt"), "b\n").unwrap();
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    repo.create_checkpoint("Before discarding changes".into()).unwrap();
+    assert!(git_out(&tmp, &["for-each-ref", "refs/graft/"]).contains("refs/graft/checkpoints/"));
+
+    for scope in [LogScope::All, LogScope::Local, LogScope::Current] {
+        let log = repo.log(0, 10, scope).unwrap();
+        assert_eq!(log.len(), 1, "{scope:?}");
+        assert_eq!(log[0].refs, ["main"]);
+    }
+    assert!(repo.search_commits("discarding".into(), LogScope::All, 10).unwrap().is_empty());
+}
+
+#[test]
 fn clone_and_init_give_repositories_that_open() {
     let source = fresh_repo("clone-source");
     fs::write(source.join("a.txt"), "a\n").unwrap();

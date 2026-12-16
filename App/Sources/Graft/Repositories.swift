@@ -70,18 +70,15 @@ struct RepoMenu: View {
     var body: some View {
         Menu { items } label: {
             HStack(spacing: 9) {
-                GraftMark().frame(width: 22, height: 22).frame(width: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Repositories.name(model.path)).fontWeight(.semibold).lineLimit(1)
-                    Text(Repositories.short((model.path as NSString).deletingLastPathComponent))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                }
+                RepoIcon(name: Repositories.name(model.path), size: 22)
+                Text(Repositories.name(model.path)).fontWeight(.semibold).lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(8)
-            .padding(.horizontal, 4)
+            .padding(.leading, 6)
+            .padding(.trailing, 12)
+            .frame(height: 34)
             .contentShape(Capsule())
             .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
         }
@@ -90,7 +87,7 @@ struct RepoMenu: View {
         .menuIndicator(.hidden)
         .onHover { hovering = $0 }
         .id(model.path) // the list is read when the menu is built
-        .help("Switch repository or add one (⌘O)")
+        .help("\(Repositories.short(model.path))\nSwitch repository or add one (⌘O)")
     }
 
     /// The same menu as a toolbar button.
@@ -110,6 +107,32 @@ struct RepoMenu: View {
         }
         Divider()
         Button("+ Add Repository…") { model.picking = true } // as text: macOS hides icons in menus
+    }
+}
+
+/// A repository's initial on a soft gradient. The colour comes from the name, so a repository keeps it.
+struct RepoIcon: View {
+    let name: String
+    let size: CGFloat
+
+    /// Hues a white letter reads on (no yellow or lime).
+    private static let hues = [0.0, 0.05, 0.09, 0.42, 0.49, 0.55, 0.61, 0.69, 0.77, 0.85, 0.93]
+
+    var body: some View {
+        // FNV-1a: Swift's own hashes change with every launch.
+        let hash = name.lowercased().utf8.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        let hue = Self.hues[Int((hash >> 28) % UInt64(Self.hues.count))] // the middle bits spread short names best
+        Circle()
+            .fill(LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.78),
+                                          Color(hue: hue, saturation: 0.62, brightness: 0.5)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: size, height: size)
+            .overlay {
+                Text((name.first { $0.isLetter || $0.isNumber } ?? "•").uppercased())
+                    .font(.system(size: size * 0.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+            .accessibilityHidden(true) // the name is next to it
     }
 }
 
@@ -297,6 +320,7 @@ private struct FoundRow: View {
     var body: some View {
         Button(action: open) {
             HStack {
+                RepoIcon(name: Repositories.name(path), size: 20)
                 Text(Repositories.name(path)).fontWeight(.medium)
                 Spacer()
                 Text(Repositories.short((path as NSString).deletingLastPathComponent)).foregroundStyle(.secondary)
