@@ -21,10 +21,16 @@ struct GraftApp: App {
     }
 }
 
-/// What the history list has selected: the working tree, or one commit.
+/// What the window shows: the working tree, a commit from the history, or a stash from the sidebar.
 enum HistorySelection: Hashable {
     case uncommitted
     case commit(String)
+    case stash(String)
+
+    /// The commit whose files are shown; a stash is one too.
+    var id: String? {
+        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id): id }
+    }
 }
 
 /// Receives watcher callbacks on a background thread and hops to the main actor.
@@ -63,6 +69,9 @@ final class RepoModel {
     var checkpoints: [Checkpoint] = []
     var branches: [BranchRow] = []
     var tags: [TagRow] = []
+    var stashes: [StashRow] = []
+    /// Files the Stash sheet is asking a message for; empty means all changes.
+    var stashing: [String]?
     /// Which refs the history walks; remembered across launches.
     var scope: LogScope = LogScope(stored: UserDefaults.standard.string(forKey: "historyScope")) {
         didSet {
@@ -151,7 +160,7 @@ final class RepoModel {
     private func close() {
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
-        (branch, rows, log, branches, tags) = ("", [], [], [], [])
+        (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
@@ -165,6 +174,7 @@ final class RepoModel {
         Task.detached {
             let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: Self.logPage, scope: scope)) }
             let tags = (try? repo.tags()) ?? []
+            let stashes = (try? repo.stashes()) ?? []
             let undo = repo.undoLabel()
             let checkpoints = (try? repo.checkpoints()) ?? []
             let branches = (try? repo.branches()) ?? []
@@ -181,6 +191,9 @@ final class RepoModel {
                 self.checkpoints = checkpoints
                 self.branches = branches
                 self.tags = tags
+                self.stashes = stashes
+                // Applied with its removal, deleted, or taken by another tool: back to the changes.
+                if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
                 switch result {
                 case let .success((branch, rows, log)):
                     self.branch = branch; self.rows = rows; self.log = log; self.error = nil
@@ -307,13 +320,14 @@ final class RepoModel {
     func loadCommit() {
         commitGeneration += 1
         let generation = commitGeneration
-        guard let repo, case let .commit(id) = history else {
+        guard let repo, let id = history.id else {
             (commit, commitFiles, commitFile, commitDiff) = (nil, [], nil, nil)
             return
         }
+        let history = history
         Task.detached {
             let detail = try? repo.commitDetail(id: id)
-            let files = (try? repo.commitFiles(id: id)) ?? []
+            let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
                 (self.commit, self.commitFiles) = (detail, files)
@@ -324,10 +338,11 @@ final class RepoModel {
     }
 
     func loadCommitDiff() {
-        guard let repo, case let .commit(id) = history, let file = commitFile else { commitDiff = nil; return }
+        guard let repo, let id = history.id, let file = commitFile else { commitDiff = nil; return }
         let generation = commitGeneration
+        let history = history
         Task.detached {
-            let diff = try? repo.commitFileDiff(id: id, file: file)
+            let diff = try? history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
             await MainActor.run {
                 if generation == self.commitGeneration, self.commitFile == file { self.commitDiff = diff }
             }
@@ -474,6 +489,9 @@ struct RepoView: View {
         .onChange(of: path, initial: true) { // a restored window gets its path after it appears
             if let path { model.open(path, remember: false) } // a worktree's window
             else if let last = Repositories.last { model.open(last) }
+        }
+        .sheet(isPresented: Binding(get: { model.stashing != nil }, set: { if !$0 { model.stashing = nil } })) {
+            StashSheet(model: model, paths: model.stashing ?? [])
         }
         .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
         .focusedSceneValue(\.repoModel, model)
@@ -626,10 +644,10 @@ extension ChangeKind {
 
     var tint: Color {
         switch self {
-        case .added, .untracked: .green
-        case .modified, .renamed, .typeChange: .orange
-        case .deleted: .red
-        case .conflicted: .yellow
+        case .added, .untracked: Color(nsColor: NSColor.Fill.green)
+        case .modified, .renamed, .typeChange: Color(nsColor: NSColor.Fill.orange)
+        case .deleted: Color(nsColor: NSColor.Fill.red)
+        case .conflicted: Color(nsColor: NSColor.Fill.yellow)
         }
     }
 }
