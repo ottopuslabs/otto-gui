@@ -122,15 +122,15 @@ struct RepoIcon: View {
         // FNV-1a: Swift's own hashes change with every launch.
         let hash = name.lowercased().utf8.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
         let hue = Self.hues[Int((hash >> 28) % UInt64(Self.hues.count))] // the middle bits spread short names best
+        let (top, bottom) = (Color(hue: hue, saturation: 0.45, brightness: 0.78), Color(hue: hue, saturation: 0.62, brightness: 0.5))
         Circle()
-            .fill(LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.78),
-                                          Color(hue: hue, saturation: 0.62, brightness: 0.5)],
+            .fill(LinearGradient(colors: [top, bottom],
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(width: size, height: size)
             .overlay {
                 Text((name.first { $0.isLetter || $0.isNumber } ?? "•").uppercased())
                     .font(.system(size: size * 0.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.ink(on: Color(hue: hue, saturation: 0.55, brightness: 0.64))) // the middle, behind it
             }
             .accessibilityHidden(true) // the name is next to it
     }

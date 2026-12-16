@@ -112,6 +112,7 @@ struct LogView: NSViewRepresentable {
         let index: Int? = switch selection {
         case .uncommitted: 0
         case let .commit(id): rows.firstIndex { $0.id == id }.map { $0 + 1 }
+        case .stash: nil // listed in the sidebar
         }
         // A multiple selection that already contains the model's commit is left alone.
         if !(index.map { table.selectedRowIndexes.contains($0) } ?? (table.selectedRow == -1)) {
@@ -299,7 +300,7 @@ struct LogView: NSViewRepresentable {
                 let ref = chip(name, fill: fill, ink: ink)
                 room -= ref.bounds.width + 4
                 if i > 0, room < 0 {
-                    s.append(.init(attachment: chip("+\(r.refs.count - i)", fill: .quaternaryLabelColor, ink: .labelColor)))
+                    s.append(.init(attachment: chip("+\(r.refs.count - i)", fill: .quaternaryLabelColor, ink: .ink(on: .quaternaryLabelColor))))
                     s.append(.init(string: " "))
                     break
                 }
@@ -333,7 +334,7 @@ struct LogView: NSViewRepresentable {
             let id = NSUserInterfaceItemIdentifier(id)
             let cell = table.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? {
                 // A bare text field as the cell would draw its text at the row's top, off the graph's dots.
-                let (cell, f) = (NSTableCellView(), NSTextField(labelWithString: ""))
+                let (cell, f) = (NSTableCellView(), RowLabel(labelWithString: ""))
                 cell.identifier = id
                 f.lineBreakMode = .byTruncatingTail
                 f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -411,6 +412,12 @@ final class GraphCell: NSView {
             ctx.strokeEllipse(in: node.insetBy(dx: 1.5, dy: 1.5))
         }
     }
+}
+
+/// Draws its chips in their own colours: a vibrant label would lighten them, and the text on them
+/// would lose its contrast.
+final class RowLabel: NSTextField {
+    override var allowsVibrancy: Bool { false }
 }
 
 /// Carries a CommitAction through NSMenuItem.representedObject.

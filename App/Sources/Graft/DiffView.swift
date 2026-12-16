@@ -23,19 +23,16 @@ struct DiffView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            if diff.binary {
-                ContentUnavailableView("Binary file", systemImage: "doc.zipper")
-            } else if diff.hunks.isEmpty {
-                ContentUnavailableView("No textual changes", systemImage: "doc")
-            } else {
-                GeometryReader { geo in
-                    // A new or deleted file has one side only: two columns would leave one empty.
-                    let kinds = Set(diff.hunks.flatMap { $0.lines.map(\.kind) })
-                    let twoSided = kinds.contains(.added) && kinds.contains(.removed)
-                    let split = layout == "split" || (layout == "auto" && twoSided && geo.size.width >= 980)
+        GeometryReader { geo in
+            let split = isSplit(width: geo.size.width)
+            VStack(spacing: 0) {
+                header(split: split)
+                Divider()
+                if diff.binary {
+                    ContentUnavailableView("Binary file", systemImage: "doc.zipper")
+                } else if diff.hunks.isEmpty {
+                    ContentUnavailableView("No textual changes", systemImage: "doc")
+                } else {
                     DiffTable(diff: diff, syntax: Syntax(path: path), actions: actions, split: split, wrap: wrap, onHunk: onHunk, onFocus: onFocus)
                 }
             }
@@ -43,7 +40,15 @@ struct DiffView: View {
         .background(Color(nsColor: .graftPaper))
     }
 
-    private var header: some View {
+    /// "auto" until a layout is picked: side by side when there is room for both sides. A new or deleted
+    /// file has one side only, and two columns would leave one empty.
+    private func isSplit(width: CGFloat) -> Bool {
+        guard layout == "auto" else { return layout == "split" }
+        let kinds = Set(diff.hunks.flatMap { $0.lines.map(\.kind) })
+        return width >= 980 && kinds.contains(.added) && kinds.contains(.removed)
+    }
+
+    private func header(split: Bool) -> some View {
         let url = URL(fileURLWithPath: path)
         let folder = url.deletingLastPathComponent().relativePath
         let lines = diff.hunks.flatMap(\.lines)
@@ -62,15 +67,15 @@ struct DiffView: View {
                 Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(lines.count) lines are shown")
             }
             Spacer()
-            Picker("Layout", selection: $layout) {
-                Text("Auto").tag("auto")
-                Text("Unified").tag("unified")
-                Text("Split").tag("split")
+            // Shows the layout in use, also while it is chosen automatically (Settings ▸ Layout).
+            Picker("Layout", selection: Binding(get: { split }, set: { layout = $0 ? "split" : "unified" })) {
+                Text("Unified").tag(false)
+                Text("Split").tag(true)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .help("Auto shows old and new side by side when the pane is wide enough")
+            .help("One column, or old and new side by side")
             Toggle(isOn: $wrap) { Image(systemName: "arrow.turn.down.left") }
                 .toggleStyle(.button)
                 .help("Wrap long lines")

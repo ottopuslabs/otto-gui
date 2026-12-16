@@ -997,3 +997,98 @@ fn clone_and_init_give_repositories_that_open() {
     repo.commit("first".into(), false).unwrap();
     assert_eq!(repo.log(0, 10, LogScope::All).unwrap().len(), 1);
 }
+
+#[test]
+fn stash_lists_applies_drops_and_undoes() {
+    let tmp = fresh_repo("stash");
+    git(&tmp, &["config", "user.name", "t"]);
+    git(&tmp, &["config", "user.email", "t@t"]);
+    for f in ["a.txt", "b.txt"] {
+        fs::write(tmp.join(f), "1\n2\n3\n").unwrap();
+    }
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let read = |f: &str| fs::read_to_string(tmp.join(f)).unwrap_or_default();
+    let dirty = || {
+        fs::write(tmp.join("a.txt"), "1\n2\n3\nstaged\n").unwrap();
+        git(&tmp, &["add", "a.txt"]);
+        fs::write(tmp.join("b.txt"), "0\n1\n2\n3\n").unwrap();
+        fs::write(tmp.join("new.txt"), "new\n").unwrap();
+    };
+    let changes = || repo.status().unwrap().into_iter().map(|r| (r.path, r.staged)).collect::<Vec<_>>();
+
+    assert!(repo.stashes().unwrap().is_empty());
+    assert!(repo.stash("nothing".into(), vec![]).is_err(), "nothing to stash is said, not ignored");
+
+    // Everything goes, untracked files included; undo brings it back, staged parts staged.
+    dirty();
+    let before = changes();
+    repo.stash("half done: login".into(), vec![]).unwrap();
+    assert!(changes().is_empty() && !tmp.join("new.txt").exists());
+    let list = repo.stashes().unwrap();
+    assert_eq!((list.len(), list[0].message.as_str(), list[0].branch.as_str()), (1, "half done: login", "main"));
+    repo.undo().unwrap();
+    assert_eq!(changes(), before);
+    assert!(repo.stashes().unwrap().is_empty());
+
+    // Its files and diffs can be read, the untracked one too, and it stays out of the history.
+    repo.stash(String::new(), vec![]).unwrap();
+    let s = repo.stashes().unwrap().remove(0);
+    assert!(s.message.contains("init"), "git's own words when there is no message: {}", s.message);
+    let files = repo.stash_files(s.id.clone()).unwrap();
+    assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["a.txt", "b.txt", "new.txt"]);
+    for f in files {
+        assert_eq!(repo.stash_file_diff(s.id.clone(), f).unwrap().hunks.len(), 1);
+    }
+    assert_eq!(repo.log(0, 10, LogScope::All).unwrap().len(), 1);
+
+    // Apply keeps the stash, undo takes the changes away again (the new file as well).
+    repo.apply_stash(s.id.clone(), false).unwrap();
+    assert_eq!(changes(), before);
+    assert_eq!(repo.stashes().unwrap().len(), 1);
+    repo.undo().unwrap();
+    assert!(changes().is_empty() && !tmp.join("new.txt").exists());
+
+    // Pop removes it; undo puts both back as they were.
+    repo.apply_stash(s.id.clone(), true).unwrap();
+    assert_eq!(changes(), before);
+    assert!(repo.stashes().unwrap().is_empty());
+    repo.undo().unwrap();
+    assert!(changes().is_empty());
+    assert_eq!(repo.stashes().unwrap()[0].id, s.id);
+
+    // Delete, and undo it.
+    repo.drop_stash(s.id.clone()).unwrap();
+    assert!(repo.stashes().unwrap().is_empty());
+    repo.undo().unwrap();
+    assert_eq!(repo.stashes().unwrap()[0].message, s.message);
+
+    // A conflict leaves markers to resolve and never loses the stash, even on pop.
+    fs::write(tmp.join("b.txt"), "other\n1\n2\n3\n").unwrap();
+    git(&tmp, &["commit", "-q", "-am", "clash"]);
+    repo.apply_stash(s.id.clone(), true).unwrap();
+    assert!(read("b.txt").contains("<<<<<<<"));
+    assert!(repo.status().unwrap().iter().any(|r| r.path == "b.txt" && r.kind == Conflicted));
+    assert_eq!(repo.stashes().unwrap().len(), 1);
+    repo.undo().unwrap();
+    assert_eq!(read("b.txt"), "other\n1\n2\n3\n");
+
+    // Only some files; the older stash is still found by id behind the newer one.
+    repo.drop_stash(s.id).unwrap();
+    dirty();
+    repo.stash("only new".into(), vec!["new.txt".into()]).unwrap();
+    assert_eq!(changes().len(), 2);
+    repo.stash("the rest".into(), vec![]).unwrap();
+    let list = repo.stashes().unwrap();
+    assert_eq!(list.iter().map(|s| s.message.as_str()).collect::<Vec<_>>(), ["the rest", "only new"]);
+    repo.apply_stash(list[1].id.clone(), true).unwrap();
+    assert_eq!((read("new.txt").as_str(), repo.stashes().unwrap().len()), ("new\n", 1));
+
+    // Undoing a stash made under a newer one from elsewhere must not pop the wrong one.
+    repo.stash("mine".into(), vec![]).unwrap();
+    fs::write(tmp.join("a.txt"), "terminal\n").unwrap();
+    git(&tmp, &["stash", "-q"]);
+    assert!(repo.undo().is_err());
+    assert_eq!(repo.stashes().unwrap().len(), 3);
+}

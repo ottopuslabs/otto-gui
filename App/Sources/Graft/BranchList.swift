@@ -1,7 +1,7 @@
 import GraftCore
 import SwiftUI
 
-/// Sidebar: local branches, remote branches grouped by remote, tags. Click shows a branch's tip in the
+/// Sidebar: local branches, stashes, remote branches grouped by remote, tags. Click shows a branch's tip in the
 /// history, double-click checks it out, and dragging one branch onto a local branch merges or rebases.
 struct BranchList: View {
     let model: RepoModel
@@ -9,6 +9,7 @@ struct BranchList: View {
     let newBranch: (String?) -> Void
     @AppStorage("showRemotes") private var showRemotes = true
     @AppStorage("showTags") private var showTags = false
+    @AppStorage("showStashes") private var showStashes = true
     @State private var collapsed: Set<String> = []
     @State private var dropTarget: String?
     @State private var drop: (source: String, target: String)?
@@ -23,6 +24,10 @@ struct BranchList: View {
         // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
         Section("Local") {
             ForEach(model.branches.filter { !$0.remote && shown($0.name) }, id: \.name) { row($0) }
+        }
+        let stashes = model.stashes.filter { shown($0.message) }
+        if !stashes.isEmpty {
+            Section("Stashes", isExpanded: $showStashes) { StashList(model: model, stashes: stashes) }
         }
         let remote = model.branches.filter { $0.remote && shown($0.name) }
         if !remote.isEmpty {

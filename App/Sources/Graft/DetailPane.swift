@@ -44,7 +44,9 @@ struct DetailPane: View {
                     Divider()
                     CommitBox(model: model)
                 } else {
-                    if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
+                    if let stash = model.stashes.first(where: { model.history == .stash($0.id) }) {
+                        StashHeader(model: model, stash: stash)
+                    } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                     Divider()
                     List(model.commitFiles, id: \.self,
                          selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
@@ -89,7 +91,8 @@ struct DetailPane: View {
 
     /// Take one file's change from the selected commit into the working tree.
     @ViewBuilder private func fileMenu(_ file: FileChange) -> some View {
-        if case let .commit(id) = model.history {
+        if let id = model.history.id {
+            if case .commit = model.history {
             Button("Apply This Change to Working Tree") {
                 model.perform { try $0.applyFileChange(id: id, path: file.path, oldPath: file.oldPath) }
             }
@@ -99,6 +102,7 @@ struct DetailPane: View {
             }
             .disabled(file.kind == .deleted)
             Divider()
+            }
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(file.path, forType: .string)
@@ -116,6 +120,8 @@ struct DetailPane: View {
                         .tag(row)
                         .contextMenu {
                             Button(staged ? "Unstage" : "Stage") { model.toggleStage(row) }
+                            Button("Stash This File…") { model.stashing = [row.path] }
+                                .disabled(row.kind == .conflicted)
                             if !staged {
                                 Divider()
                                 Button("Discard Changes…", role: .destructive) { confirmDiscard = row }
@@ -154,7 +160,7 @@ struct FileRow: View {
         HStack(spacing: 8) {
             Text(kind.letter)
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.ink(on: kind.tint))
                 .frame(width: 16, height: 16)
                 .background(kind.tint, in: RoundedRectangle(cornerRadius: 4))
             HStack(spacing: 6) { // the name stays whole; a long folder loses its start

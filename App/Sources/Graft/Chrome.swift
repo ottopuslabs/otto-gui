@@ -25,9 +25,9 @@ struct Controls: ToolbarContent {
             }
         }
         if model.repo != nil {
-            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact } }
+            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact.padding(.trailing, 6) } }
             if #available(macOS 26, *), sidebarHidden { ToolbarSpacer(.fixed, placement: .navigation) }
-            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch) }
+            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).padding(.trailing, 6) }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
         if model.busy != nil || model.notice != nil {
@@ -61,6 +61,10 @@ struct Controls: ToolbarContent {
                 .keyboardShortcut("z", modifiers: [.command, .option])
                 .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
                 .disabled(model.undoLabel == nil)
+            Button("Stash", systemImage: "tray.and.arrow.down") { model.stashing = [] }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .help("Set all changes aside for later (⇧⌘S)")
+                .disabled(model.rows.isEmpty || model.operation != nil)
             Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
                 Button("Create Checkpoint") {
                     let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
@@ -382,18 +386,51 @@ extension NSColor {
     static let graftPanel = surface(light: .init(white: 1, alpha: 0.8), dark: .init(white: 0.115, alpha: 0.92))
     static let graftPaper = surface(light: .white, dark: .init(white: 0.065, alpha: 1))
 
+    /// Fills that carry text. Fixed and deep enough for white (3.5:1 and up) in light and dark mode: the
+    /// system's colours are lighter, and lighter still over glass.
+    enum Fill {
+        static let blue = rgb(0x2F7BF0), orange = rgb(0xD46A0B), pink = rgb(0xD6336C), purple = rgb(0x8B5CF6)
+        static let teal = rgb(0x0B8A96), brown = rgb(0x9C6B3A), indigo = rgb(0x5B5FEF)
+        static let green = rgb(0x1A8F4C), red = rgb(0xD93A3A), yellow = rgb(0xE0A100)
+
+        private static func rgb(_ v: Int) -> NSColor {
+            NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+        }
+    }
+
     /// Colour of a graph lane. No red, green or yellow: those mean removed, added and tags.
     static func lane(_ i: UInt32) -> NSColor {
-        let hues: [NSColor] = [.systemBlue, .systemOrange, .systemPink, .systemPurple, .systemTeal, .systemBrown, .systemIndigo]
+        let hues = [Fill.blue, Fill.orange, Fill.pink, Fill.purple, Fill.teal, Fill.brown, Fill.indigo]
         return hues[Int(i) % hues.count]
     }
 
     /// A ref's chip: local branches filled in their lane's colour, remote ones tinted with it, tags yellow.
     static func chip(_ kind: RefGlyph.Kind, lane i: UInt32) -> (fill: NSColor, text: NSColor) {
-        switch kind {
-        case .head, .local: (lane(i), .black) // black reads on every lane colour, in light and dark
-        case .remote: (lane(i).withAlphaComponent(0.28), .labelColor)
-        case .tag: (.systemYellow.withAlphaComponent(0.28), .labelColor)
+        let fill = switch kind {
+        case .head, .local: lane(i)
+        case .remote: lane(i).withAlphaComponent(0.28)
+        case .tag: Fill.yellow.withAlphaComponent(0.28)
+        }
+        return (fill, ink(on: fill))
+    }
+
+    /// The text colour for a coloured surface, in light and dark mode: white, unless the surface is too
+    /// light for it. Use this for text on any fill, never a fixed black or white. A see-through fill is
+    /// judged as it looks on a panel.
+    static func ink(on fill: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var light = 0.0
+            appearance.performAsCurrentDrawingAppearance {
+                guard let c = fill.usingColorSpace(.sRGB) else { return }
+                let panel = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.115 : 1.0
+                // Relative luminance (WCAG).
+                func linear(_ v: CGFloat) -> Double {
+                    let v = Double(v * c.alphaComponent) + panel * Double(1 - c.alphaComponent)
+                    return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+                }
+                light = 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+            }
+            return 1.05 / (light + 0.05) >= 3 ? .white : .black // 3:1 is WCAG's floor for bold and large text
         }
     }
 
@@ -405,6 +442,9 @@ extension NSColor {
 extension Color {
     static let graftAccent = Color(nsColor: .graftAccent)
     static let graftOnAccent = Color(nsColor: .graftOnAccent)
+
+    /// See NSColor.ink(on:).
+    static func ink(on fill: Color) -> Color { Color(nsColor: .ink(on: NSColor(fill))) }
 }
 
 /// The one filled button style: ink fill, paper text, in both appearances.
