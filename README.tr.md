@@ -86,7 +86,7 @@ kökündeki `.graftignore` dosyasına ekleyebilirsin. Graft'ta telemetri yok.
 
 ## Kaynaktan derleme
 
-Rust (stable) ve Xcode 16+ gerekir.
+Rust (stable) ve Xcode 26+ gerekir.
 
 ```sh
 ./scripts/build-core.sh        # Rust core → App/GraftCoreFFI.xcframework + Swift bağlamaları

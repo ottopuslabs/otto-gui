@@ -83,7 +83,7 @@ at the repository root. Graft has no telemetry.
 
 ## Build from source
 
-Requires Rust (stable) and Xcode 16+.
+Requires Rust (stable) and Xcode 26+.
 
 ```sh
 ./scripts/build-core.sh        # Rust core → App/GraftCoreFFI.xcframework + Swift bindings
