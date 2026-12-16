@@ -81,6 +81,23 @@ struct CommitBox: View {
         }
         .padding(10)
         .onChange(of: editing) { _, on in if on { model.reading = true } }
+        // This view goes away with every look at a commit, and serves every repository in the window.
+        .onAppear { restoreDraft() }
+        .onDisappear { keepDraft(of: model.path) }
+        .onChange(of: model.path) { old, _ in
+            keepDraft(of: old)
+            restoreDraft()
+        }
+    }
+
+    private func keepDraft(of repo: String) {
+        // While amending, the text is the last commit's, not a draft.
+        if !amend { model.drafts[repo] = (summary, details) }
+    }
+
+    private func restoreDraft() {
+        (summary, details) = model.drafts[model.path] ?? ("", "")
+        amend = false
     }
 
     private var field: some View {
@@ -117,13 +134,15 @@ struct CommitBox: View {
 
     private func suggest(_ agent: AgentKind) {
         guard let repo = model.repo else { return }
+        let asked = model.path
         generating = true
         Task.detached {
             let result = Result { try repo.suggestCommitMessage(agent: agent) }
             await MainActor.run {
                 generating = false
                 switch result {
-                case let .success(text): (summary, details) = splitMessage(text)
+                case let .success(text) where asked == model.path: (summary, details) = splitMessage(text)
+                case let .success(text): model.drafts[asked] = splitMessage(text) // the user moved on to another repository
                 case let .failure(error): model.alert = error.message
                 }
             }

@@ -78,8 +78,12 @@ final class RepoModel {
     /// Matching commits while searching; nil shows the full history.
     var results: [LogRow]?
     private var searchTask: Task<Void, Never>?
-    /// The Open Repository panel (toolbar-less: ⌘O and the Repository menu).
+    /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
+    /// The open repository's folder; empty before one is open.
+    private(set) var path = ""
+    /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
+    var drafts: [String: (summary: String, details: String)] = [:]
     /// Name of the running network operation, if any.
     var busy: String?
     /// The operation that just finished, shown briefly in the toolbar.
@@ -115,11 +119,17 @@ final class RepoModel {
     private var logLoading = false
     private var logDone = false
 
-    func open(_ path: String, remember: Bool = true) {
+    /// Shows the repository at `path`, in place of the one open. Returns what went wrong, if anything;
+    /// the open one then stays.
+    @discardableResult
+    func open(_ path: String, remember: Bool = true) -> String? {
         do {
             let repo = try RepoHandle.open(path: path)
-            self.repo = repo
-            if remember { UserDefaults.standard.set(path, forKey: "lastRepo") }
+            let root = URL(fileURLWithPath: repo.workdir()).path // `path` may be a folder inside it
+            if remember { Repositories.remember(root) }
+            if root == self.path { return nil }
+            close()
+            (self.repo, self.path) = (repo, root)
             refresh()
             loadIdentity()
             try repo.watch(observer: WatchBridge(model: self))
@@ -132,8 +142,22 @@ final class RepoModel {
                     await MainActor.run { self.agents = found }
                 }
             }
-        } catch { self.error = error.message }
+            return nil
+        } catch { return error.message }
     }
+
+    /// Forgets everything that belonged to the open repository. Work still running for it finds
+    /// `isOpen` false and drops its answer.
+    private func close() {
+        repo = nil
+        (history, selected, commitFile) = (.uncommitted, nil, nil)
+        (branch, rows, log, branches, tags) = ("", [], [], [], [])
+        (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
+        (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
+        (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
+    }
+
+    private func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
 
     func refresh() {
         guard let repo else { return }
@@ -148,6 +172,7 @@ final class RepoModel {
             let worktrees = (try? repo.worktrees()) ?? []
             let aiEnabled = (try? repo.aiEnabled()) ?? true
             await MainActor.run {
+                guard self.isOpen(repo) else { return }
                 self.aiEnabled = aiEnabled
                 self.operation = operation
                 self.worktrees = worktrees
@@ -177,7 +202,7 @@ final class RepoModel {
                 let done = repo.undoLabel()
                 await MainActor.run {
                     success?()
-                    self.announce(done)
+                    if self.isOpen(repo) { self.announce(done) }
                 }
             } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
@@ -191,7 +216,7 @@ final class RepoModel {
         guard let repo else { return }
         Task.detached {
             let id = try? repo.identity()
-            await MainActor.run { self.identity = id }
+            await MainActor.run { if self.isOpen(repo) { self.identity = id } }
         }
     }
 
@@ -244,7 +269,7 @@ final class RepoModel {
             let rows = try? repo.status()
             let operation = try? repo.operationState()
             await MainActor.run {
-                guard let rows else { return }
+                guard let rows, self.isOpen(repo) else { return }
                 self.rows = rows
                 self.operation = operation
                 self.reselect(in: rows)
@@ -333,7 +358,7 @@ final class RepoModel {
         guard let repo, let row = selected, row.kind != .conflicted else { diff = nil; return }
         Task.detached {
             let diff = try? repo.diffFile(row: row)
-            await MainActor.run { if self.selected == row { self.diff = diff } }
+            await MainActor.run { if self.isOpen(repo), self.selected == row { self.diff = diff } }
         }
     }
 
@@ -350,6 +375,7 @@ final class RepoModel {
                     group.addTask {
                         let result = Result { try repo.proposeResolutions(path: path, agent: agent) }
                         await MainActor.run {
+                            guard self.isOpen(repo) else { return }
                             self.proposing.remove(path)
                             switch result {
                             case let .success(p): self.proposals[path] = p
@@ -377,6 +403,7 @@ final class RepoModel {
         Task.detached {
             let page = (try? repo.log(skip: skip, limit: Self.logPage, scope: scope)) ?? []
             await MainActor.run {
+                guard self.isOpen(repo) else { return }
                 if self.log.count == skip { self.log += page } // ignore if a refresh replaced the log meanwhile
                 self.logDone = page.count < Self.logPage
                 self.logLoading = false
@@ -440,11 +467,12 @@ struct RepoView: View {
         } message: {
             Text(model.alert ?? "")
         }
-        .fileImporter(isPresented: $model.picking, allowedContentTypes: [.folder]) { result in
-            if case let .success(url) = result { model.open(url.path) }
+        .sheet(isPresented: Binding(get: { model.picking && model.repo != nil }, set: { model.picking = $0 })) {
+            AddRepository(model: model, welcome: false)
         }
         .onChange(of: path, initial: true) { // a restored window gets its path after it appears
-            if let p = path ?? UserDefaults.standard.string(forKey: "lastRepo") { model.open(p) }
+            if let path { model.open(path, remember: false) } // a worktree's window
+            else if let last = Repositories.last { model.open(last) }
         }
         .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
         .focusedSceneValue(\.repoModel, model)
@@ -459,7 +487,7 @@ struct RepoView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding([.horizontal, .bottom], 10)
                 .padding(.top, 8) // clear of the toolbar
-                .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
+                .navigationTitle(model.path.isEmpty ? "Graft" : Repositories.name(model.path))
                 .toolbar {
                     Controls(model: model, newBranch: { newBranchStart = .some(nil) },
                              addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
@@ -491,11 +519,8 @@ struct RepoView: View {
             ContentUnavailableView("Can't read repository", systemImage: "exclamationmark.triangle",
                                    description: Text(error))
         } else if model.repo == nil {
-            ContentUnavailableView {
-                Label("No Repository", systemImage: "externaldrive.badge.questionmark")
-            } actions: {
-                Button("Open Repository…") { model.picking = true }
-            }
+            ScrollView { AddRepository(model: model, welcome: true).frame(maxWidth: .infinity) }
+                .defaultScrollAnchor(.center)
         } else {
             switch layout {
             case .stacked: stacked

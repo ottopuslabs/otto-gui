@@ -26,9 +26,10 @@ struct Controls: ToolbarContent {
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
                     GraftMark().frame(width: 18, height: 18)
-                    Text(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
-                        .fontWeight(.semibold)
-                        .lineLimit(1)
+                    RepoMenu(model: model)
+                        .menuStyle(.borderlessButton)
+                        .tint(.primary)
+                        .fixedSize()
                 }
                 BranchMenu(model: model, newBranch: newBranch)
                     .menuStyle(.borderlessButton)
@@ -122,12 +123,12 @@ struct Sidebar: View {
 
     var body: some View {
         List(selection: Binding<LogScope?>(get: { model.scope }, set: { if let s = $0 { model.scope = s } })) {
-            Section("History") {
-                Text("All Branches").tag(LogScope.all)
-                Text("Local Branches").tag(LogScope.local)
-                Text("Current Branch").tag(LogScope.current)
-            }
             if model.repo != nil {
+                Section("History") {
+                    Text("All Branches").tag(LogScope.all)
+                    Text("Local Branches").tag(LogScope.local)
+                    Text("Current Branch").tag(LogScope.current)
+                }
                 BranchList(model: model, newBranch: newBranch)
             }
         }
