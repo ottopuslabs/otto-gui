@@ -41,7 +41,7 @@ const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// Undo for an operation that changes the index and the working tree: put the index back,
 /// then the files under `paths` as checkpoint `cp` has them (removing ones it doesn't have).
-fn tree_undo(dir: &Path, cp: &str, index: &str, paths: &[&str]) -> Result<Vec<Vec<String>>, CoreError> {
+pub(crate) fn tree_undo(dir: &Path, cp: &str, index: &str, paths: &[&str]) -> Result<Vec<Vec<String>>, CoreError> {
     let mut undo = vec![argv(&["read-tree", index])];
     let (mut present, mut absent) = (vec![], vec![]);
     for p in paths {
@@ -62,7 +62,7 @@ fn tree_undo(dir: &Path, cp: &str, index: &str, paths: &[&str]) -> Result<Vec<Ve
     Ok(undo)
 }
 
-fn index_tree(dir: &Path) -> Result<String, CoreError> {
+pub(crate) fn index_tree(dir: &Path) -> Result<String, CoreError> {
     git(dir, &["write-tree"], &[])
         .map(|t| t.trim().to_string())
         .map_err(|_| CoreError::Git { msg: "Resolve the conflicts first".into() })
