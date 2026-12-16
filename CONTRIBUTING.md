@@ -31,7 +31,7 @@ cargo test
 
 - **Tests:** new core behaviour comes with a test in `core/tests/`. Tests build throwaway repositories
   with the real `git` CLI. AI tests use a fake agent; never call a real model in default tests.
-- **Portability:** `core/` must stay platform independent. CI runs it on macOS, Linux and Windows.
+- **Portability:** `core/` must stay platform independent, though only macOS is built and tested for now.
 - **Writes:** every write goes through the `git` CLI and the undo log (`write::mutate`). Anything that
   can lose work takes a checkpoint first.
 - **Privacy:** nothing new may reach an AI agent without going through the `ai::guard` path filter.

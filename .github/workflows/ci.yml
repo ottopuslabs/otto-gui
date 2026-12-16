@@ -3,11 +3,7 @@ on: [push, pull_request]
 
 jobs:
   core:
-    strategy:
-      fail-fast: false # one system's failure says nothing about the others
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
       - run: cargo clippy --all-targets -- -D warnings

@@ -24,6 +24,9 @@ fn fresh_repo(name: &str) -> std::path::PathBuf {
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
     git(&tmp, &["init", "-q", "-b", "main"]);
+    // Otto commits here itself, and a machine may have no identity (CI).
+    git(&tmp, &["config", "user.name", "t"]);
+    git(&tmp, &["config", "user.email", "t@t"]);
     tmp
 }
 

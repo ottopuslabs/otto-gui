@@ -115,7 +115,7 @@ and Xcode 26+.
 ```sh
 ./scripts/build-core.sh        # Rust core → App/OttoCoreFFI.xcframework + Swift bindings
 swift run --package-path App   # or: open App/Package.swift
-cargo test                     # core tests (macOS, Linux, Windows)
+cargo test                     # core tests
 ./scripts/package.sh           # build/Otto.app + build/Otto-<version>.dmg
 ```
 

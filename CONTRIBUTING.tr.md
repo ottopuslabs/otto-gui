@@ -32,7 +32,7 @@ cargo test
 - **Testler:** core'daki yeni davranış `core/tests/` altında bir testle gelir. Testler gerçek `git`
   CLI ile geçici repolar kurar. AI testleri sahte bir agent kullanır; varsayılan testlerde gerçek
   modele asla gidilmez.
-- **Taşınabilirlik:** `core/` platformdan bağımsız kalmalı. CI onu macOS, Linux ve Windows'ta çalıştırır.
+- **Taşınabilirlik:** `core/` platformdan bağımsız kalmalı, ama şimdilik yalnız macOS derlenip test edilir.
 - **Yazmalar:** her yazma `git` CLI ve geri alma kaydı (`write::mutate`) üzerinden geçer. İş kaybettirebilecek
   her işlem önce bir checkpoint alır.
 - **Gizlilik:** `ai::guard` dosya filtresinden geçmeyen hiçbir yeni içerik AI agent'ına gidemez.
