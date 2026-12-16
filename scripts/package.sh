@@ -26,6 +26,9 @@ rm -rf "$APP" "$DMG" build/dmg
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Graft"
 [ -f packaging/AppIcon.icns ] && cp packaging/AppIcon.icns "$APP/Contents/Resources/"
+# The accent colour: grey selections. (macOS's own graphite accent would grey the window buttons too.)
+xcrun actool packaging/Assets.xcassets --compile "$APP/Contents/Resources" --platform macosx \
+  --minimum-deployment-target 14.0 --errors --warnings >/dev/null
 sed "s/{{VERSION}}/$VERSION/g" packaging/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
