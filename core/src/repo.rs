@@ -233,14 +233,20 @@ impl RepoHandle {
     }
 }
 
+/// Refs the history never shows: origin/HEAD repeats origin/main, and refs/graft/ are Graft's own
+/// checkpoints, kept for undo.
+fn hidden(full_name: &str) -> bool {
+    full_name.ends_with("/HEAD") || full_name.starts_with("refs/graft/")
+}
+
 /// Short names of the branches, remotes and tags pointing at each commit.
 pub(crate) fn ref_names(r: &gix::Repository) -> Result<HashMap<ObjectId, Vec<String>>, CoreError> {
     let mut refs: HashMap<ObjectId, Vec<String>> = HashMap::new();
     for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
-        let name = reference.name().shorten().to_string();
-        if name.ends_with("/HEAD") {
-            continue; // origin/HEAD duplicates origin/main
+        if hidden(&reference.name().as_bstr().to_string()) {
+            continue;
         }
+        let name = reference.name().shorten().to_string();
         if let Ok(commit) = reference.peel_to_commit() {
             refs.entry(commit.id).or_default().push(name);
         }
@@ -256,7 +262,7 @@ pub(crate) fn tips(r: &gix::Repository, scope: LogScope) -> Result<Vec<ObjectId>
         let mut named: Vec<(String, ObjectId)> = Vec::new();
         for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
             let full = reference.name().as_bstr().to_string();
-            if full.ends_with("/HEAD") || (scope == LogScope::Local && full.starts_with("refs/remotes/")) {
+            if hidden(&full) || (scope == LogScope::Local && full.starts_with("refs/remotes/")) {
                 continue;
             }
             if let Ok(commit) = reference.peel_to_commit() {
