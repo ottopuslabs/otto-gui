@@ -6,11 +6,16 @@ import SwiftUI
 struct DetailPane: View {
     @Bindable var model: RepoModel
     @State private var confirmDiscard: ChangeRow?
+    /// Beside the history: the files sit above the diff, with the message next to them.
+    var wide = false
     @AppStorage("filesWidth") private var filesWidth = 320.0
+    @AppStorage("filesHeight") private var filesHeight = 230.0
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
+        let outer = wide ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let inner = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        outer {
+            inner {
                 if model.history == .uncommitted {
                     // Picking a file means reading its diff: the history makes room (see RepoModel.reading).
                     List(selection: Binding(get: { model.selected }, set: { model.selected = $0; model.reading = true })) {
@@ -39,7 +44,7 @@ struct DetailPane: View {
                     Divider()
                     CommitBox(model: model)
                 } else {
-                    if let commit = model.commit { CommitHeader(model: model, commit: commit) }
+                    if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                     Divider()
                     List(model.commitFiles, id: \.self,
                          selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
@@ -49,9 +54,13 @@ struct DetailPane: View {
                     .scrollContentBackground(.hidden)
                 }
             }
-            .frame(width: filesWidth)
+            .frame(width: wide ? nil : filesWidth, height: wide ? filesHeight : nil)
             .glassPanel()
-            SplitHandle(value: $filesWidth, axis: .horizontal, range: 240...560)
+            if wide {
+                SplitHandle(value: $filesHeight, axis: .vertical, range: 200...480)
+            } else {
+                SplitHandle(value: $filesWidth, axis: .horizontal, range: 240...560)
+            }
             diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
         }
     }
@@ -177,6 +186,8 @@ struct FileRow: View {
 struct CommitHeader: View {
     let model: RepoModel
     let commit: CommitDetail
+    /// Beside the file list, at its height; above it otherwise.
+    var wide = false
 
     var body: some View {
         let (summary, body) = splitMessage(commit.message)
@@ -233,8 +244,8 @@ struct CommitHeader: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxHeight: 220)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxHeight: wide ? .infinity : 220)
+        .fixedSize(horizontal: false, vertical: !wide)
     }
 }
 

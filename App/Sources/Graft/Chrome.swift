@@ -246,7 +246,7 @@ struct ProfileSheet: View {
                 }
                 HStack {
                     TextField("Name", text: $newName, prompt: Text("origin")).labelsHidden().frame(width: 80)
-                    TextField("URL", text: $newURL, prompt: Text("https://github.com/you/repo.git")).labelsHidden()
+                    TextField("URL", text: $newURL, prompt: Text(verbatim: "https://github.com/you/repo.git")).labelsHidden()
                     Button("Add Remote") {
                         setRemote(newName.trimmingCharacters(in: .whitespaces), newURL.trimmingCharacters(in: .whitespaces))
                         (newName, newURL) = ("", "")
