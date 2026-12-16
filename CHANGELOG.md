@@ -27,7 +27,7 @@ First release.
 - Undo for every local operation, and checkpoints of the working tree
 - AI commit messages and AI conflict resolution through the installed `claude` / `codex` CLI
 - Per-repository AI switch, `.graftignore` and a built-in deny list for secrets
-- Repositories: click the name in the toolbar to switch or add one; add a folder (drop it in, or let Graft create a repository there), clone an address, or pick one found on this Mac, also on first launch
+- Repositories: click the name at the top of the sidebar to switch or add one; add a folder (drop it in, or let Graft create a repository there), clone an address, or pick one found on this Mac, also on first launch
 - A commit message you started is kept while you look at commits or other repositories
 - Open files in the editor you choose in Settings, or in a different one per repository
 - Worktrees, one window per repository, Settings
