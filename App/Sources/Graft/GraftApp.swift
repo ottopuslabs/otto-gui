@@ -5,6 +5,9 @@ import SwiftUI
 @main
 struct GraftApp: App {
     init() {
+        // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
+        // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
+        setenv("PATH", "\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"):/opt/homebrew/bin:/usr/local/bin", 1)
         // Needed when launched via `swift run` without an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()
@@ -104,8 +107,9 @@ final class RepoModel {
     var worktrees: [WorktreeRow] = []
     /// `git config graft.ai` for this repository.
     var aiEnabled = true
-    /// AI proposals per conflicted file, waiting for the user's review.
-    var proposals: [String: [Proposal]] = [:]
+    /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
+    /// for: a rebase can stop on the same file again.
+    var proposals: [String: (regions: [ConflictRegion], answers: [Proposal])] = [:]
     /// Files the agent is working on right now.
     var proposing: Set<String> = []
     var preferredAgentName: String {
@@ -125,6 +129,8 @@ final class RepoModel {
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
     var alert: String?
+    private var refreshes = 0
+    private var refreshed = 0
     private var logLoading = false
     private var logDone = false
 
@@ -171,8 +177,12 @@ final class RepoModel {
     func refresh() {
         guard let repo else { return }
         let scope = scope
+        refreshes += 1
+        let turn = refreshes
+        // As many rows as are loaded: one page only would throw a reader far down back to the top.
+        let limit = max(Self.logPage, UInt32(log.count))
         Task.detached {
-            let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: Self.logPage, scope: scope)) }
+            let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: limit, scope: scope)) }
             let tags = (try? repo.tags()) ?? []
             let stashes = (try? repo.stashes()) ?? []
             let undo = repo.undoLabel()
@@ -182,11 +192,12 @@ final class RepoModel {
             let worktrees = (try? repo.worktrees()) ?? []
             let aiEnabled = (try? repo.aiEnabled()) ?? true
             await MainActor.run {
-                guard self.isOpen(repo) else { return }
+                // Refreshes overlap and can finish out of order; an older one must not win.
+                guard self.isOpen(repo), turn > self.refreshed else { return }
+                self.refreshed = turn
                 self.aiEnabled = aiEnabled
                 self.operation = operation
                 self.worktrees = worktrees
-                if operation == nil { self.proposals = [:] }
                 self.undoLabel = undo
                 self.checkpoints = checkpoints
                 self.branches = branches
@@ -197,7 +208,7 @@ final class RepoModel {
                 switch result {
                 case let .success((branch, rows, log)):
                     self.branch = branch; self.rows = rows; self.log = log; self.error = nil
-                    self.logDone = log.count < Self.logPage
+                    self.logDone = log.count < limit
                     self.reselect(in: rows)
                 case let .failure(e): self.error = e.message
                 }
@@ -293,6 +304,8 @@ final class RepoModel {
     /// Keeps the open file across refreshes. After staging, the same file moves to the other side:
     /// follow it while its own side has nothing left.
     private func reselect(in rows: [ChangeRow]) {
+        let conflicted = Set(rows.filter { $0.kind == .conflicted }.map(\.path))
+        proposals = proposals.filter { conflicted.contains($0.key) } // resolved: its answers are used up
         guard let s = selected else { selected = rows.first; return } // show something right away
         if rows.contains(s) { loadDiff(); return }
         // Same file and side with new line counts, else the file on the other side.
@@ -388,7 +401,7 @@ final class RepoModel {
                 for (i, path) in todo.enumerated() {
                     if i >= 4 { await group.next() }
                     group.addTask {
-                        let result = Result { try repo.proposeResolutions(path: path, agent: agent) }
+                        let result = Result { (try repo.conflictRegions(path: path), try repo.proposeResolutions(path: path, agent: agent)) }
                         await MainActor.run {
                             guard self.isOpen(repo) else { return }
                             self.proposing.remove(path)
@@ -419,7 +432,7 @@ final class RepoModel {
             let page = (try? repo.log(skip: skip, limit: Self.logPage, scope: scope)) ?? []
             await MainActor.run {
                 guard self.isOpen(repo) else { return }
-                if self.log.count == skip { self.log += page } // ignore if a refresh replaced the log meanwhile
+                if self.log.count == skip, self.scope == scope { self.log += page } // ignore if a refresh replaced the log meanwhile
                 self.logDone = page.count < Self.logPage
                 self.logLoading = false
             }
@@ -460,7 +473,7 @@ struct RepoView: View {
             Button("") { withAnimation(.snappy) { focusDetail.toggle() } }
                 .keyboardShortcut(.return, modifiers: [.command, .option]).hidden()
             Button("") { newBranchStart = .some(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).hidden()
-            Button("") { model.picking = true }.keyboardShortcut("o").hidden()
+            Button("") { model.picking = model.repo != nil }.keyboardShortcut("o").hidden() // the welcome view already asks
             Button("") { model.refresh() }.keyboardShortcut("r").hidden()
             Button("") { searching = true }.keyboardShortcut("f").hidden()
         }

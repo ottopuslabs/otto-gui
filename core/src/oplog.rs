@@ -21,6 +21,16 @@ pub struct Entry {
     pub op: String,
     /// git argv lists that undo the operation, run in order.
     pub undo: Vec<Vec<String>>,
+    /// Where HEAD was when it finished (see write.rs).
+    #[serde(default)]
+    pub head: Option<Head>,
+}
+
+/// The checked-out branch (full ref name; empty when detached) and its commit (empty before the first).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Head {
+    pub branch: String,
+    pub commit: String,
 }
 
 fn file(git_dir: &Path) -> PathBuf {
@@ -47,10 +57,10 @@ fn write_all(git_dir: &Path, entries: &[Entry]) -> Result<(), CoreError> {
     fs::rename(tmp, file(git_dir)).map_err(io) // atomic replace
 }
 
-pub fn record(git_dir: &Path, op: &str, undo: Vec<Vec<String>>) -> Result<(), CoreError> {
+pub fn record(git_dir: &Path, op: &str, undo: Vec<Vec<String>>, head: Option<Head>) -> Result<(), CoreError> {
     fs::create_dir_all(git_dir.join("graft")).map_err(io)?;
     let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default();
-    let entry = Entry { ts, op: op.to_string(), undo };
+    let entry = Entry { ts, op: op.to_string(), undo, head };
     let mut f = fs::OpenOptions::new().create(true).append(true).open(file(git_dir)).map_err(io)?;
     writeln!(f, "{}", serde_json::to_string(&entry).unwrap()).map_err(io)?;
     drop(f);
@@ -83,8 +93,8 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(last(&dir), None);
 
-        record(&dir, "A", vec![vec!["reset".into()]]).unwrap();
-        record(&dir, "B", vec![]).unwrap();
+        record(&dir, "A", vec![vec!["reset".into()]], None).unwrap();
+        record(&dir, "B", vec![], None).unwrap();
         assert_eq!(last(&dir).unwrap().op, "B");
         pop(&dir).unwrap();
         assert_eq!(last(&dir).unwrap().undo, vec![vec!["reset".to_string()]]);
@@ -93,7 +103,7 @@ mod tests {
         assert_eq!(last(&dir).unwrap().op, "A", "corrupt lines are skipped");
 
         for i in 0..KEEP * 2 + 1 {
-            record(&dir, &i.to_string(), vec![]).unwrap();
+            record(&dir, &i.to_string(), vec![], None).unwrap();
         }
         assert!((KEEP..=KEEP * 2).contains(&read(&dir).len()), "trimmed back to KEEP once it passes 2×KEEP");
         assert_eq!(last(&dir).unwrap().op, (KEEP * 2).to_string());

@@ -28,16 +28,31 @@ pub enum AgentKind {
 
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Files never sent to an agent, in addition to `.graftignore` at the repository root.
-const DENY: &[&str] = &["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/*.p12", "**/id_rsa*", "**/id_ed25519*", "**/secrets/**", "**/.npmrc", "**/.netrc"];
+/// Files never sent to an agent, in addition to `.graftignore` at the repository root. Same syntax.
+const DENY: &str = ".env\n.env.*\n*.pem\n*.key\n*.p12\nid_rsa*\nid_ed25519*\nsecrets/\n.npmrc\n.netrc";
+
+/// The pattern in `patterns` (.gitignore syntax) that excludes `path`, if any: the last one that
+/// matches decides, and an excluded folder takes everything in it along. Letter case is ignored,
+/// since sending too little is the safe mistake.
+fn excluded_by(patterns: &str, path: &str) -> Option<String> {
+    let patterns: Vec<_> = patterns.lines().filter_map(gix::glob::parse).collect();
+    let folders = path.match_indices('/').map(|(i, _)| (&path[..i], true));
+    folders.chain([(path, false)]).find_map(|(part, is_dir)| {
+        let name = part.rfind('/').map(|i| i + 1);
+        let last = patterns.iter().rev().find(|p| {
+            p.matches_repo_relative_path(part.into(), name, Some(is_dir), gix::glob::pattern::Case::Fold, gix::glob::wildmatch::Mode::NO_MATCH_SLASH_LITERAL)
+        })?;
+        (!last.is_negative()).then(|| last.to_string())
+    })
+}
 
 fn agent_err(msg: impl Into<String>) -> CoreError {
     CoreError::Agent { msg: msg.into() }
 }
 
-/// PATH as the user's login shell sets it: apps started from Finder get a minimal PATH,
-/// while `claude` usually lives under nvm or Homebrew.
-fn user_path() -> &'static str {
+/// PATH as the user's login shell sets it: apps started from Finder get a minimal PATH, while
+/// `claude`, git-lfs, gpg and what hooks run usually live under nvm or Homebrew.
+pub(crate) fn user_path() -> &'static str {
     static PATH: OnceLock<String> = OnceLock::new();
     PATH.get_or_init(|| {
         let inherited = std::env::var("PATH").unwrap_or_default();
@@ -45,12 +60,20 @@ fn user_path() -> &'static str {
             return inherited;
         }
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        Command::new(shell)
-            .args(["-ilc", "printf '\\n__GRAFT_PATH__%s' \"$PATH\""])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
+        // Every write waits for this once, so a shell setup that hangs must not hang Graft.
+        let (send, receive) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let out = Command::new(shell)
+                .args(["-ilc", "printf '\\n__GRAFT_PATH__%s' \"$PATH\""])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output();
+            let _ = send.send(out.ok());
+        });
+        receive
+            .recv_timeout(Duration::from_secs(5))
             .ok()
+            .flatten()
             .and_then(|o| String::from_utf8_lossy(&o.stdout).rsplit_once("__GRAFT_PATH__").map(|(_, p)| p.trim().to_string()))
             .filter(|p| !p.is_empty())
             .map(|p| format!("{p}:{inherited}"))
@@ -79,17 +102,8 @@ pub(crate) fn guard(workdir: &Path, paths: &[&str]) -> Result<(), CoreError> {
         return Err(agent_err("AI is turned off for this repository (git config graft.ai false)"));
     }
     let extra = std::fs::read_to_string(workdir.join(".graftignore")).unwrap_or_default();
-    let patterns: Vec<String> = DENY
-        .iter()
-        .map(|p| p.to_string())
-        .chain(extra.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| {
-            // .gitignore-like: a pattern without a slash matches at any depth.
-            if l.contains('/') { l.trim_start_matches('/').to_string() } else { format!("**/{l}") }
-        }))
-        .collect();
-    let mode = gix::glob::wildmatch::Mode::NO_MATCH_SLASH_LITERAL;
     for path in paths {
-        if let Some(p) = patterns.iter().find(|p| gix::glob::wildmatch(p.as_str().into(), (*path).into(), mode)) {
+        if let Some(p) = excluded_by(DENY, path).or_else(|| excluded_by(&extra, path)) {
             return Err(agent_err(format!("{path} is excluded from AI ({p})")));
         }
     }
@@ -271,6 +285,17 @@ mod tests {
         assert!(guard(&dir, &["internal/billing.rs"]).is_err());
         assert!(guard(&dir, &["db/schema.sql"]).is_err());
         assert!(guard(&dir, &["src/internal.rs"]).is_ok());
+        // Folders, written every way .gitignore takes them, cover what is in them at any depth.
+        for folder in ["internal/", "internal", "/internal", "**/internal/"] {
+            std::fs::write(dir.join(".graftignore"), folder).unwrap();
+            assert!(guard(&dir, &["internal/deep/billing.rs"]).is_err(), "{folder}");
+            assert!(guard(&dir, &["src/internals.rs"]).is_ok(), "{folder}");
+        }
+        std::fs::write(dir.join(".graftignore"), "docs/*\n!docs/public.md\n!.env\n").unwrap();
+        assert!(guard(&dir, &["docs/plan.md"]).is_err());
+        assert!(guard(&dir, &["docs/public.md"]).is_ok());
+        assert!(guard(&dir, &[".env"]).is_err(), "the built-in list can't be switched off");
+        assert!(guard(&dir, &["certs/Server.PEM"]).is_err());
         git(&dir, &["config", "graft.ai", "false"], &[]).unwrap();
         assert!(guard(&dir, &["src/main.rs"]).unwrap_err().to_string().contains("turned off"));
         std::fs::remove_dir_all(&dir).unwrap();

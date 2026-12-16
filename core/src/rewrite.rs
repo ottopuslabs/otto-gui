@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::{
     CoreError, RepoHandle,
     checkpoint::snapshot,
-    conflicts::{OperationKind, head, stop_on_conflict, undo_start},
+    conflicts::{OperationKind, conflicts_are_fine, head, none_in_progress, undo_start},
     ops::{git, git_write},
     write::argv,
 };
@@ -28,6 +28,9 @@ pub struct Identity {
     pub email: String,
     /// True when this repository overrides the global name/email.
     pub local: bool,
+    /// The name and email repositories without an override use.
+    pub shared_name: String,
+    pub shared_email: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -110,9 +113,10 @@ impl RepoHandle {
             args.extend(ids.iter().map(String::as_str));
             let ordered = git(dir, &args, &[])?;
             let before = head(dir)?;
+            none_in_progress(&git_dir)?;
             let mut pick = vec!["cherry-pick"];
             pick.extend(ordered.lines());
-            stop_on_conflict(&git_dir, git_write(dir, &pick, None))?;
+            conflicts_are_fine(dir, git_write(dir, &pick, None))?;
             Ok(undo_start(&git_dir, OperationKind::CherryPick, &before))
         })
     }
@@ -136,11 +140,8 @@ impl RepoHandle {
             if let Some(old) = &old_path { paths.push(old) }
             let undo = tree_undo(dir, &cp, &index, &paths)?;
             // git exits 1 when the three-way merge leaves conflict markers: the file is still changed.
-            let result = git_write(dir, &["apply", "--3way", "-"], Some(&patch));
-            if let Err(e) = result {
-                let touched = !git(dir, &["diff", "--name-only", "--", &path], &[])?.trim().is_empty();
-                if !touched { return Err(e) }
-            }
+            // It also does when it refuses, e.g. because the file has unstaged edits.
+            conflicts_are_fine(dir, git_write(dir, &["apply", "--3way", "-"], Some(&patch)))?;
             Ok(undo)
         })
     }
@@ -161,17 +162,31 @@ impl RepoHandle {
     pub fn identity(&self) -> Result<Identity, CoreError> {
         let dir = self.workdir_path()?;
         let get = |scope: &str, key: &str| git(&dir, &["config", scope, key], &[1]).map(|s| s.trim().to_string());
+        let shared = |key: &str| git(&dir, &["config", "--global", "--includes", key], &[1]).map(|s| s.trim().to_string());
         let local = !get("--local", "user.name")?.is_empty() || !get("--local", "user.email")?.is_empty();
-        Ok(Identity { name: get("--includes", "user.name")?, email: get("--includes", "user.email")?, local })
+        Ok(Identity {
+            name: get("--includes", "user.name")?,
+            email: get("--includes", "user.email")?,
+            local,
+            shared_name: shared("user.name")?,
+            shared_email: shared("user.email")?,
+        })
     }
 
-    /// Sets the name and email for this repository only (`local`) or for every repository.
-    /// Clearing the local override (empty name and email, `local`) falls back to the global one.
+    /// Sets the name and email for this repository only (`local`), or drops its override and sets
+    /// them for every repository. What is in use already is not written, so an identity from an
+    /// included file or the system stays where it is.
     pub fn set_identity(&self, name: String, email: String, local: bool) -> Result<(), CoreError> {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.workdir_path()?;
         let scope = if local { "--local" } else { "--global" };
         for (key, value) in [("user.name", name.trim()), ("user.email", email.trim())] {
+            if !local {
+                git(&dir, &["config", "--local", "--unset-all", key], &[5])?;
+                if git(&dir, &["config", "--includes", key], &[1])?.trim() == value {
+                    continue;
+                }
+            }
             if value.is_empty() {
                 git(&dir, &["config", scope, "--unset", key], &[5])?;
             } else {

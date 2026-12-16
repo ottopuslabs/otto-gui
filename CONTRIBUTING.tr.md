@@ -7,7 +7,7 @@ büyük işler için önce bir issue aç, yaklaşım üzerinde anlaşalım.
 
 ## Kurulum
 
-Rust (stable), Xcode 16+, git.
+Rust (stable), Xcode 26+, git.
 
 ```sh
 ./scripts/build-core.sh          # bir kez, ve core/ altındaki her değişiklikten sonra

@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use crate::{
-    CoreError, RepoHandle, oplog,
+    CoreError, RepoHandle,
     ops::{git, git_write},
     write::argv,
 };
@@ -29,7 +29,7 @@ impl RepoHandle {
         let before = head(&dir)?;
         git_write(&dir, &["pull"], None)?;
         if head(&dir)? != before && !before.is_empty() {
-            oplog::record(&self.git_dir_path(), "Pull", vec![argv(&["reset", "--keep", &before])])?;
+            self.log_op("Pull", vec![argv(&["reset", "--keep", &before])])?;
         }
         Ok(())
     }

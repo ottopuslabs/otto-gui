@@ -15,6 +15,8 @@ pub struct DiffLine {
     pub text: String,
     /// Last line of the file without a trailing newline ("\\ No newline at end of file").
     pub no_eol: bool,
+    /// The line ends in \r\n. Kept out of `text`, put back in patches.
+    pub crlf: bool,
     /// Changed parts of a removed/added line paired with its counterpart (byte offsets into `text`).
     pub spans: Vec<Span>,
 }
@@ -54,12 +56,12 @@ pub const MAX_LINES: usize = 20_000;
 pub fn parse(unified: &str) -> FileDiff {
     let mut diff = FileDiff { binary: false, truncated: false, hunks: Vec::new() };
     let (mut old, mut new, mut count) = (0u32, 0u32, 0usize);
-    for line in unified.lines() {
+    for line in unified.split_terminator('\n') {
         if let Some(rest) = line.strip_prefix("@@ ") {
             // "-a[,b] +c[,d] @@ ..."
             let mut nums = rest.split(' ').take(2).map(|r| r[1..].split(',').next().unwrap_or("0").parse().unwrap_or(0));
             (old, new) = (nums.next().unwrap_or(0), nums.next().unwrap_or(0));
-            diff.hunks.push(Hunk { header: line.to_string(), lines: Vec::new(), split: Vec::new() });
+            diff.hunks.push(Hunk { header: line.trim_end().to_string(), lines: Vec::new(), split: Vec::new() });
             continue;
         }
         if line.starts_with("Binary files ") {
@@ -75,7 +77,7 @@ pub fn parse(unified: &str) -> FileDiff {
             Some(("+", t)) => (LineKind::Added, t),
             Some(("-", t)) => (LineKind::Removed, t),
             Some((" ", t)) => (LineKind::Context, t),
-            None => (LineKind::Context, ""), // some tools strip the space on empty context lines
+            None | Some(("\r", _)) => (LineKind::Context, line), // some tools strip the space on empty context lines
             Some(("\\", _)) => {
                 if let Some(last) = hunk.lines.last_mut() {
                     last.no_eol = true;
@@ -91,7 +93,8 @@ pub fn parse(unified: &str) -> FileDiff {
         };
         old += o.is_some() as u32;
         new += n.is_some() as u32;
-        hunk.lines.push(DiffLine { kind, old_line: o, new_line: n, text: text.to_string(), no_eol: false, spans: Vec::new() });
+        let (text, crlf) = text.strip_suffix('\r').map_or((text, false), |t| (t, true));
+        hunk.lines.push(DiffLine { kind, old_line: o, new_line: n, text: text.to_string(), no_eol: false, crlf, spans: Vec::new() });
         count += 1;
     }
     for hunk in &mut diff.hunks {
@@ -183,7 +186,7 @@ pub fn patch(path: &str, hunk: &Hunk, selected: Option<&[u32]>, reverse: bool) -
         };
         out.push(prefix);
         out.push_str(&l.text);
-        out.push('\n');
+        out.push_str(if l.crlf { "\r\n" } else { "\n" });
         if l.no_eol {
             out.push_str("\\ No newline at end of file\n");
         }
@@ -197,7 +200,7 @@ mod tests {
     use LineKind::*;
 
     fn l(kind: LineKind, old_line: Option<u32>, new_line: Option<u32>, text: &str) -> DiffLine {
-        DiffLine { kind, old_line, new_line, text: text.into(), no_eol: false, spans: Vec::new() }
+        DiffLine { kind, old_line, new_line, text: text.into(), no_eol: false, crlf: false, spans: Vec::new() }
     }
 
     fn marked(text: &str, spans: &[Span]) -> String {

@@ -7,7 +7,7 @@ issue first so we can agree on the approach.
 
 ## Setup
 
-Rust (stable), Xcode 16+, git.
+Rust (stable), Xcode 26+, git.
 
 ```sh
 ./scripts/build-core.sh          # once, and after every change to core/

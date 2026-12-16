@@ -1092,3 +1092,140 @@ fn stash_lists_applies_drops_and_undoes() {
     assert!(repo.undo().is_err());
     assert_eq!(repo.stashes().unwrap().len(), 3);
 }
+
+/// `conflicting_repo`-like setup without an operation: main and `other` change the same line of f.
+fn two_sides(name: &str) -> std::path::PathBuf {
+    let tmp = fresh_repo(name);
+    git(&tmp, &["config", "user.name", "t"]);
+    git(&tmp, &["config", "user.email", "t@t"]);
+    fs::write(tmp.join("f"), "1\n2\n3\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "base"]);
+    git(&tmp, &["switch", "-q", "-c", "other"]);
+    fs::write(tmp.join("f"), "1\nother\n3\n").unwrap();
+    git(&tmp, &["commit", "-q", "-am", "other"]);
+    git(&tmp, &["switch", "-q", "main"]);
+    fs::write(tmp.join("f"), "1\nmain\n3\n").unwrap();
+    git(&tmp, &["commit", "-q", "-am", "main"]);
+    tmp
+}
+
+#[test]
+fn undo_refuses_when_head_moved_elsewhere() {
+    let tmp = two_sides("undo-moved");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let tip = |r: &str| git_out(&tmp, &["rev-parse", r]);
+    fs::write(tmp.join("f"), "mine\n").unwrap();
+    repo.stage(vec!["f".into()]).unwrap();
+    repo.commit("mine".into(), false).unwrap();
+    let (main, other) = (tip("main"), tip("other"));
+
+    // A terminal switched branches: other must not move. Back on main, the same undo works.
+    git(&tmp, &["switch", "-q", "other"]);
+    assert!(repo.undo().unwrap_err().to_string().contains("main"));
+    assert_eq!((tip("main"), tip("other")), (main, other));
+    git(&tmp, &["switch", "-q", "main"]);
+    assert_eq!(repo.undo().unwrap(), "Commit");
+
+    // An agent committed on top: its commit stays, and older entries are reachable again.
+    repo.commit("mine".into(), false).unwrap();
+    git(&tmp, &["commit", "-q", "--allow-empty", "-m", "agent"]);
+    let agent = tip("main");
+    assert!(repo.undo().is_err());
+    assert_eq!(tip("main"), agent);
+    assert_eq!(repo.undo_label().as_deref(), Some("Stage"));
+
+    // Getting discarded work back doesn't depend on where HEAD is.
+    fs::write(tmp.join("f"), "precious\n").unwrap();
+    repo.discard(vec![row("f", Modified, false)]).unwrap();
+    git(&tmp, &["commit", "-q", "--allow-empty", "-m", "agent 2"]);
+    repo.undo().unwrap();
+    assert_eq!(fs::read_to_string(tmp.join("f")).unwrap(), "precious\n");
+}
+
+#[test]
+#[cfg(unix)]
+fn failures_during_a_merge_are_reported() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = two_sides("merge-hook");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    repo.merge("other".into()).unwrap();
+    assert!(repo.merge("other".into()).is_err(), "a second merge can't start");
+    repo.resolve_regions("f".into(), vec!["both\n".into()]).unwrap();
+
+    let hook = tmp.join(".git/hooks/pre-commit");
+    fs::write(&hook, "#!/bin/sh\necho lint failed >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    let e = repo.continue_operation().unwrap_err().to_string();
+    assert!(e.contains("lint failed"), "{e}");
+    assert!(repo.operation_state().unwrap().is_some());
+
+    fs::remove_file(&hook).unwrap();
+    repo.continue_operation().unwrap();
+    assert!(!git_out(&tmp, &["log", "-1", "--format=%B"]).contains('#'), "no '# Conflicts:' left in the message");
+}
+
+#[test]
+fn conflicts_without_an_operation_can_be_resolved() {
+    let tmp = two_sides("stash-conflict");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let read = || fs::read_to_string(tmp.join("f")).unwrap();
+    fs::write(tmp.join("f"), "1\nstashed\n3\n").unwrap();
+    repo.stash("mine".into(), vec![]).unwrap();
+    fs::write(tmp.join("f"), "1\nnewer\n3\n").unwrap();
+    git(&tmp, &["commit", "-q", "-am", "newer"]);
+    let id = repo.stashes().unwrap()[0].id.clone();
+    repo.apply_stash(id, true).unwrap();
+    assert!(repo.operation_state().unwrap().is_none());
+
+    repo.resolve_regions("f".into(), vec!["both\n".into()]).unwrap();
+    assert_eq!(read(), "1\nboth\n3\n");
+    assert!(repo.status().unwrap().iter().all(|r| r.kind != Conflicted));
+    repo.undo().unwrap();
+    assert!(read().contains("<<<<<<<"), "undo brings the conflict back");
+    repo.resolve_side("f".into(), graft_core::Side::Theirs).unwrap();
+    assert_eq!(read(), "1\nstashed\n3\n");
+    assert!(repo.mark_resolved("f".into()).is_err(), "nothing left to resolve");
+}
+
+#[test]
+fn hunks_in_crlf_files() {
+    let tmp = fresh_repo("crlf");
+    git(&tmp, &["config", "core.autocrlf", "false"]);
+    fs::write(tmp.join("f"), "a\r\nb\r\nc\r\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    fs::write(tmp.join("f"), "a\r\nB\r\nc\r\n").unwrap();
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let r = repo.status().unwrap().remove(0);
+    let hunk = repo.diff_file(r.clone()).unwrap().hunks.remove(0);
+    assert!(hunk.lines.iter().all(|l| !l.text.contains('\r')), "not shown");
+    repo.apply_hunk(r.clone(), hunk.clone(), None, graft_core::HunkAction::Stage).unwrap();
+    assert_eq!(git_out(&tmp, &["show", ":f"]), "a\r\nB\r\nc\r\n");
+    repo.undo().unwrap();
+    repo.apply_hunk(r, hunk, None, graft_core::HunkAction::Discard).unwrap();
+    assert_eq!(fs::read_to_string(tmp.join("f")).unwrap(), "a\r\nb\r\nc\r\n");
+}
+
+#[test]
+fn a_file_change_that_cannot_apply_is_an_error() {
+    let tmp = two_sides("apply-dirty");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    fs::write(tmp.join("f"), "1\nlocal\n3\n").unwrap();
+    let id = git_out(&tmp, &["rev-parse", "other"]).trim().to_string();
+    assert!(repo.apply_file_change(id, "f".into(), None).is_err());
+    assert_eq!(fs::read_to_string(tmp.join("f")).unwrap(), "1\nlocal\n3\n");
+    assert_eq!(repo.undo_label(), None);
+}
+
+#[test]
+fn a_renamed_secret_stays_away_from_the_agent() {
+    let tmp = fresh_repo("ai-rename");
+    fs::write(tmp.join(".env"), "A=1\nB=2\nC=3\nTOKEN=x\n").unwrap();
+    git(&tmp, &["add", "."]);
+    git(&tmp, &["commit", "-q", "-m", "init"]);
+    git(&tmp, &["mv", ".env", "settings.txt"]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let e = repo.suggest_commit_message(graft_core::AgentKind::Custom { command: "/nonexistent".into() }).unwrap_err();
+    assert!(e.to_string().contains("excluded from AI"), "{e}");
+}

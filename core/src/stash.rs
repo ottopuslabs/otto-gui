@@ -7,6 +7,7 @@ use std::{ffi::OsStr, path::Path};
 use crate::{
     CoreError, RepoHandle,
     checkpoint::snapshot,
+    conflicts::conflicts_are_fine,
     diff::FileDiff,
     history::FileChange,
     ops::{git, git_write, git_write_env},
@@ -137,9 +138,10 @@ impl RepoHandle {
             // What was staged can't always be staged again on top of newer commits; the changes still can.
             let applied = git_write(dir, &["stash", "apply", "-q", "--index", &id], None)
                 .or_else(|_| git_write(dir, &["stash", "apply", "-q", &id], None));
-            if let Err(e) = applied {
-                let conflicts = !git(dir, &["ls-files", "--unmerged"], &[])?.trim().is_empty();
-                return if conflicts { Ok(undo) } else { Err(e) };
+            let clean = applied.is_ok();
+            conflicts_are_fine(dir, applied)?;
+            if !clean {
+                return Ok(undo);
             }
             if pop {
                 git_write(dir, &["stash", "drop", "-q", &find(dir, &id)?.0], None)?;

@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use crate::CoreError;
+use crate::{CoreError, ai::user_path};
 
 /// Runs git in `dir`. Exit codes in `ok` (besides 0) also count as success, e.g. 1 for `diff --no-index`.
 pub(crate) fn git(dir: &Path, args: &[&str], ok: &[i32]) -> Result<String, CoreError> {
@@ -25,10 +25,12 @@ pub(crate) fn git_write(dir: &Path, args: &[&str], stdin: Option<&str>) -> Resul
 }
 
 /// `git_write` with extra environment variables (e.g. GIT_INDEX_FILE).
+/// Runs with the login shell's PATH, where hooks, git-lfs and gpg are found.
 pub(crate) fn git_write_env(dir: &Path, args: &[&str], stdin: Option<&str>, env: &[(&str, &OsStr)]) -> Result<String, CoreError> {
+    let env = [&[("PATH", OsStr::new(user_path()))], env].concat();
     let mut delays = [50, 150, 400].into_iter();
     loop {
-        match run(dir, args, &[], stdin, env) {
+        match run(dir, args, &[], stdin, &env) {
             Ok(out) => return Ok(out),
             Err(stderr) if stderr.contains(".lock': File exists") => match delays.next() {
                 Some(ms) => sleep(Duration::from_millis(ms)),

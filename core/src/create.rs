@@ -25,7 +25,7 @@ pub fn init_repo(path: String) -> Result<(), CoreError> {
 fn folder_name(url: &str) -> Option<&str> {
     let url = url.trim_end_matches('/');
     let url = url.strip_suffix("/.git").unwrap_or(url); // a local repository's own .git
-    let last = url.rsplit(['/', ':']).next()?;
+    let last = url.rsplit(|c| matches!(c, '/' | ':') || cfg!(windows) && c == '\\').next()?;
     let name = last.strip_suffix(".git").unwrap_or(last);
     (!name.is_empty() && name != "." && name != "..").then_some(name)
 }
