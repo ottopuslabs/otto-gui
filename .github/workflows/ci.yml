@@ -6,16 +6,11 @@ concurrency: # a newer push makes the older run pointless
   cancel-in-progress: true
 
 jobs:
-  core:
-    runs-on: macos-26
+  mac: # one job: GitHub's Macs are scarce, and each job waits for its own
+    runs-on: macos-26 # the macOS 26 SDK, as in release.yml
     steps:
       - uses: actions/checkout@v5
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-
-  app:
-    runs-on: macos-26 # the macOS 26 SDK, as in release.yml
-    steps:
-      - uses: actions/checkout@v5
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: ./scripts/package.sh   # universal app + unsigned DMG, keeps packaging working
