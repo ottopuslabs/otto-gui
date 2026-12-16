@@ -1,4 +1,4 @@
-# Keeps the casks in step with the releases of <owner>/graft-gui. Runs every 6 hours, or by hand
+# Keeps the casks in step with the releases of <owner>/octo-gui. Runs every 6 hours, or by hand
 # from the Actions tab right after a release.
 name: update
 on:
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      SRC: ${{ github.repository_owner }}/graft-gui
+      SRC: ${{ github.repository_owner }}/octo-gui
     steps:
       - uses: actions/checkout@v4
       - run: ./update.sh

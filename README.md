@@ -1,4 +1,6 @@
-# Graft
+<img src="docs/icon.png" width="96" alt="">
+
+# Octo
 
 **English** · [Türkçe](README.tr.md)
 
@@ -13,13 +15,13 @@ Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Changes: [CHANGELOG.md](CHAN
 ## Install
 
 ```sh
-brew install --cask graftgit/tap/graft           # latest release
-brew install --cask graftgit/tap/graft@beta      # newest build, release candidates included
-brew install --cask graftgit/tap/graft@0.1.0     # one specific version
+brew install --cask octogit/tap/octo           # latest release
+brew install --cask octogit/tap/octo@beta      # newest build, release candidates included
+brew install --cask octogit/tap/octo@0.1.0     # one specific version
 ```
 
-Or download `Graft-<version>.dmg` from [Releases](https://github.com/graftgit/graft-gui/releases)
-and drag Graft to Applications. Every version keeps its own release page and cask, so older
+Or download `Octo-<version>.dmg` from [Releases](https://github.com/octogit/octo-gui/releases)
+and drag Octo to Applications. Every version keeps its own release page and cask, so older
 versions stay installable.
 
 Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
@@ -62,13 +64,13 @@ Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex 
 - **Merge & rebase:** start from the branch menu; conflicts show region by region with Continue / Abort
 - **Worktrees:** one checkout per agent task from the Worktrees toolbar menu; each opens in its own
   window, and windows merge into tabs
-- **Settings (⌘,):** preferred agent, commit-graph maintenance; Repository menu: AI on/off, `.graftignore`
+- **Settings (⌘,):** preferred agent, commit-graph maintenance; Repository menu: AI on/off, `.octoignore`
 - **Live refresh:** the UI follows file and ref changes (e.g. an AI agent working in the repo);
   git-ignored files such as build output are skipped
 
 ## AI and privacy
 
-Graft runs your installed **Claude Code** (`claude`) or **Codex** (`codex`) CLI headless, so it
+Octo runs your installed **Claude Code** (`claude`) or **Codex** (`codex`) CLI headless, so it
 uses the account you are already signed in with. No API key, and the app never reads a token.
 Requests run without tools, in an empty directory, and get only what the feature needs: the
 staged diff, or the conflict regions with their context. Nothing is staged without your approval.
@@ -76,26 +78,26 @@ staged diff, or the conflict regions with their context. Nothing is staged witho
 Keeping code away from AI:
 
 ```sh
-git config graft.ai false      # turn AI off for one repository
+git config octo.ai false      # turn AI off for one repository
 ```
 
 Files matching `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`,
-`.npmrc`, `.netrc` are never sent. Add your own patterns, one per line, in a `.graftignore` file
-at the repository root. Graft has no telemetry.
+`.npmrc`, `.netrc` are never sent. Add your own patterns, one per line, in a `.octoignore` file
+at the repository root. Octo has no telemetry.
 
 ## Build from source
 
 Requires Rust (stable) and Xcode 26+.
 
 ```sh
-./scripts/build-core.sh        # Rust core → App/GraftCoreFFI.xcframework + Swift bindings
+./scripts/build-core.sh        # Rust core → App/OctoCoreFFI.xcframework + Swift bindings
 swift run --package-path App   # or: open App/Package.swift
 cargo test                     # core tests (macOS, Linux, Windows)
-./scripts/package.sh           # build/Graft.app + build/Graft-<version>.dmg
+./scripts/package.sh           # build/Octo.app + build/Octo-<version>.dmg
 ```
 
 Real AI round trips (use your Claude login) are opt-in tests:
-`cargo test -p graft-core real_claude -- --ignored --nocapture`
+`cargo test -p octo-core real_claude -- --ignored --nocapture`
 
 ## License
 

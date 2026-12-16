@@ -1268,19 +1268,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "graft-core"
-version = "0.1.0"
-dependencies = [
- "gix",
- "notify-debouncer-mini",
- "serde",
- "serde_json",
- "thiserror",
- "uniffi",
- "which",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1566,6 +1553,19 @@ checksum = "583300ad934cba24ff5292aee751ecc070f7ca6b39a574cc21b7b5e588e06a0b"
 dependencies = [
  "libc",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "octo-core"
+version = "0.1.0"
+dependencies = [
+ "gix",
+ "notify-debouncer-mini",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "uniffi",
+ "which",
 ]
 
 [[package]]

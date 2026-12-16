@@ -1,11 +1,11 @@
 [package]
-name = "graft-core"
+name = "octo-core"
 version = "0.1.0"
 edition = "2024"
 license = "FSL-1.1-ALv2"
 
 [lib]
-name = "graft_core"
+name = "octo_core"
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [[bin]]

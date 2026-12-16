@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.graftgit.Graft</string>
+	<string>io.github.octogit.Octo</string>
 	<key>CFBundleName</key>
-	<string>Graft</string>
+	<string>Octo</string>
 	<key>CFBundleDisplayName</key>
-	<string>Graft</string>
+	<string>Octo</string>
 	<key>CFBundleExecutable</key>
-	<string>Graft</string>
+	<string>Octo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,6 +27,6 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Graft contributors. FSL-1.1-ALv2.</string>
+	<string>Octo contributors. FSL-1.1-ALv2.</string>
 </dict>
 </plist>

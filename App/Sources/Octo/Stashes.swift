@@ -1,4 +1,4 @@
-import GraftCore
+import OctoCore
 import SwiftUI
 
 /// Sidebar rows for the stashes. Click shows what is in one; its context menu, or the buttons above

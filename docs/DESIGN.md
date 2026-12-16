@@ -1,4 +1,4 @@
-# Graft (çalışma adı): AI odaklı, hızlı, native macOS Git istemcisi
+# Octo: AI odaklı, hızlı, native macOS Git istemcisi
 
 ## Context
 Tower gibi ama daha hafif ve hızlı bir Git GUI. Kod çoğunlukla AI agent'larla (Claude Code, Codex) yazılacak, bu yüzden uygulama şunları iyi yapmalı:
@@ -57,7 +57,7 @@ Proje sıfırdan, mevcut workspace içinde `git init` ile oluşturulacak (worksp
 │ ops    : `git` CLI ile yazma → commit, checkout, merge, push…  │
 │ watch  : notify(FSEvents) → 100 ms debounce → RepoChanged evt  │
 │ ai     : enum Agent{Claude,Codex} → headless CLI süreç çağrısı │
-│ oplog  : her yazmadan önce ref snapshot → .git/graft/oplog    │
+│ oplog  : her yazmadan önce ref snapshot → .git/octo/oplog    │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -69,7 +69,7 @@ Proje sıfırdan, mevcut workspace içinde `git init` ile oluşturulacak (worksp
 ## 3. Dizin yapısı (minimum dosya)
 
 ```
-graft/
+octo/
   Cargo.toml              # workspace (tek üye: core)
   core/src/
     lib.rs                # UniFFI export'ları (#[uniffi::export])
@@ -104,10 +104,10 @@ graft/
 - Changes görünümünde son değişen dosya üstte durur ve kısa süre vurgulanır. Böylece agent'ın neye dokunduğu anında görülür.
 
 ### 4.4 Undo, oplog ve checkpoint (veri kaybı yok)
-- Her yazma işleminden önce `{ts, op, HEAD, refs-diff, stash-sha?}` kaydı `.git/graft/oplog.jsonl` dosyasına eklenir. Undo, son kaydın ref'lerini geri yükler.
-- **Discard ve checkout'tan önce otomatik checkpoint alınır:** `git stash create` + `git update-ref refs/graft/checkpoints/<ts> <sha>`. Working tree'ye dokunulmaz ama içerik saklanır. "Checkpoints" listesinden geri yüklenebilir.
+- Her yazma işleminden önce `{ts, op, HEAD, refs-diff, stash-sha?}` kaydı `.git/octo/oplog.jsonl` dosyasına eklenir. Undo, son kaydın ref'lerini geri yükler.
+- **Discard ve checkout'tan önce otomatik checkpoint alınır:** `git stash create` + `git update-ref refs/octo/checkpoints/<ts> <sha>`. Working tree'ye dokunulmaz ama içerik saklanır. "Checkpoints" listesinden geri yüklenebilir.
 - Agent çalıştırmadan önce elle checkpoint alma butonu da var.
-- Ayrı bir DB yok. Ayarlar `~/Library/Application Support/Graft/settings.json` dosyasında tutulur.
+- Ayrı bir DB yok. Ayarlar `~/Library/Application Support/Octo/settings.json` dosyasında tutulur.
 
 ### 4.5 AI alt sistemi
 
@@ -124,7 +124,7 @@ enum Agent { Claude, Codex }   // iki somut varyant; trait/factory yok
 
 **Gizlilik koruması (güven sınırı)**
 - Repo başına "AI kapalı" anahtarı var.
-- `.graftignore` ve varsayılan bir denylist (`.env*`, `*.pem`, `*.key`, `secrets/**`) ile eşleşen dosyalar asla prompt'a girmez.
+- `.octoignore` ve varsayılan bir denylist (`.env*`, `*.pem`, `*.key`, `secrets/**`) ile eşleşen dosyalar asla prompt'a girmez.
 
 **AI conflict çözümü (ana özellik)**
 ```
@@ -199,7 +199,7 @@ Kurallar:
   - Status ve diff, `git status --porcelain` ve `git diff` çıktısıyla karşılaştırılır.
   - Hunk stage sonrası `git diff --cached` beklenen sonucu verir.
   - Undo ref'leri geri getirir. Checkpoint geri yükleme içeriği birebir döndürür.
-- **AI testleri gerçek modele gitmez.** `GRAFT_AGENT_CMD` ortam değişkeni sahte bir script'e (`core/tests/fake_agent.sh`) işaret eder ve sabit JSON döndürür. Bu script ile test edilen durumlar:
+- **AI testleri gerçek modele gitmez.** `OCTO_AGENT_CMD` ortam değişkeni sahte bir script'e (`core/tests/fake_agent.sh`) işaret eder ve sabit JSON döndürür. Bu script ile test edilen durumlar:
   - splice doğruluğu,
   - marker kalması → red,
   - eksik hunk → "AI çözemedi",
