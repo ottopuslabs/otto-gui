@@ -5,9 +5,6 @@ import SwiftUI
 @main
 struct GraftApp: App {
     init() {
-        // Monochrome: selections and focus rings in graphite instead of the system's blue. For this app
-        // only, and before AppKit reads it.
-        UserDefaults.standard.set(-1, forKey: "AppleAccentColor")
         // Needed when launched via `swift run` without an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()
