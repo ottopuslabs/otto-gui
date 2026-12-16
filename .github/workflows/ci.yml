@@ -1,6 +1,10 @@
 name: ci
 on: [push, pull_request]
 
+concurrency: # a newer push makes the older run pointless
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   core:
     runs-on: macos-26
