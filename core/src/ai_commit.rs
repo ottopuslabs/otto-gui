@@ -50,8 +50,9 @@ impl RepoHandle {
     /// A commit message for what is staged, written by `agent`. Doesn't change anything.
     pub fn suggest_commit_message(&self, agent: AgentKind) -> Result<String, CoreError> {
         let dir = self.workdir_path()?;
-        let names = staged(&dir, &["--name-only"])?;
-        let paths: Vec<&str> = names.lines().collect();
+        // Both names of a renamed file: the diff shows lines of the old one.
+        let names = staged(&dir, &["--name-only", "--no-renames", "-z"])?;
+        let paths: Vec<&str> = names.split_terminator('\0').collect();
         if paths.is_empty() {
             return Err(CoreError::Agent { msg: "Stage some changes first".into() });
         }

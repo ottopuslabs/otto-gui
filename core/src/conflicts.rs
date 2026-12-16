@@ -165,15 +165,24 @@ fn conflicted(dir: &Path) -> Result<Vec<String>, CoreError> {
 
 /// Undo for a resolution: put the conflict back, but only while the same operation is still
 /// in progress. The guard fails afterwards, so a stale entry is dropped instead of writing
-/// conflict markers into a tree that is no longer merging.
-fn recreate_conflict(kind: OperationKind, path: &str) -> Vec<Vec<String>> {
-    let marker = match kind {
+/// conflict markers into a tree that is no longer merging. A stash or a single file's change leaves
+/// conflicts without an operation; undo() itself then checks that nothing was committed since.
+fn recreate_conflict(kind: Option<OperationKind>, path: &str) -> Vec<Vec<String>> {
+    let marker = kind.map(|k| match k {
         OperationKind::Merge => "MERGE_HEAD",
         OperationKind::Rebase => "REBASE_HEAD",
         OperationKind::CherryPick => "CHERRY_PICK_HEAD",
         OperationKind::Revert => "REVERT_HEAD",
-    };
-    vec![argv(&["rev-parse", "-q", "--verify", marker]), argv(&["checkout", "-m", "--", path])]
+    });
+    let guard = marker.map(|m| argv(&["rev-parse", "-q", "--verify", m]));
+    guard.into_iter().chain([argv(&["checkout", "-m", "--", path])]).collect()
+}
+
+fn is_unmerged(dir: &Path, path: &str) -> Result<(), CoreError> {
+    if git(dir, &["ls-files", "--unmerged", "--", path], &[])?.trim().is_empty() {
+        return Err(CoreError::Git { msg: format!("{path} has no conflict to resolve") });
+    }
+    Ok(())
 }
 
 fn in_progress(git_dir: &Path) -> Result<OperationKind, CoreError> {
@@ -203,8 +212,9 @@ impl RepoHandle {
         if resolutions.iter().any(|r| has_markers(r)) {
             return Err(CoreError::Git { msg: "A resolution still contains conflict markers".into() });
         }
-        let kind = in_progress(&self.git_dir_path())?;
+        let kind = operation(&self.git_dir_path());
         self.mutate(&format!("Resolve {path}"), |dir| {
+            is_unmerged(dir, &path)?;
             let file = dir.join(&path);
             let text = std::fs::read_to_string(&file).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
             let resolved = splice(&text, &resolutions)?;
@@ -216,8 +226,9 @@ impl RepoHandle {
 
     /// Takes the whole file from one side. If that side deleted the file, it is removed.
     pub fn resolve_side(&self, path: String, side: Side) -> Result<(), CoreError> {
-        let kind = in_progress(&self.git_dir_path())?;
+        let kind = operation(&self.git_dir_path());
         self.mutate(&format!("Resolve {path}"), |dir| {
+            is_unmerged(dir, &path)?;
             let stage = if side == Side::Ours { "2" } else { "3" };
             let stages = git(dir, &["ls-files", "-u", "--", &path], &[])?;
             let present = stages.lines().any(|l| l.split_whitespace().nth(2) == Some(stage));
@@ -234,8 +245,9 @@ impl RepoHandle {
 
     /// Marks a file resolved after it was edited by hand (or by an agent). Refuses while markers remain.
     pub fn mark_resolved(&self, path: String) -> Result<(), CoreError> {
-        let kind = in_progress(&self.git_dir_path())?;
+        let kind = operation(&self.git_dir_path());
         self.mutate(&format!("Resolve {path}"), |dir| {
+            is_unmerged(dir, &path)?;
             if dir.join(&path).exists() {
                 let text = std::fs::read_to_string(dir.join(&path)).unwrap_or_default();
                 if has_markers(&text) {
@@ -253,7 +265,8 @@ impl RepoHandle {
         let git_dir = self.git_dir_path();
         self.mutate(&format!("Merge {branch}"), |dir| {
             let before = head(dir)?;
-            stop_on_conflict(&git_dir, git_write(dir, &["merge", "--no-edit", &branch], None))?;
+            none_in_progress(&git_dir)?;
+            conflicts_are_fine(dir, git_write(dir, &["merge", "--no-edit", &branch], None))?;
             Ok(undo_start(&git_dir, OperationKind::Merge, &before))
         })
     }
@@ -263,7 +276,8 @@ impl RepoHandle {
         let git_dir = self.git_dir_path();
         self.mutate(&format!("Rebase onto {onto}"), |dir| {
             let before = head(dir)?;
-            stop_on_conflict(&git_dir, git_write(dir, &["rebase", &onto], None))?;
+            none_in_progress(&git_dir)?;
+            conflicts_are_fine(dir, git_write(dir, &["rebase", &onto], None))?;
             Ok(undo_start(&git_dir, OperationKind::Rebase, &before))
         })
     }
@@ -286,10 +300,11 @@ impl RepoHandle {
                 _ => head(dir)?,
             };
             let result = match kind {
-                OperationKind::Merge => git_write(dir, &["commit", "--no-edit"], None),
+                // strip: without an editor git would leave its "# Conflicts:" list in the message.
+                OperationKind::Merge => git_write(dir, &["commit", "--no-edit", "--cleanup=strip"], None),
                 _ => git_write(dir, &[verb(kind), "--continue"], None),
             };
-            stop_on_conflict(&git_dir, result)?;
+            conflicts_are_fine(dir, result)?;
             // Finished: undoable back to `before`. Stopped again: abort is the way out.
             Ok(if operation(&git_dir).is_none() && !before.is_empty() { vec![argv(&["reset", "--keep", &before])] } else { vec![] })
         })
@@ -306,12 +321,22 @@ impl RepoHandle {
     }
 }
 
-/// git exits non-zero when an operation stops on conflicts; that is a normal outcome here.
-pub(crate) fn stop_on_conflict(git_dir: &Path, result: Result<String, CoreError>) -> Result<(), CoreError> {
+/// git exits non-zero when it stops on conflicts; that is a normal outcome here. Anything else, such
+/// as a failing hook or signature, is passed on, also while a merge is in progress.
+pub(crate) fn conflicts_are_fine(dir: &Path, result: Result<String, CoreError>) -> Result<(), CoreError> {
     match result {
         Ok(_) => Ok(()),
-        Err(_) if operation(git_dir).is_some() => Ok(()),
+        Err(_) if !conflicted(dir)?.is_empty() => Ok(()),
         Err(e) => Err(e),
+    }
+}
+
+/// Starting a second operation fails in git with the first one's conflicts still there, which
+/// conflicts_are_fine() would take for its own.
+pub(crate) fn none_in_progress(git_dir: &Path) -> Result<(), CoreError> {
+    match operation(git_dir) {
+        Some(kind) => Err(CoreError::Git { msg: format!("Finish or abort the {} in progress first", verb(kind)) }),
+        None => Ok(()),
     }
 }
 
