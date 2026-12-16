@@ -16,6 +16,7 @@ First release.
 - Right-click a commit's file: apply only that file's change, or restore the file as it was in the commit
 - Diffs scroll sideways with the line numbers kept in place, both sides of a split together
 - Graft's own look: monochrome, in black and white that follow light and dark mode, with the "Union" mark (a lane joining the trunk at a commit) on a graphite icon and in the toolbar; colour is kept for meaning only (diff, file status, graph lanes and the refs on them)
+- Code in colour: keywords, strings, types and comments, with one line number per line and the place in the file above each hunk
 - Diff viewer with unified and split views (Auto picks split when there is room), word highlights and line wrapping; smooth on huge diffs
 - The history shrinks while you read a diff or write a commit and comes back when you return to it; it never grows taller than its rows
 - Stage, unstage and discard files, hunks or selected lines; live refresh while an agent works

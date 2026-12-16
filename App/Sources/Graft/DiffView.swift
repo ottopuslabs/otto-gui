@@ -36,7 +36,7 @@ struct DiffView: View {
                     let kinds = Set(diff.hunks.flatMap { $0.lines.map(\.kind) })
                     let twoSided = kinds.contains(.added) && kinds.contains(.removed)
                     let split = layout == "split" || (layout == "auto" && twoSided && geo.size.width >= 980)
-                    DiffTable(diff: diff, actions: actions, split: split, wrap: wrap, onHunk: onHunk, onFocus: onFocus)
+                    DiffTable(diff: diff, syntax: Syntax(path: path), actions: actions, split: split, wrap: wrap, onHunk: onHunk, onFocus: onFocus)
                 }
             }
         }
@@ -90,6 +90,7 @@ struct DiffView: View {
 /// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines.
 struct DiffTable: NSViewRepresentable {
     let diff: FileDiff
+    let syntax: Syntax
     let actions: [HunkAction]
     let split: Bool
     let wrap: Bool
@@ -126,6 +127,7 @@ struct DiffTable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
         c.onHunk = onHunk
+        c.syntax = syntax
         (c.table as? FocusTable)?.onFocus = onFocus
         guard c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
         let newFile = c.diff != diff
@@ -144,6 +146,7 @@ struct DiffTable: NSViewRepresentable {
         enum Item { case header(Int), line(Int, Int), pair(Int, SplitRow), note(String) }
 
         var diff: FileDiff?
+        var syntax = Syntax.plain
         var split = false
         var wrap = false
         var actions: [HunkAction] = []
@@ -186,7 +189,7 @@ struct DiffTable: NSViewRepresentable {
         func shift(by dx: CGFloat) {
             guard !wrap, let table else { return }
             let width = table.bounds.width
-            let visible = split ? width / 2 - metrics.sideGutter - 6 : width - metrics.unifiedGutter - 6
+            let visible = split ? width / 2 - metrics.gutter - 6 : width - metrics.gutter - 6
             let next = min(max(offset - dx, 0), max(0, textWidth - visible))
             guard next != offset else { return }
             offset = next
@@ -201,15 +204,15 @@ struct DiffTable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard let diff else { return metrics.lineHeight }
             switch items[row] {
-            case .header: return 30
+            case .header: return 38
             case .note: return 28
             case let .line(h, i):
                 guard wrap else { return metrics.lineHeight }
-                let width = (tableView.tableColumns.first?.width ?? 600) - metrics.unifiedGutter - 12
+                let width = (tableView.tableColumns.first?.width ?? 600) - metrics.gutter - 12
                 return metrics.height(diff.hunks[h].lines[i], width: width)
             case let .pair(h, r):
                 guard wrap else { return metrics.lineHeight }
-                let width = (tableView.tableColumns.first?.width ?? 600) / 2 - metrics.sideGutter - 12
+                let width = (tableView.tableColumns.first?.width ?? 600) / 2 - metrics.gutter - 12
                 let lines = diff.hunks[h].lines
                 return max(r.left.map { metrics.height(lines[Int($0)], width: width) } ?? 0,
                            r.right.map { metrics.height(lines[Int($0)], width: width) } ?? 0)
@@ -279,6 +282,7 @@ struct DiffTable: NSViewRepresentable {
         private func line(_ tableView: NSTableView, _ row: Int, _ fill: (DiffLineView) -> Void) -> DiffLineView {
             let view = tableView.makeView(withIdentifier: DiffLineView.id, owner: nil) as? DiffLineView ?? DiffLineView()
             view.metrics = metrics
+            view.syntax = syntax
             view.wrap = wrap
             view.offset = wrap ? 0 : offset
             fill(view)
@@ -287,12 +291,21 @@ struct DiffTable: NSViewRepresentable {
             return view
         }
 
+        /// "@@ -9,10 +9,19 @@ struct Island: View {" → "Lines 9–27   struct Island: View {".
+        private static func title(_ hunk: Hunk) -> String {
+            let numbers = hunk.lines.compactMap(\.newLine)
+            let lines = numbers.isEmpty ? hunk.lines.compactMap(\.oldLine) : numbers // a deleted file has old lines only
+            let place = lines.first.map { $0 == lines.last! ? "Line \($0)" : "Lines \($0)–\(lines.last!)" } ?? ""
+            let context = hunk.header.components(separatedBy: "@@").dropFirst(2).joined(separator: "@@").trimmingCharacters(in: .whitespaces)
+            return context.isEmpty ? place : "\(place)   \(context)"
+        }
+
         private func configure(_ view: HunkHeaderView, _ h: Int) {
             guard let diff else { return }
             let hunk = diff.hunks[h]
             let lines = picked[h].map { Array($0).sorted() }
             let noun = lines.map { $0.count == 1 ? "1 Line" : "\($0.count) Lines" } ?? "Hunk"
-            view.configure(title: hunk.header, buttons: actions.map { action in
+            view.configure(title: Self.title(hunk), buttons: actions.map { action in
                 let verb = switch action { case .stage: "Stage"; case .unstage: "Unstage"; case .discard: "Discard" }
                 return ("\(verb) \(noun)", { [weak self] in self?.onHunk(hunk, lines, action) })
             })
@@ -303,20 +316,19 @@ struct DiffTable: NSViewRepresentable {
 /// Font and sizes shared by every row; monospaced, so widths and wrapped heights are arithmetic.
 struct DiffMetrics {
     let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+    let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     let charWidth: CGFloat
-    let lineHeight: CGFloat = 20
+    let lineHeight: CGFloat = 21
     /// Space above the glyphs that centres one text line in `lineHeight`.
     let inset: CGFloat
     let numberWidth: CGFloat
-    /// Unified: old number, new number, +/- marker.
-    var unifiedGutter: CGFloat { 2 * numberWidth + 2 * charWidth + 8 }
-    /// Split: one number and the marker per side.
-    var sideGutter: CGFloat { numberWidth + 2 * charWidth + 8 }
+    /// One line number and the +/- marker. A removed line shows its old number, every other its new one.
+    var gutter: CGFloat { numberWidth + 3 * charWidth }
 
     init(digits: Int) {
         charWidth = ("M" as NSString).size(withAttributes: [.font: font]).width
         inset = ((lineHeight - NSLayoutManager().defaultLineHeight(for: font)) / 2).rounded()
-        numberWidth = CGFloat(digits) * charWidth + 12
+        numberWidth = CGFloat(digits) * charWidth + 14
     }
 
     /// Display columns: a tab counts as 4.
@@ -337,6 +349,7 @@ final class DiffLineView: NSView {
 
     var content: Content = .split(nil, nil)
     var metrics = DiffMetrics(digits: 3)
+    var syntax = Syntax.plain
     var wrap = false
     var selected = false { didSet { if selected != oldValue { needsDisplay = true } } }
     var offset: CGFloat = 0 { didSet { if offset != oldValue { needsDisplay = true } } }
@@ -353,16 +366,16 @@ final class DiffLineView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         switch content {
         case let .unified(line):
-            draw(line, in: bounds, numbers: [line.oldLine, line.newLine])
+            draw(line, in: bounds, number: line.kind == .removed ? line.oldLine : line.newLine)
         case let .split(left, right):
             let half = (bounds.width / 2).rounded()
             let l = NSRect(x: 0, y: 0, width: half, height: bounds.height)
             let r = NSRect(x: half, y: 0, width: bounds.width - half, height: bounds.height)
             for (line, rect, number) in [(left, l, left?.oldLine), (right, r, right?.newLine)] {
                 if let line {
-                    draw(line, in: rect, numbers: [number])
+                    draw(line, in: rect, number: number)
                 } else {
-                    NSColor.quaternaryLabelColor.withAlphaComponent(0.08).setFill()
+                    NSColor.labelColor.withAlphaComponent(0.03).setFill()
                     rect.fill()
                 }
             }
@@ -371,7 +384,7 @@ final class DiffLineView: NSView {
         }
     }
 
-    private func draw(_ line: DiffLine, in rect: NSRect, numbers: [UInt32?]) {
+    private func draw(_ line: DiffLine, in rect: NSRect, number: UInt32?) {
         let tint: NSColor? = switch line.kind {
         case .added: .systemGreen
         case .removed: .systemRed
@@ -381,39 +394,38 @@ final class DiffLineView: NSView {
             NSColor.graftAccent.withAlphaComponent(0.3).setFill()
             rect.fill()
         } else if let tint {
-            tint.withAlphaComponent(0.14).setFill()
+            tint.withAlphaComponent(0.15).setFill()
             rect.fill()
         }
 
         let m = metrics
-        var x = rect.minX
-        NSColor.labelColor.withAlphaComponent(0.035).setFill() // gutter
-        NSRect(x: rect.minX, y: rect.minY, width: CGFloat(numbers.count) * m.numberWidth, height: rect.height).fill()
-        let numberAttrs: [NSAttributedString.Key: Any] = [.font: m.font, .foregroundColor: NSColor.tertiaryLabelColor]
-        for n in numbers {
-            if let n {
-                let s = String(n) as NSString
-                let w = s.size(withAttributes: numberAttrs).width
-                s.draw(at: NSPoint(x: x + m.numberWidth - 6 - w, y: rect.minY + m.inset), withAttributes: numberAttrs)
-            }
-            x += m.numberWidth
+        let quiet = tint?.blended(withFraction: 0.25, of: .labelColor) ?? NSColor.tertiaryLabelColor
+        if let number {
+            let attrs: [NSAttributedString.Key: Any] = [.font: m.numberFont, .foregroundColor: quiet]
+            let s = String(number) as NSString
+            let size = s.size(withAttributes: attrs)
+            s.draw(at: NSPoint(x: rect.minX + m.numberWidth - size.width, y: rect.minY + ((m.lineHeight - size.height) / 2).rounded()),
+                   withAttributes: attrs)
         }
-        let marker = switch line.kind { case .added: "+"; case .removed: "−"; case .context: " " }
-        (marker as NSString).draw(at: NSPoint(x: x + 2, y: rect.minY + m.inset),
-                                  withAttributes: [.font: m.font, .foregroundColor: tint ?? NSColor.tertiaryLabelColor])
-        NSColor.separatorColor.setFill()
-        NSRect(x: x - 1, y: rect.minY, width: 1, height: rect.height).fill()
-        x += 2 * m.charWidth + 8
+        if line.kind != .context {
+            ((line.kind == .added ? "+" : "−") as NSString)
+                .draw(at: NSPoint(x: rect.minX + m.numberWidth + m.charWidth, y: rect.minY + m.inset),
+                      withAttributes: [.font: m.font, .foregroundColor: quiet])
+        }
+        let x = rect.minX + m.gutter
 
         let text = NSMutableAttributedString(string: line.text, attributes: [
             .font: m.font,
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ])
-        if let tint {
+        syntax.color(text, line: line.text)
+        // Marks the words that changed; on a line that is new almost throughout they would only add noise.
+        let marked = line.spans.reduce(0) { $0 + Int($1.len) }
+        if let tint, marked * 10 < line.text.trimmingCharacters(in: .whitespaces).utf8.count * 6 {
             for span in line.spans {
                 if let range = Self.range(of: span, in: line.text) {
-                    text.addAttribute(.backgroundColor, value: tint.withAlphaComponent(0.38), range: range)
+                    text.addAttribute(.backgroundColor, value: tint.withAlphaComponent(0.36), range: range)
                 }
             }
         }
@@ -460,7 +472,7 @@ final class HunkHeaderView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = Self.id
-        title.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        title.font = .systemFont(ofSize: 11, weight: .medium)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) // the buttons keep their size
@@ -477,13 +489,6 @@ final class HunkHeaderView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.quaternaryLabelColor.withAlphaComponent(0.12).setFill()
-        bounds.fill()
-        NSColor.separatorColor.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
-    }
 
     func configure(title text: String, buttons: [(String, () -> Void)]) {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
