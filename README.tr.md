@@ -29,6 +29,8 @@ Geçmiş, dosyaların ve diff'in üstünde ya da yanlarında bir sütunda durur.
 
 ![Açık temada geçmiş solda bir sütunda, bir commit'in diff'i sağda](docs/images/columns.png)
 
+Yapabildiklerinin tamamı, kısayollarıyla birlikte [sürüm notlarında](CHANGELOG.md) (İngilizce).
+
 ## Kurulum
 
 > **Otto yeni.** 0.1.0 sürümü hazırlanıyor. [Releases](https://github.com/ottopuslabs/otto-gui/releases)
@@ -49,47 +51,6 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 > **İmzasız derlemeler.** Sürümler Developer ID ile notarize edilene kadar macOS uygulamayı ilk
 > açılışta engeller. Homebrew cask'i karantina işaretini senin yerine kaldırır. DMG ile kurduysan
 > uygulamayı bir kez aç, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç**'ı seç.
-
-## Özellikler
-
-- **Değişiklikler:** staged / unstaged / untracked dosyalar, diff görüntüleyici; dosyanın tamamını,
-  tek bir hunk'ı ya da seçili satırları stage, unstage ve discard etme
-- **Commit:** mesaj kutusu (⌘↩), amend; hook'lar ve imzalama ayarlandığı gibi çalışır
-- **Tek ekran:** üstte commit grafiğiyle geçmiş; altında working tree (dosyalar, commit kutusu, diff) ya da
-  seçili commit (mesaj, yazar, parent'lar, dosyalar, diff). ↑/↓ ile geçmişte gezilir, ⌥⌘↩ geçmişi gizler
-- **Diff:** unified ya da split (Auto yer varsa split'i seçer), değişen kelimeler vurgulu, satır kaydırma,
-  satır numaraları yerinde kalarak yana kaydırma; 20 000 satırlık diff'lerde de akıcı
-- **Tam değişiklik:** bir commit'e çift tıkla, dosyaları ve diff'i tüm pencereyi kaplasın; Esc geri döndürür
-- **Repo'lar:** repo adına tıkla, başka bir repo'ya geç ya da yenisini ekle: klasör, clone ya da Mac'inde bulunanlar
-- **Stash:** değişiklikleri kenara al (⇧⌘S), kenar çubuğunda incele, geri getir ya da sil; hepsi geri alınabilir
-- **İki yerleşim:** geçmiş, dosyaların ve diff'in üstünde ya da yanında bir sütunda dursun (Ayarlar)
-- **Kendi editörün:** dosyaların hangi uygulamada açılacağını Ayarlar'dan, repo'ya özel olanı profilden seç
-- **Commit aksiyonları (history'de sağ tık):** bir ya da birden çok seçili commit'i cherry-pick et, branch'i
-  bir commit'e reset et (değişiklikler staged kalsın, unstaged kalsın ya da atılsın), commit'ten yeni branch.
-  Bir commit'in dosyasına sağ tıklayıp yalnızca o dosyanın değişikliğini uygula ya da dosyayı o haline döndür
-- **Değişiklikler arasında gezinme (↑/↓):** önce dosyanın içinde, bitince sonraki dosyada. F7 / ⇧F7 ve diff
-  başlığındaki oklar da aynısını yapar; dosya listesinde ⌥↑/⌥↓ doğrudan dosya atlar
-- **Profil (sol alt):** git adın ve e-postan (global ya da bu repoya özel), remote'lar, repo ayarları
-- **Arama (araç çubuğu, ⌘F):** commit'leri hash, yazar, mesaj ya da branch'e göre bulur (`sha:` `author:` `msg:`
-  `branch:` ile daraltılır); kenar çubuğu yazdıkça süzülür
-- **Geçmiş kapsamı (kenar çubuğu):** tüm branch'ler, yalnız local branch'ler ya da mevcut branch
-- **Branch'ler:** local, remote (remote başına gruplu) ve tag'ler; checkout (remote branch'ler için takip eden
-  branch açılır), oluşturma, silme; ahead/behind. Bir branch'i local bir branch'in üstüne sürükleyip merge
-  ya da rebase et
-- **Senkronizasyon:** fetch, pull (senin `pull.rebase` / `pull.ff` ayarınla), push (ilk push'ta upstream
-  ayarlanır, force with lease)
-- **Geri al (⌥⌘Z):** push ve fetch dışındaki her işlem; discard da geri alınabilir
-- **Checkpoint'ler (⇧⌘K):** bir agent'ı çalıştırmadan önce working tree'nin anlık görüntüsünü al,
-  istediğin zaman geri yükle
-- **AI commit mesajı (⌥⌘G):** staged diff'ten, reponun kendi üslubuyla yazılır
-- **AI conflict çözümü:** her conflict bölgesi için açıklama ve güven düzeyiyle bir öneri; her dosyayı
-  stage edilmeden önce sen gözden geçirirsin. "Resolve All" tüm dosyalar için öneri hazırlar.
-- **Merge ve rebase:** branch menüsünden başlatılır; conflict'ler bölge bölge gösterilir, Continue / Abort
-- **Worktree'ler:** toolbar'daki Worktrees menüsünden her agent görevi için ayrı checkout; her biri kendi
-  penceresinde açılır, pencereler sekmelere birleşebilir
-- **Ayarlar (⌘,):** tercih edilen agent, commit-graph bakımı; Repository menüsü: AI aç/kapat, `.ottoignore`
-- **Canlı yenileme:** arayüz dosya ve ref değişikliklerini izler (örneğin repoda çalışan bir AI agent);
-  build çıktısı gibi git'in yok saydığı dosyalar atlanır
 
 ## AI ve gizlilik
 

@@ -6,31 +6,50 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## 0.1.0
 
-First release.
+The first release of Otto, a fast, native Git client for the Mac, made for working alongside AI coding agents.
 
-- One screen: history with a commit graph, and the working tree or the selected commit's files and diff below it, or beside it (Settings)
-- Glass panels over a translucent window; code sits on a solid sheet so it stays easy to read
-- A native toolbar in separate glass groups: repository and branch, sync, undo with checkpoints and worktrees, search; it shows what is running and what just finished, and in full screen the way out
-- Sidebar: history scope, branches and tags, and your git profile (name, email, remotes, settings) at the bottom
-- Right-click a commit: cherry-pick it (or several selected ones), reset the branch to it (soft, mixed, hard), new branch from it; double-click fills the window with its full change, and Esc or the back button returns
-- Right-click a commit's file: apply only that file's change, or restore the file as it was in the commit
-- Diffs scroll sideways with the line numbers kept in place, both sides of a split together
-- Otto's own look: monochrome, in black and white that follow light and dark mode, with a one-eyed octopus whose arms are branches, on a graphite icon; colour is kept for meaning only (diff, file status, graph lanes and the refs on them)
-- Code in colour: keywords, strings, types and comments, with one line number per line and the place in the file above each hunk
-- Diff viewer with unified and split views (Auto picks split when there is room), word highlights and line wrapping; smooth on huge diffs
-- The history shrinks while you read a diff or write a commit and comes back when you return to it; it never grows taller than its rows
-- Stage, unstage and discard files, hunks or selected lines; live refresh while an agent works
-- Commit with summary and description, amend
-- Search commits by hash, author, message or branch; filter branches and tags
+### Review changes
+
+- **One screen:** the history with its commit graph; below or beside it the working tree, or the selected commit with its message, files and diff
+- **Walk the changes with ↑ and ↓**, through a file and on to the next one. F7 / ⇧F7 and the arrows above the diff do the same; ⌥↑ / ⌥↓ in the file list skip to the next file
+- **Unified or split diffs** in colour, with the changed words marked, line wrapping, and line numbers that stay in place when you scroll sideways
+- **Double-click a commit** to fill the window with its full change; Esc goes back
+- **Live:** the window follows the repository while an agent works in it, and leaves git-ignored files out
+
+### Stage and commit
+
+- Stage, unstage and discard files, hunks or single lines
+- Commit with a summary and a description (⌘↩), or amend; hooks and signing run as configured
+- A message you started is kept while you look at commits or other repositories
+- **Stashes** (⇧⌘S): set everything or one file aside, see what is in each stash, then pop, apply or delete it
+
+### AI, with the account you already have
+
+- **Commit messages** (⌥⌘G) from the staged changes, in your repository's style
+- **Conflicts:** a proposal for each one, with its reasons and how sure it is. You look at every file before it is staged
+- Runs through your installed Claude Code or Codex CLI. There is no API key to enter, and Otto never reads a token
+- Files with secrets are never sent. `.ottoignore` adds your own, and AI can be turned off per repository
+
+### History and branches
+
 - History of all branches, local branches only, or the current branch
-- Branches: local, remote (per remote) and tags; checkout, create, delete; drag a branch onto another to merge or rebase
-- Fetch, pull, push (force with lease)
-- Undo for every local operation, and checkpoints of the working tree
-- AI commit messages and AI conflict resolution through the installed `claude` / `codex` CLI
-- Per-repository AI switch, `.ottoignore` and a built-in deny list for secrets
-- Stash all changes or one file, see what is in each stash in the sidebar, and pop, apply or delete it
-- Repositories: click the name at the top of the sidebar to switch or add one; add a folder (drop it in, or let Otto create a repository there), clone an address, or pick one found on this Mac, also on first launch
-- A commit message you started is kept while you look at commits or other repositories
-- Open files in the editor you choose in Settings, or in a different one per repository
-- Worktrees, one window per repository, Settings
-- Universal DMG and Homebrew cask
+- **Search** (⌘F) by hash, author, message or branch; `sha:` `author:` `msg:` `branch:` narrow it
+- **Right-click a commit** to cherry-pick it (or several), reset the branch to it, or start a branch there; right-click one of its files to apply only that change, or to restore the file
+- Local and remote branches and tags: check out, create, delete. Drag a branch onto another to merge or rebase
+- Fetch, pull and push (force with lease)
+- Merge and rebase with a view for conflicts, each with both sides and an editable result
+
+### Room for mistakes
+
+- **Undo** (⌥⌘Z) for everything but push and fetch, discarded changes included
+- **Checkpoints** (⇧⌘K) of the working tree, to take before letting an agent loose
+- **Worktrees:** a separate checkout per task, each in its own window or tab
+
+### Made to fit
+
+- The history above the files and diff, or in a column beside them; light and dark
+- Add a repository by folder, by address, or from the ones found on your Mac
+- Open files in the editor you choose, also a different one per repository
+- Your git name, email and remotes, for all repositories or only this one
+
+Needs macOS 14 or later, on Apple silicon or Intel. This build isn't notarized yet: open it once, then choose **System Settings → Privacy & Security → Open Anyway**. Homebrew does that for you.
