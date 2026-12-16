@@ -117,7 +117,7 @@ Rust (stable) ve Xcode 26+ gerekir.
 ```sh
 ./scripts/build-core.sh        # Rust core → App/OttoCoreFFI.xcframework + Swift bağlamaları
 swift run --package-path App   # ya da: open App/Package.swift
-cargo test                     # core testleri (macOS, Linux, Windows)
+cargo test                     # core testleri
 ./scripts/package.sh           # build/Otto.app + build/Otto-<sürüm>.dmg
 ```
 
