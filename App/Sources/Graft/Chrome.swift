@@ -11,12 +11,10 @@ struct Controls: ToolbarContent {
     let fullScreen: Bool
     /// Set while a commit or file fills the window: goes back to the history.
     let back: (() -> Void)?
-    /// The sidebar then shows the way out of full screen, in the window buttons' place.
-    let sidebarShown: Bool
 
     var body: some ToolbarContent {
         // The window buttons are hidden in full screen until the pointer finds the top edge.
-        if fullScreen, !sidebarShown { ToolbarItem(placement: .navigation) { ExitFullScreenButton() } }
+        if fullScreen { ToolbarItem(placement: .navigation) { ExitFullScreenButton() } }
         if let back {
             ToolbarItem(placement: .navigation) {
                 Button("Back to History", systemImage: "chevron.left", action: back)

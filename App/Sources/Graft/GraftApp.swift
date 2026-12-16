@@ -405,7 +405,6 @@ struct RepoView: View {
     @State private var hardReset: String?
     @State private var searching = false
     @State private var fullScreen = false
-    @State private var sidebar = NavigationSplitViewVisibility.all
 
     var body: some View {
         panes
@@ -453,15 +452,9 @@ struct RepoView: View {
     }
 
     private var panes: some View {
-        NavigationSplitView(columnVisibility: $sidebar) {
+        NavigationSplitView {
             Sidebar(model: model) { newBranchStart = .some($0) }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
-                .toolbar {
-                    if fullScreen, sidebar != .detailOnly {
-                        ToolbarItem { ExitFullScreenButton() }
-                        if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
-                    }
-                }
         } detail: {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -470,8 +463,7 @@ struct RepoView: View {
                 .toolbar {
                     Controls(model: model, newBranch: { newBranchStart = .some(nil) },
                              addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
-                             back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
-                             sidebarShown: sidebar != .detailOnly)
+                             back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil)
                 }
                 .searchable(text: $model.query, isPresented: $searching, placement: .toolbar,
                             prompt: "Commits, branches, authors")
