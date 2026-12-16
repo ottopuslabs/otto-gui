@@ -37,12 +37,13 @@ Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex 
   diff) or the selected commit (message, author, parents, files, diff). ↑/↓ walks the history, ⌥⌘↩ hides it
 - **Diff:** unified or split (Auto picks split when there is room), changed words highlighted, line
   wrapping, sideways scrolling with the line numbers kept in place; smooth on 20 000-line diffs
-- **Commit window:** double-click a commit to open its files and diff in a window of its own
+- **Full change:** double-click a commit to fill the window with its files and diff; Esc goes back
+- **Your editor:** choose the app files open in (Settings), or a different one per repository (profile)
 - **Commit actions (right-click in the history):** cherry-pick one or several selected commits, reset the
   branch to a commit (keep changes staged, keep them unstaged, or discard them), new branch from a commit.
   Right-click a file of a commit to apply only that file's change, or restore the file as it was there
 - **Profile (bottom left):** your git name and email (global or for this repository), remotes, repository settings
-- **Search (island, ⌘F):** commits by hash, author, message or branch (`sha:` `author:` `msg:` `branch:`
+- **Search (toolbar, ⌘F):** commits by hash, author, message or branch (`sha:` `author:` `msg:` `branch:`
   narrow it); the sidebar filters as you type
 - **History scope (sidebar):** all branches, local branches only, or the current branch
 - **Branches:** local, remote (grouped per remote) and tags; checkout (remote branches get a tracking branch),

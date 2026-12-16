@@ -37,12 +37,13 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
   seçili commit (mesaj, yazar, parent'lar, dosyalar, diff). ↑/↓ ile geçmişte gezilir, ⌥⌘↩ geçmişi gizler
 - **Diff:** unified ya da split (Auto yer varsa split'i seçer), değişen kelimeler vurgulu, satır kaydırma,
   satır numaraları yerinde kalarak yana kaydırma; 20 000 satırlık diff'lerde de akıcı
-- **Commit penceresi:** bir commit'e çift tıkla, dosyaları ve diff'i kendi penceresinde açılsın
+- **Tam değişiklik:** bir commit'e çift tıkla, dosyaları ve diff'i tüm pencereyi kaplasın; Esc geri döndürür
+- **Kendi editörün:** dosyaların hangi uygulamada açılacağını Ayarlar'dan, repo'ya özel olanı profilden seç
 - **Commit aksiyonları (history'de sağ tık):** bir ya da birden çok seçili commit'i cherry-pick et, branch'i
   bir commit'e reset et (değişiklikler staged kalsın, unstaged kalsın ya da atılsın), commit'ten yeni branch.
   Bir commit'in dosyasına sağ tıklayıp yalnızca o dosyanın değişikliğini uygula ya da dosyayı o haline döndür
 - **Profil (sol alt):** git adın ve e-postan (global ya da bu repoya özel), remote'lar, repo ayarları
-- **Arama (ada, ⌘F):** commit'leri hash, yazar, mesaj ya da branch'e göre bulur (`sha:` `author:` `msg:`
+- **Arama (araç çubuğu, ⌘F):** commit'leri hash, yazar, mesaj ya da branch'e göre bulur (`sha:` `author:` `msg:`
   `branch:` ile daraltılır); kenar çubuğu yazdıkça süzülür
 - **Geçmiş kapsamı (kenar çubuğu):** tüm branch'ler, yalnız local branch'ler ya da mevcut branch
 - **Branch'ler:** local, remote (remote başına gruplu) ve tag'ler; checkout (remote branch'ler için takip eden

@@ -20,7 +20,7 @@ struct BranchList: View {
     }
 
     var body: some View {
-        // New branches: the branch menu in the island, a commit's or branch's context menu, ⇧⌘N.
+        // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
         Section("Local") {
             ForEach(model.branches.filter { !$0.remote && shown($0.name) }, id: \.name) { row($0) }
         }

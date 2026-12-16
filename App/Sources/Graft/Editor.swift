@@ -1,0 +1,63 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Which app opens files: the repository's own choice, else the one in Settings, else macOS's
+/// default for the file type.
+enum Editor {
+    static let key = "editor"
+
+    /// macOS can't list code editors (asked for source code it offers Numbers and Notes, and leaves
+    /// out JetBrains apps), so known ones are looked up; "Other…" takes any app.
+    private static let known = [
+        "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.sublimetext.4", "com.apple.dt.Xcode",
+        "com.panic.Nova", "com.jetbrains.rider", "com.jetbrains.rustrover", "com.jetbrains.intellij", "com.jetbrains.intellij.ce",
+        "com.jetbrains.WebStorm", "com.jetbrains.pycharm", "com.jetbrains.pycharm.ce", "com.jetbrains.goland", "com.jetbrains.CLion",
+        "com.jetbrains.PhpStorm", "com.jetbrains.rubymine", "com.google.android.studio", "com.barebones.bbedit",
+        "org.vim.MacVim", "com.apple.TextEdit",
+    ]
+
+    static var installed: [String] {
+        known.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)?.path }
+    }
+
+    static func name(_ app: String) -> String { FileManager.default.displayName(atPath: app).replacingOccurrences(of: ".app", with: "") }
+
+    /// `app` is the repository's choice; empty means the app-wide one.
+    static func open(_ file: URL, with app: String) {
+        let app = app.isEmpty ? UserDefaults.standard.string(forKey: key) ?? "" : app
+        guard !app.isEmpty else { NSWorkspace.shared.open(file); return }
+        NSWorkspace.shared.open([file], withApplicationAt: URL(fileURLWithPath: app), configuration: .init()) { _, error in
+            if let error { DispatchQueue.main.async { _ = NSAlert(error: error).runModal() } }
+        }
+    }
+
+    @MainActor static func browse() -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Choose"
+        return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+}
+
+/// Installed editors, plus "Other…" for any app.
+struct EditorPicker: View {
+    let title: String
+    /// What the empty choice means here.
+    let fallback: String
+    @Binding var app: String
+
+    var body: some View {
+        let apps = Editor.installed
+        Picker(title, selection: Binding(get: { app }, set: { choice in
+            if choice != "other" { app = choice } else if let picked = Editor.browse() { app = picked }
+        })) {
+            Text(fallback).tag("")
+            Divider()
+            ForEach(apps.contains(app) || app.isEmpty ? apps : apps + [app], id: \.self) { Text(Editor.name($0)).tag($0) }
+            Divider()
+            Text("Other…").tag("other")
+        }
+    }
+}

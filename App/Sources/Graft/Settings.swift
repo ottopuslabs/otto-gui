@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("preferredAgent") private var preferredAgent = "Claude"
     @AppStorage("maintenance") private var maintenance = true
     @AppStorage("autoHistory") private var autoHistory = true
+    @AppStorage(Editor.key) private var editor = ""
     @State private var found: [AgentKind]?
 
     var body: some View {
@@ -26,6 +27,11 @@ struct SettingsView: View {
                         }
                     }
                     Text("Graft runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Editor") {
+                    EditorPicker(title: "Open files in", fallback: "Automatic (by file type)", app: $editor)
+                    Text("A repository can use another one: click your name at the bottom of the sidebar.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Layout") {
@@ -57,7 +63,7 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
-        .frame(width: 480, height: 440)
+        .frame(width: 480, height: 520)
         .task { found = await Task.detached { availableAgents() }.value }
     }
 }

@@ -24,6 +24,9 @@ struct LogView: NSViewRepresentable {
     var onFocus: () -> Void = {}
     /// The branch commits are cherry-picked onto / reset; shown in the menu.
     var branch = ""
+    /// Which refs are tags and remote branches; the rest are local branches.
+    var tags: Set<String> = []
+    var remotes: Set<String> = []
     var act: (CommitAction) -> Void = { _ in }
     let select: (HistorySelection) -> Void
 
@@ -54,9 +57,11 @@ struct LogView: NSViewRepresentable {
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
         context.coordinator.table = table
-        // Start with the keyboard in the history (↑/↓), not in the island's search field.
+        // Start with the keyboard in the history (↑/↓), not in the search field.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak table] in
-            if let table, let window = table.window, !(window.firstResponder is NSTableView) { window.makeFirstResponder(table) }
+            guard let table, let window = table.window else { return }
+            window.initialFirstResponder = table
+            if !(window.firstResponder is NSTableView) { window.makeFirstResponder(table) }
         }
 
         let scroll = NSScrollView()
@@ -81,7 +86,8 @@ struct LogView: NSViewRepresentable {
                 if let table, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
             }
         }
-        if c.rows != rows || c.uncommitted != uncommitted {
+        if c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes {
+            (c.tags, c.remotes) = (tags, remotes)
             c.rows = rows
             c.uncommitted = uncommitted
             let lanes = rows.map { r in ([r.col] + r.top.map(\.from) + r.bottom.map(\.to)).max() ?? 0 }.max() ?? 0
@@ -116,11 +122,17 @@ struct LogView: NSViewRepresentable {
         var compact = false
         var act: (CommitAction) -> Void = { _ in }
         var branch = ""
+        var tags: Set<String> = []
+        var remotes: Set<String> = []
         weak var table: NSTableView?
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count + 1 }
 
-        func tableViewSelectionDidChange(_ notification: Notification) {
+        /// With the mouse, "did change" waits for the button to come up; this follows the press, like ↑/↓.
+        func tableViewSelectionIsChanging(_ notification: Notification) { follow() }
+        func tableViewSelectionDidChange(_ notification: Notification) { follow() }
+
+        private func follow() {
             guard !syncing, let table else { return }
             // With several rows selected the detail follows the one clicked last.
             let i = table.selectedRowIndexes.contains(table.clickedRow) ? table.clickedRow : table.selectedRow
@@ -154,7 +166,7 @@ struct LogView: NSViewRepresentable {
                 item.representedObject = ActionBox(action)
                 return item
             }
-            menu.addItem(item("Open in New Window", .open(row.id)))
+            menu.addItem(item("Show Full Change", .open(row.id)))
             menu.addItem(.separator())
             menu.addItem(item(picked.count == 1 ? "Cherry-pick Commit\(onto)" : "Cherry-pick \(picked.count) Commits\(onto)",
                               .cherryPick(picked)))
@@ -182,6 +194,16 @@ struct LogView: NSViewRepresentable {
         @objc private func copyID(_ sender: NSMenuItem) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(sender.representedObject as? String ?? "", forType: .string)
+        }
+
+        /// How many chips fit depends on the width.
+        func tableViewColumnDidResize(_ notification: Notification) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let table = self.table else { return }
+                let visible = table.rows(in: table.visibleRect)
+                let withRefs = IndexSet((visible.location..<NSMaxRange(visible)).filter { $0 > 0 && $0 <= self.rows.count && !self.rows[$0 - 1].refs.isEmpty })
+                table.reloadData(forRowIndexes: withRefs, columnIndexes: [table.column(withIdentifier: .init("summary"))])
+            }
         }
 
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { MonoRowView() }
@@ -233,17 +255,42 @@ struct LogView: NSViewRepresentable {
 
         private func summary(_ r: LogRow) -> NSAttributedString {
             let s = NSMutableAttributedString()
-            for name in r.refs {
-                s.append(.init(string: " \(name) ", attributes: [
-                    .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
-                    // Branches: ink with paper text; tags: a light grey chip.
-                    .foregroundColor: name.hasPrefix("v") ? NSColor.labelColor : NSColor.graftOnAccent,
-                    .backgroundColor: name.hasPrefix("v") ? NSColor.quaternaryLabelColor : NSColor.graftAccent,
-                ]))
+            // Chips take up to 60% of the column, so the commit's title stays readable; "+2" stands for
+            // the rest, which the details below list in full.
+            var room = (table?.tableColumn(withIdentifier: .init("summary"))?.width ?? 420) * 0.6
+            for (i, name) in r.refs.enumerated() {
+                let (fill, ink) = NSColor.chip(tags.contains(name) ? .tag : remotes.contains(name) ? .remote : .local, lane: r.col)
+                let ref = chip(name, fill: fill, ink: ink)
+                room -= ref.bounds.width + 4
+                if i > 0, room < 0 {
+                    s.append(.init(attachment: chip("+\(r.refs.count - i)", fill: .quaternaryLabelColor, ink: .labelColor)))
+                    s.append(.init(string: " "))
+                    break
+                }
+                s.append(.init(attachment: ref))
                 s.append(.init(string: " "))
             }
             s.append(.init(string: r.summary, attributes: r.isHead ? [.font: NSFont.boldSystemFont(ofSize: 0)] : [:]))
             return s
+        }
+
+        /// A ref as a capsule, like RefBadge.
+        private func chip(_ name: String, fill: NSColor, ink: NSColor) -> NSTextAttachment {
+            let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+            let text = (name as NSString).size(withAttributes: [.font: font])
+            let size = NSSize(width: ceil(text.width) + 14, height: 16)
+            let image = NSImage(size: size, flipped: false) { rect in // drawn per appearance, so light and dark both fit
+                fill.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+                (name as NSString).draw(at: NSPoint(x: 7, y: (rect.height - text.height) / 2),
+                                        withAttributes: [.font: font, .foregroundColor: ink])
+                return true
+            }
+            image.accessibilityDescription = name
+            let chip = NSTextAttachment()
+            chip.image = image
+            chip.bounds = NSRect(x: 0, y: -4, width: size.width, height: size.height)
+            return chip
         }
 
         private func text(_ table: NSTableView, _ id: String, _ value: NSAttributedString) -> NSView {
@@ -254,7 +301,12 @@ struct LogView: NSViewRepresentable {
                 f.lineBreakMode = .byTruncatingTail
                 return f
             }()
-            field.attributedStringValue = value
+            // An attributed string ignores the field's own line break mode and would wrap out of the row.
+            let line = NSMutableAttributedString(attributedString: value)
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+            field.attributedStringValue = line
             return field
         }
     }
@@ -263,9 +315,6 @@ struct LogView: NSViewRepresentable {
 /// Draws one row of the commit graph from LogRow's col/top/bottom edges (see core/src/graph.rs).
 final class GraphCell: NSView {
     static let laneWidth: CGFloat = 14
-    // The first lane (usually the main line) is ink; the others keep hues so lanes stay apart.
-    private static let colors: [NSColor] = [.graftAccent, .systemOrange, .systemBlue, .systemPink, .systemPurple,
-                                            .systemTeal, .systemYellow, .systemRed]
     var row: LogRow? { didSet { needsDisplay = true } }
     /// Drawn instead of a commit when `row` is nil: the working tree, above HEAD.
     var workingTreeLane: UInt32 = 0
@@ -277,7 +326,7 @@ final class GraphCell: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let h = bounds.height, mid = h / 2
         func x(_ lane: UInt32) -> CGFloat { CGFloat(lane) * Self.laneWidth + Self.laneWidth / 2 + 4 }
-        func color(_ lane: UInt32) -> CGColor { Self.colors[Int(lane) % Self.colors.count].cgColor }
+        func color(_ lane: UInt32) -> CGColor { NSColor.lane(lane).cgColor }
         guard let row else {
             let cx = x(workingTreeLane)
             ctx.setStrokeColor(NSColor.secondaryLabelColor.cgColor)
@@ -328,7 +377,7 @@ final class MonoRowView: NSTableRowView {
     override var isEmphasized: Bool { get { false } set {} }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.labelColor.withAlphaComponent(0.13).setFill()
+        NSColor.labelColor.withAlphaComponent(0.16).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 1), xRadius: 5, yRadius: 5).fill()
     }
 }

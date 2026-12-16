@@ -59,7 +59,7 @@ struct DetailPane: View {
     @ViewBuilder private var diff: some View {
         if model.history != .uncommitted {
             if let diff = model.commitDiff, let file = model.commitFile {
-                DiffView(diff: diff, path: file.path, row: nil, workdir: model.repo?.workdir(),
+                DiffView(diff: diff, path: file.path, row: nil, openInEditor: { model.openInEditor(file.path) },
                          onHunk: { _, _, _ in }, onFocus: { model.reading = true })
             } else if model.commit != nil, model.commitFiles.isEmpty {
                 ContentUnavailableView("No file changes", systemImage: "doc")
@@ -69,7 +69,7 @@ struct DetailPane: View {
         } else if let row = model.selected, row.kind == .conflicted {
             ConflictView(model: model, path: row.path).id(row.path)
         } else if let diff = model.diff, let row = model.selected {
-            DiffView(diff: diff, path: row.path, row: row, workdir: model.repo?.workdir(),
+            DiffView(diff: diff, path: row.path, row: row, openInEditor: { model.openInEditor(row.path) },
                      onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true })
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
@@ -185,8 +185,8 @@ struct CommitHeader: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(summary).font(.headline).textSelection(.enabled)
                 if !commit.refs.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(commit.refs, id: \.self) { RefBadge(name: $0) }
+                    Flow(spacing: 4) {
+                        ForEach(commit.refs, id: \.self) { RefBadge(name: $0, colors: model.chip($0, on: commit.id)) }
                     }
                 }
                 if !body.isEmpty {
@@ -241,13 +241,43 @@ struct CommitHeader: View {
 /// A branch or tag name on a commit.
 struct RefBadge: View {
     let name: String
+    let colors: (fill: NSColor, text: NSColor)
     var body: some View {
         Text(name)
             .font(.caption.weight(.semibold))
-            .padding(.horizontal, 5)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(name)
+            .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .foregroundStyle(name.hasPrefix("v") ? Color.primary : Color.graftOnAccent)
-            .background(name.hasPrefix("v") ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.graftAccent), in: Capsule())
+            .foregroundStyle(Color(nsColor: colors.text))
+            .background(Color(nsColor: colors.fill), in: Capsule())
+    }
+}
+
+/// Lays views out like words: the next line starts when one doesn't fit. None gets wider than the line.
+struct Flow: Layout {
+    let spacing: CGFloat
+
+    private func frames(_ width: CGFloat, _ views: Subviews) -> [CGRect] {
+        var (x, y, line) = (CGFloat(0), CGFloat(0), CGFloat(0))
+        return views.map { view in
+            let size = view.sizeThatFits(.init(width: min(view.sizeThatFits(.unspecified).width, width), height: nil))
+            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + spacing, 0) }
+            defer { (x, line) = (x + size.width + spacing, max(line, size.height)) }
+            return CGRect(origin: CGPoint(x: x, y: y), size: size)
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let all = frames(proposal.width ?? .infinity, subviews)
+        return CGSize(width: all.map(\.maxX).max() ?? 0, height: all.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(bounds.width, subviews)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
+        }
     }
 }
 
@@ -295,8 +325,12 @@ struct SplitHandle: View {
     }
 }
 
-/// The window's backdrop: the desktop, blurred, behind every panel.
-struct WindowBackdrop: NSViewRepresentable {
+/// The window's backdrop: a hint of the desktop, blurred, under the canvas colour.
+struct WindowBackdrop: View {
+    var body: some View { Blur().overlay(Color(nsColor: .graftCanvas)) }
+}
+
+private struct Blur: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .underWindowBackground
@@ -312,17 +346,18 @@ extension View {
     /// History, file list, commit box: Liquid Glass on macOS 26 and later, a material before.
     @ViewBuilder func glassPanel(_ radius: CGFloat = 14) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let filled = background(Color(nsColor: .graftPanel)).clipShape(shape)
         if #available(macOS 26, *) {
-            clipShape(shape).glassEffect(.regular, in: shape)
+            filled.glassEffect(.regular, in: shape)
         } else {
-            clipShape(shape).background(.regularMaterial, in: shape)
+            filled.background(.regularMaterial, in: shape)
         }
     }
 
     /// The code: the one opaque surface in the window, so text never sits on blur.
     func paperSheet(_ radius: CGFloat = 14) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(Color(nsColor: .textBackgroundColor))
+        return background(Color(nsColor: .graftPaper))
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.5)))
             .shadow(color: .black.opacity(0.16), radius: 12, y: 4)

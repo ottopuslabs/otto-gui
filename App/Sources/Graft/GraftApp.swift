@@ -5,6 +5,9 @@ import SwiftUI
 @main
 struct GraftApp: App {
     init() {
+        // Monochrome: selections and focus rings in graphite instead of the system's blue. For this app
+        // only, and before AppKit reads it.
+        UserDefaults.standard.set(-1, forKey: "AppleAccentColor")
         // Needed when launched via `swift run` without an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()
@@ -14,10 +17,9 @@ struct GraftApp: App {
         // One repository (or worktree) per window; macOS merges windows into tabs on request.
         // A window opened without a path (first launch, ⌘N) shows the last repository.
         WindowGroup(for: String.self) { $path in RepoView(path: path) }
-            .windowStyle(.hiddenTitleBar) // the island replaces the toolbar
+            .windowToolbarStyle(.unified(showsTitle: false)) // the toolbar names the repository itself
+            .defaultSize(width: 1280, height: 840)
             .commands { RepositoryCommands() }
-        WindowGroup("Commit", id: "commit", for: CommitRef.self) { $ref in CommitWindow(ref: ref) }
-            .defaultSize(width: 1300, height: 820)
         Settings { SettingsView() }
     }
 }
@@ -83,7 +85,7 @@ final class RepoModel {
     var picking = false
     /// Name of the running network operation, if any.
     var busy: String?
-    /// The operation that just finished, shown briefly in the island.
+    /// The operation that just finished, shown briefly in the toolbar.
     var notice: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
     var agents: [AgentKind] = []
@@ -196,17 +198,22 @@ final class RepoModel {
         }
     }
 
-    /// Opens .graftignore in the default editor, creating it with a comment if needed.
+    func openInEditor(_ path: String) {
+        guard let repo else { return }
+        Editor.open(URL(fileURLWithPath: repo.workdir()).appending(path: path), with: (try? repo.editor()) ?? "")
+    }
+
+    /// Opens .graftignore in the editor, creating it with a comment if needed.
     func editGraftignore() {
         guard let repo else { return }
         let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".graftignore")
         if !FileManager.default.fileExists(atPath: url.path) {
             try? "# Files Graft never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
         }
-        NSWorkspace.shared.open(url)
+        openInEditor(".graftignore")
     }
 
-    /// Shows what just happened in the island for a few seconds.
+    /// Shows what just happened in the toolbar for a few seconds.
     func announce(_ text: String?) {
         guard let text else { return }
         notice = text
@@ -358,6 +365,13 @@ final class RepoModel {
         }
     }
 
+    /// Where a ref's chip gets its colour, for a commit shown outside the history.
+    func chip(_ ref: String, on commit: String) -> (fill: NSColor, text: NSColor) {
+        let kind: RefGlyph.Kind = tags.contains { $0.name == ref } ? .tag
+            : branches.contains { $0.remote && $0.name == ref } ? .remote : .local
+        return NSColor.chip(kind, lane: log.first { $0.id == commit }?.col ?? 0)
+    }
+
     func loadMoreLog() {
         guard let repo, !logLoading, !logDone else { return }
         logLoading = true
@@ -382,37 +396,19 @@ struct RepoView: View {
     @AppStorage("historyHeight") private var historyHeight = 260.0
     /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
     @AppStorage("autoHistory") private var autoHistory = true
-    /// Hides the history so files and diff get the whole window (⌥⌘↩).
+    /// Hides the history so files and diff get the whole window: a double-clicked commit, or ⌥⌘↩.
+    /// In this window, so there is one at a time and Back or Esc returns.
     @State private var focusDetail = false
     /// Non-nil while the New Branch sheet is open; the inner value is the start point (nil = HEAD).
     @State private var newBranchStart: String??
     /// A hard reset waiting for confirmation.
     @State private var hardReset: String?
-    @State private var sidebar = NavigationSplitViewVisibility.all
+    @State private var searching = false
     @State private var fullScreen = false
-    @Environment(\.openWindow) private var openWindow
+    @State private var sidebar = NavigationSplitViewVisibility.all
 
     var body: some View {
-        // The island spans the window's top, starting right after the window buttons (at the edge in
-        // full screen, where they are hidden); sidebar and content sit below it.
-        VStack(spacing: 0) {
-            Island(model: model, sidebar: $sidebar, newBranch: { newBranchStart = .some(nil) },
-                   addWorktree: { addingWorktree = true }, fullScreen: fullScreen)
-                .padding(.leading, fullScreen ? 10 : 80)
-                .padding(.trailing, 10)
-                .padding(.top, fullScreen ? 10 : 6)
-            NavigationSplitView(columnVisibility: $sidebar) {
-                Sidebar(model: model) { newBranchStart = .some($0) }
-                    .navigationSplitViewColumnWidth(min: 200, ideal: 240)
-                    .toolbar(removing: .sidebarToggle)
-            } detail: {
-                content
-                    .padding([.horizontal, .bottom], 10)
-                    .padding(.top, 8)
-                    .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
-            }
-        }
-        .ignoresSafeArea(.container, edges: .top)
+        panes
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(fullScreen: $fullScreen) }
         .tint(.graftAccent)
@@ -425,6 +421,7 @@ struct RepoView: View {
             Button("") { newBranchStart = .some(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).hidden()
             Button("") { model.picking = true }.keyboardShortcut("o").hidden()
             Button("") { model.refresh() }.keyboardShortcut("r").hidden()
+            Button("") { searching = true }.keyboardShortcut("f").hidden()
         }
         .sheet(isPresented: Binding(get: { newBranchStart != nil }, set: { if !$0 { newBranchStart = nil } })) {
             let start = newBranchStart ?? nil
@@ -448,17 +445,48 @@ struct RepoView: View {
         .fileImporter(isPresented: $model.picking, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { model.open(url.path) }
         }
-        .onAppear {
+        .onChange(of: path, initial: true) { // a restored window gets its path after it appears
             if let p = path ?? UserDefaults.standard.string(forKey: "lastRepo") { model.open(p) }
         }
         .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
         .focusedSceneValue(\.repoModel, model)
     }
 
+    private var panes: some View {
+        NavigationSplitView(columnVisibility: $sidebar) {
+            Sidebar(model: model) { newBranchStart = .some($0) }
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+                .toolbar {
+                    if fullScreen, sidebar != .detailOnly {
+                        ToolbarItem { ExitFullScreenButton() }
+                        if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
+                    }
+                }
+        } detail: {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding([.horizontal, .bottom], 10)
+                .navigationTitle(model.repo.map { URL(fileURLWithPath: $0.workdir()).lastPathComponent } ?? "Graft")
+                .toolbar {
+                    Controls(model: model, newBranch: { newBranchStart = .some(nil) },
+                             addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
+                             back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
+                             sidebarShown: sidebar != .detailOnly)
+                }
+                .searchable(text: $model.query, isPresented: $searching, placement: .toolbar,
+                            prompt: "Commits, branches, authors")
+        }
+        // In full screen the toolbar is a window of its own, grey unless told otherwise.
+        .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .graftCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
+        .toolbarBackground(fullScreen ? .visible : .hidden, for: .windowToolbar)
+        .onChange(of: model.query) { focusDetail = false } // results show in the history
+    }
+
     private func act(_ action: CommitAction) {
         switch action {
         case let .open(id):
-            if let repo = model.repo { openWindow(value: CommitRef(repo: repo.workdir(), id: id)) }
+            model.history = .commit(id)
+            withAnimation(.snappy) { focusDetail = true }
         case let .cherryPick(ids): model.perform { try $0.cherryPick(ids: ids) }
         case let .reset(id, .hard): hardReset = id
         case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
@@ -483,7 +511,9 @@ struct RepoView: View {
                 if !focusDetail {
                     LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
                             compact: compact, loadMore: model.results == nil ? model.loadMoreLog : {},
-                            onFocus: { model.reading = false }, branch: model.branch, act: act) { model.history = $0 }
+                            onFocus: { model.reading = false }, branch: model.branch,
+                            tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
+                            act: act) { model.history = $0 }
                         // Never taller than its rows (a young repo leaves no blank panel), and always
                         // leaving the files, commit box and diff at least 340 points.
                         .frame(height: max(120, min(compact ? 150 : historyHeight,
@@ -498,37 +528,6 @@ struct RepoView: View {
             }
             .animation(.snappy(duration: 0.25), value: compact)
         }
-    }
-}
-
-/// A commit opened on its own (double-click in the history): details and files beside the diff.
-struct CommitRef: Codable, Hashable {
-    var repo: String
-    var id: String
-}
-
-struct CommitWindow: View {
-    let ref: CommitRef?
-    @State private var model = RepoModel()
-
-    var body: some View {
-        DetailPane(model: model)
-            .padding(10)
-            .background { WindowBackdrop().ignoresSafeArea() }
-            .tint(.graftAccent)
-            .navigationTitle(model.commit.map { splitMessage($0.message).0 } ?? "Commit")
-            .navigationSubtitle(ref.map { String($0.id.prefix(8)) } ?? "")
-            .frame(minWidth: 900, minHeight: 500)
-            .onAppear {
-                guard let ref else { return }
-                model.open(ref.repo, remember: false)
-                model.history = .commit(ref.id)
-            }
-            .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
-                Button("OK") { model.alert = nil }
-            } message: {
-                Text(model.alert ?? "")
-            }
     }
 }
 

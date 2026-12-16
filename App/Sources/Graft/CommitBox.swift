@@ -85,7 +85,7 @@ struct CommitBox: View {
 
     private var field: some View {
         RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .textBackgroundColor))
+            .fill(Color(nsColor: .graftPaper))
             .strokeBorder(Color(nsColor: .separatorColor))
     }
 
