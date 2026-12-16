@@ -112,25 +112,42 @@ struct Sidebar: View {
     @State private var profile = false
 
     var body: some View {
-        List(selection: Binding<LogScope?>(get: { model.scope }, set: { if let s = $0 { model.scope = s } })) {
+        List {
             if model.repo != nil {
                 Section("History") {
-                    Text("All Branches").tag(LogScope.all)
-                    Text("Local Branches").tag(LogScope.local)
-                    Text("Current Branch").tag(LogScope.current)
+                    scope("All Branches", .all)
+                    scope("Local Branches", .local)
+                    scope("Current Branch", .current)
                 }
                 BranchList(model: model, newBranch: newBranch)
             }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if model.repo != nil { RepoMenu(model: model).padding(.horizontal, 8).padding(.bottom, 4) }
+            if model.repo != nil { RepoMenu(model: model).padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 6) } // in line with the panels beside it
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
                 .padding(8)
         }
         .sheet(isPresented: $profile) { ProfileSheet(model: model) }
+    }
+
+    /// A history scope. Drawn here, not by the list's selection, to be a capsule like the toolbar's groups.
+    private func scope(_ title: String, _ scope: LogScope) -> some View {
+        let selected = model.scope == scope
+        return Button { model.scope = scope } label: {
+            Text(title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Color.primary.opacity(selected ? 0.16 : 0), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, -17).padding(.trailing, -8) // past the list's own margins, as wide as the menu above
+        .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -158,8 +175,9 @@ struct ProfileButton: View {
                 Image(systemName: "gearshape").foregroundStyle(.secondary)
             }
             .padding(8)
-            .contentShape(RoundedRectangle(cornerRadius: 10))
-            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 4)
+            .contentShape(Capsule())
+            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

@@ -81,8 +81,9 @@ struct RepoMenu: View {
                     .accessibilityHidden(true)
             }
             .padding(8)
-            .contentShape(RoundedRectangle(cornerRadius: 10))
-            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 4)
+            .contentShape(Capsule())
+            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -108,7 +109,7 @@ struct RepoMenu: View {
             }
         }
         Divider()
-        Button("Add Repository…", systemImage: "plus") { model.picking = true }
+        Button("+ Add Repository…") { model.picking = true } // as text: macOS hides icons in menus
     }
 }
 
