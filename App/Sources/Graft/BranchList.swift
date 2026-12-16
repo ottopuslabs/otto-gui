@@ -146,12 +146,9 @@ struct BranchMenu: View {
         Menu {
             Section("Switch to") {
                 ForEach(model.branches.filter { !$0.remote }, id: \.name) { b in
-                    Button {
-                        model.perform { try $0.checkout(name: b.name, remote: false) }
-                    } label: {
-                        if b.isHead { Label(b.name, systemImage: "checkmark") } else { Text(b.name) }
-                    }
-                    .disabled(b.isHead)
+                    Toggle(b.name, isOn: Binding(get: { b.isHead }, set: { _ in
+                        if !b.isHead { model.perform { try $0.checkout(name: b.name, remote: false) } }
+                    }))
                 }
             }
             Button("New Branch…", action: newBranch)

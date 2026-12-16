@@ -19,7 +19,13 @@ enum Repositories {
 
     /// What a new window shows.
     static var last: String? {
-        UserDefaults.standard.string(forKey: "lastRepo").flatMap { exists($0) ? $0 : nil } ?? known.first
+        let last = UserDefaults.standard.string(forKey: "lastRepo")
+        return last.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } ?? known.first
+    }
+
+    /// The repository a folder without one of its own lies in.
+    static func enclosing(_ path: String) -> String? {
+        (try? RepoHandle.open(path: path)).map { URL(fileURLWithPath: $0.workdir()).path }
     }
 
     static func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path + "/.git") }
@@ -45,6 +51,7 @@ enum Repositories {
         var found: [(path: String, used: Date)] = []
         let home = FileManager.default.homeDirectoryForCurrentUser
         for root in folders(in: home) where usual.contains(root.lastPathComponent.lowercased()) {
+            if let date = used(root) { found.append((root.path, date)) }
             for a in folders(in: root) {
                 if let date = used(a) { found.append((a.path, date)); continue }
                 for b in folders(in: a) { if let date = used(b) { found.append((b.path, date)) } } // dev/company/repo
@@ -54,27 +61,54 @@ enum Repositories {
     }
 }
 
-/// The repository's name in the toolbar: switches to another one, or adds one.
+/// Names the open repository; switches to another one, or adds one. It heads the sidebar, since
+/// everything in the window belongs to it, and moves to the toolbar while the sidebar is hidden.
 struct RepoMenu: View {
     let model: RepoModel
+    @State private var hovering = false
 
     var body: some View {
-        Menu {
-            ForEach(Repositories.known, id: \.self) { path in
-                Button { model.open(path) } label: {
-                    if path == model.path { Image(systemName: "checkmark") }
-                    Text(Repositories.name(path))
-                    Text(Repositories.short(path)) // tells apart two with the same name
+        Menu { items } label: {
+            HStack(spacing: 9) {
+                GraftMark().frame(width: 22, height: 22).frame(width: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Repositories.name(model.path)).fontWeight(.semibold).lineLimit(1)
+                    Text(Repositories.short((model.path as NSString).deletingLastPathComponent))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 }
-                .disabled(path == model.path)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
-            Divider()
-            Button("Add Repository…", systemImage: "plus") { model.picking = true }
-        } label: {
-            Text(model.path.isEmpty ? "Graft" : Repositories.name(model.path)).fontWeight(.semibold)
+            .padding(8)
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10))
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .onHover { hovering = $0 }
         .id(model.path) // the list is read when the menu is built
         .help("Switch repository or add one (⌘O)")
+    }
+
+    /// The same menu as a toolbar button.
+    var compact: some View {
+        Menu(Repositories.name(model.path)) { items }
+            .id(model.path)
+            .help("Switch repository or add one (⌘O)")
+    }
+
+    @ViewBuilder private var items: some View {
+        ForEach(Repositories.known, id: \.self) { path in
+            // A toggle draws the menu's own checkmark; images in menu items are not always shown.
+            Toggle(isOn: Binding(get: { path == model.path }, set: { _ in model.open(path) })) {
+                Text(Repositories.name(path))
+                Text(Repositories.short(path)) // tells apart two with the same name
+            }
+        }
+        Divider()
+        Button("Add Repository…", systemImage: "plus") { model.picking = true }
     }
 }
 
@@ -90,8 +124,10 @@ struct AddRepository: View {
     @State private var cloning = false
     @State private var targeted = false
     @State private var failure: String?
-    /// A chosen folder without a repository, waiting for a yes to create one in it.
+    /// A chosen folder without a repository of its own, waiting for a yes to create one in it.
     @State private var plain: URL?
+    /// The repository `plain` lies in, if any: the other thing the user may have meant.
+    @State private var outer: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -135,11 +171,15 @@ struct AddRepository: View {
                     ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Developer").path
             }
         }
-        .confirmationDialog("“\(plain?.lastPathComponent ?? "")” has no Git repository yet",
+        .confirmationDialog("“\(plain?.lastPathComponent ?? "")” has no Git repository of its own",
                             isPresented: Binding(get: { plain != nil }, set: { if !$0 { plain = nil } })) {
-            Button("Create Repository") { if let plain { create(in: plain) } }
+            if let outer {
+                Button("Open “\(Repositories.name(outer))”") { add(URL(fileURLWithPath: outer)) }
+            }
+            Button("Create Repository in “\(plain?.lastPathComponent ?? "")”") { if let plain { create(in: plain) } }
         } message: {
-            Text("Create one in it? Your files stay as they are and show up as changes to commit.")
+            Text((outer.map { "It lies in the repository \(Repositories.short($0)). " } ?? "")
+                + "Creating one here leaves your files as they are; they show up as changes to commit.")
         }
     }
 
@@ -206,11 +246,13 @@ struct AddRepository: View {
 
     private func add(_ url: URL) {
         failure = nil
-        if let error = model.open(url.path) {
-            if Repositories.exists(url.path) { failure = error } else { plain = url }
-        } else {
-            dismiss()
+        // Opening would quietly show the repository around it, with other folders' changes.
+        guard Repositories.exists(url.path) else {
+            (outer, plain) = (Repositories.enclosing(url.path), url)
+            return
         }
+        failure = model.open(url.path)
+        if failure == nil { dismiss() }
     }
 
     private func create(in folder: URL) {

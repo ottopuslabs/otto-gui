@@ -11,6 +11,8 @@ struct Controls: ToolbarContent {
     let fullScreen: Bool
     /// Set while a commit or file fills the window: goes back to the history.
     let back: (() -> Void)?
+    /// The repository menu is then here instead of at the top of the sidebar.
+    let sidebarHidden: Bool
 
     var body: some ToolbarContent {
         // The window buttons are hidden in full screen until the pointer finds the top edge.
@@ -22,22 +24,10 @@ struct Controls: ToolbarContent {
                     .help("Back to the history (Esc)")
             }
         }
-        ToolbarItem(placement: .navigation) {
-            HStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    GraftMark().frame(width: 18, height: 18)
-                    RepoMenu(model: model)
-                        .menuStyle(.borderlessButton)
-                        .tint(.primary)
-                        .fixedSize()
-                }
-                BranchMenu(model: model, newBranch: newBranch)
-                    .menuStyle(.borderlessButton)
-                    .tint(.primary)
-                    .fixedSize()
-                    .disabled(model.repo == nil)
-            }
-            .padding(.horizontal, 10)
+        if model.repo != nil {
+            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact } }
+            if #available(macOS 26, *), sidebarHidden { ToolbarSpacer(.fixed, placement: .navigation) }
+            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch) }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
         if model.busy != nil || model.notice != nil {
@@ -133,6 +123,9 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if model.repo != nil { RepoMenu(model: model).padding(.horizontal, 8).padding(.bottom, 4) }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
                 .padding(8)
