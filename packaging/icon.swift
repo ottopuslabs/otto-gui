@@ -1,4 +1,4 @@
-// Draws packaging/AppIcon.icns: `swift packaging/icon.swift`. The mark is the one in OctoMark (Chrome.swift).
+// Draws packaging/AppIcon.icns: `swift packaging/icon.swift`. The mark is the one in OttoMark (Chrome.swift).
 import AppKit
 
 func draw(_ pixels: Int) -> NSBitmapImageRep {
@@ -19,7 +19,7 @@ func draw(_ pixels: Int) -> NSBitmapImageRep {
     tile.addClip()
     NSGradient(colors: [grey(0.29), grey(0.08)])!.draw(in: rect, angle: 90)
 
-    // 24 units, as in OctoMark; larger on the tile where pixels are few.
+    // 24 units, as in OttoMark; larger on the tile where pixels are few.
     let s: CGFloat = pixels <= 32 ? 33 : 28
     c.translateBy(x: 512 - 12 * s, y: 512 - 12.2 * s); c.scaleBy(x: s, y: s)
     c.setStrokeColor(.white); c.setLineCap(.round); c.setLineWidth(2.4)

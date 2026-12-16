@@ -37,7 +37,7 @@ git branch -d release/0.1.0
 Each pushed tag runs `.github/workflows/release.yml`:
 1. It checks that the tag matches `core/Cargo.toml`, so bump that first for the next version.
 2. It builds the universal DMG.
-3. It publishes the DMG and a filled-in `octo.rb` cask on a new GitHub Release, with the
+3. It publishes the DMG and a filled-in `otto.rb` cask on a new GitHub Release, with the
    version's `CHANGELOG.md` section as the release notes (rc tags use the `X.Y.Z` section).
 
 The Homebrew tap (`<owner>/homebrew-tap`, sources in [packaging/homebrew-tap](../packaging/homebrew-tap))
@@ -53,13 +53,13 @@ Gatekeeper blocks it on first launch, and the cask removes the quarantine flag a
 | `MACOS_SIGN_IDENTITY` | e.g. `Developer ID Application: Your Name (TEAMID)` |
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | for `notarytool` (app-specific password) |
 
-Locally: `OCTO_SIGN_IDENTITY=… OCTO_NOTARY_PROFILE=… ./scripts/package.sh 0.1.0`.
+Locally: `OTTO_SIGN_IDENTITY=… OTTO_NOTARY_PROFILE=… ./scripts/package.sh 0.1.0`.
 
 ## Old versions stay installable
 
 - **Tags are never moved or deleted.** Every `vX.Y.Z` stays buildable with
   `git checkout vX.Y.Z && ./scripts/package.sh`.
-- **Every tag gets its own GitHub Release** with `Octo-X.Y.Z.dmg`. The workflow only ever creates
+- **Every tag gets its own GitHub Release** with `Otto-X.Y.Z.dmg`. The workflow only ever creates
   releases, never replaces one.
-- **Homebrew:** `octo` follows the latest release and `octo@beta` the newest build; every stable
-  release also gets its own `octo@X.Y.Z` cask that is never changed.
+- **Homebrew:** `otto` follows the latest release and `otto@beta` the newest build; every stable
+  release also gets its own `otto@X.Y.Z` cask that is never changed.
