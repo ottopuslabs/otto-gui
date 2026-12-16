@@ -2,6 +2,6 @@
 /build
 App/.build
 App/.swiftpm
-App/Sources/OctoCore/octo_core.swift
+App/Sources/OttoCore/otto_core.swift
 .DS_Store
-App/OctoCoreFFI.xcframework
+App/OttoCoreFFI.xcframework

@@ -233,10 +233,10 @@ impl RepoHandle {
     }
 }
 
-/// Refs the history never shows: origin/HEAD repeats origin/main, refs/octo/ are Octo's own
+/// Refs the history never shows: origin/HEAD repeats origin/main, refs/otto/ are Otto's own
 /// checkpoints, kept for undo, and stashes have a list of their own.
 fn hidden(full_name: &str) -> bool {
-    full_name.ends_with("/HEAD") || full_name.starts_with("refs/octo/") || full_name == "refs/stash"
+    full_name.ends_with("/HEAD") || full_name.starts_with("refs/otto/") || full_name == "refs/stash"
 }
 
 /// Short names of the branches, remotes and tags pointing at each commit.

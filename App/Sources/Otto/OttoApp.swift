@@ -1,9 +1,9 @@
 import AppKit
-import OctoCore
+import OttoCore
 import SwiftUI
 
 @main
-struct OctoApp: App {
+struct OttoApp: App {
     init() {
         // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
         // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
@@ -109,7 +109,7 @@ final class RepoModel {
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
     var worktrees: [WorktreeRow] = []
-    /// `git config octo.ai` for this repository.
+    /// `git config otto.ai` for this repository.
     var aiEnabled = true
     /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
     /// for: a rebase can stop on the same file again.
@@ -253,14 +253,14 @@ final class RepoModel {
         Editor.open(URL(fileURLWithPath: repo.workdir()).appending(path: path), with: (try? repo.editor()) ?? "")
     }
 
-    /// Opens .octoignore in the editor, creating it with a comment if needed.
-    func editOctoignore() {
+    /// Opens .ottoignore in the editor, creating it with a comment if needed.
+    func editOttoignore() {
         guard let repo else { return }
-        let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".octoignore")
+        let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".ottoignore")
         if !FileManager.default.fileExists(atPath: url.path) {
-            try? "# Files Octo never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
+            try? "# Files Otto never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
         }
-        openInEditor(".octoignore")
+        openInEditor(".ottoignore")
     }
 
     /// Shows what just happened in the toolbar for a few seconds.
@@ -469,7 +469,7 @@ struct RepoView: View {
         panes
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(fullScreen: $fullScreen) }
-        .tint(.octoAccent)
+        .tint(.ottoAccent)
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
             Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
@@ -523,7 +523,7 @@ struct RepoView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding([.horizontal, .bottom], 10)
                 .padding(.top, 8) // clear of the toolbar
-                .navigationTitle(model.path.isEmpty ? "Octo" : Repositories.name(model.path))
+                .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
                 .toolbar {
                     Controls(model: model, newBranch: { newBranchStart = .some(nil) },
                              addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
@@ -534,7 +534,7 @@ struct RepoView: View {
                             prompt: "Commits, branches, authors")
         }
         // In full screen the toolbar is a window of its own, grey unless told otherwise.
-        .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .octoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
+        .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .ottoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
         .toolbarBackground(fullScreen ? .visible : .hidden, for: .windowToolbar)
         .onChange(of: model.query) { focusDetail = false } // results show in the history
     }

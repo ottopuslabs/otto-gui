@@ -1,5 +1,5 @@
 import AppKit
-import OctoCore
+import OttoCore
 import SwiftUI
 
 /// ⌘, — app-wide preferences. Per-repository ones live in the Repository menu (stored in the repo's git config).
@@ -28,7 +28,7 @@ struct SettingsView: View {
                             ProgressView().controlSize(.small)
                         }
                     }
-                    Text("Octo runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
+                    Text("Otto runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Editor") {
@@ -68,7 +68,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("What is never sent") {
-                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .octoignore.")
+                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .ottoignore.")
                     Text("Turn AI off for a repository: Repository ▸ Allow AI in This Repository.")
                         .foregroundStyle(.secondary)
                 }
@@ -99,7 +99,7 @@ struct RepositoryCommands: Commands {
                 set: { on in model?.perform { try $0.setAiEnabled(enabled: on) } }
             ))
             .disabled(model?.repo == nil)
-            Button("Edit .octoignore…") { model?.editOctoignore() }
+            Button("Edit .ottoignore…") { model?.editOttoignore() }
             .disabled(model?.repo == nil)
         }
     }

@@ -1,5 +1,5 @@
 import AppKit
-import OctoCore
+import OttoCore
 import SwiftUI
 
 /// The window's toolbar. Being the system's own, it brings the large window buttons, a glass capsule
@@ -199,12 +199,12 @@ struct Avatar: View {
     var body: some View {
         let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         Circle()
-            .fill(Color.octoAccent)
+            .fill(Color.ottoAccent)
             .overlay {
                 if initials.isEmpty {
-                    Image(systemName: "person.fill").foregroundStyle(Color.octoOnAccent)
+                    Image(systemName: "person.fill").foregroundStyle(Color.ottoOnAccent)
                 } else {
-                    Text(initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color.octoOnAccent)
+                    Text(initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color.ottoOnAccent)
                 }
             }
             .frame(width: size, height: size)
@@ -288,7 +288,7 @@ struct ProfileSheet: View {
                                  editor = app
                                  model.perform { try $0.setEditor(app: app) }
                              }))
-                Button("Edit .octoignore…") { model.editOctoignore() }
+                Button("Edit .ottoignore…") { model.editOttoignore() }
                 Toggle("Shrink the history while reading a diff", isOn: Binding(
                     get: { UserDefaults.standard.object(forKey: "autoHistory") as? Bool ?? true },
                     set: { UserDefaults.standard.set($0, forKey: "autoHistory") }))
@@ -331,13 +331,13 @@ struct ProfileSheet: View {
     }
 }
 
-/// Octo's mark (the one on the app icon, packaging/icon.swift), in ink: a one-eyed octopus, part agent,
+/// Otto's mark (the one on the app icon, packaging/icon.swift), in ink: a one-eyed octopus, part agent,
 /// whose arms leave the head as branches leave a commit in the graph.
-struct OctoMark: View {
+struct OttoMark: View {
     var body: some View {
         Canvas { ctx, size in
             let s = min(size.width, size.height) / 24
-            let ink = GraphicsContext.Shading.color(.octoAccent)
+            let ink = GraphicsContext.Shading.color(.ottoAccent)
             ctx.scaleBy(x: s, y: s)
             var arms = Path()
             for m: CGFloat in [1, -1] {
@@ -366,8 +366,8 @@ struct RefGlyph: View {
         ZStack {
             switch kind {
             case .head:
-                Circle().fill(Color.octoAccent).frame(width: 9, height: 9)
-                Circle().strokeBorder(Color.octoAccent.opacity(0.35), lineWidth: 2).frame(width: 15, height: 15)
+                Circle().fill(Color.ottoAccent).frame(width: 9, height: 9)
+                Circle().strokeBorder(Color.ottoAccent.opacity(0.35), lineWidth: 2).frame(width: 15, height: 15)
             case .local:
                 Circle().fill(.secondary).frame(width: 7, height: 7)
             case .remote:
@@ -384,14 +384,14 @@ extension NSColor {
     /// Brand: monochrome. Ink is the text colour (black in light mode, white in dark); text drawn on
     /// an ink fill uses the paper colour. Hue is left to meaning: the diff's green and red, the graph's
     /// lanes and the refs on them.
-    static let octoAccent = NSColor.labelColor
-    static let octoOnAccent = NSColor.textBackgroundColor
+    static let ottoAccent = NSColor.labelColor
+    static let ottoOnAccent = NSColor.textBackgroundColor
 
     /// Surfaces, far enough apart to read at a glance: the window is nearly black (pale grey in light
     /// mode), panels stand out on it, and the code sits on the darkest (whitest) sheet.
-    static let octoCanvas = surface(light: .init(white: 0.88, alpha: 0.75), dark: .init(white: 0, alpha: 0.84))
-    static let octoPanel = surface(light: .init(white: 1, alpha: 0.8), dark: .init(white: 0.115, alpha: 0.92))
-    static let octoPaper = surface(light: .white, dark: .init(white: 0.065, alpha: 1))
+    static let ottoCanvas = surface(light: .init(white: 0.88, alpha: 0.75), dark: .init(white: 0, alpha: 0.84))
+    static let ottoPanel = surface(light: .init(white: 1, alpha: 0.8), dark: .init(white: 0.115, alpha: 0.92))
+    static let ottoPaper = surface(light: .white, dark: .init(white: 0.065, alpha: 1))
 
     /// Fills that carry text. Fixed and deep enough for white (3.5:1 and up) in light and dark mode: the
     /// system's colours are lighter, and lighter still over glass.
@@ -447,15 +447,15 @@ extension NSColor {
 }
 
 extension Color {
-    static let octoAccent = Color(nsColor: .octoAccent)
-    static let octoOnAccent = Color(nsColor: .octoOnAccent)
+    static let ottoAccent = Color(nsColor: .ottoAccent)
+    static let ottoOnAccent = Color(nsColor: .ottoOnAccent)
 
     /// See NSColor.ink(on:).
     static func ink(on fill: Color) -> Color { Color(nsColor: .ink(on: NSColor(fill))) }
 }
 
 /// The one filled button style: ink fill, paper text, in both appearances.
-struct OctoProminentStyle: ButtonStyle {
+struct OttoProminentStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
 
     private struct Filled: View {
@@ -467,18 +467,18 @@ struct OctoProminentStyle: ButtonStyle {
             let large = size == .large
             configuration.label
                 .font(large ? .body.weight(.semibold) : .callout.weight(.medium))
-                .foregroundStyle(Color.octoOnAccent)
+                .foregroundStyle(Color.ottoOnAccent)
                 .padding(.horizontal, large ? 14 : 9)
                 .padding(.vertical, large ? 7 : 3)
-                .background(Color.octoAccent.opacity(configuration.isPressed ? 0.7 : 1),
+                .background(Color.ottoAccent.opacity(configuration.isPressed ? 0.7 : 1),
                             in: RoundedRectangle(cornerRadius: large ? 9 : 6, style: .continuous))
                 .opacity(enabled ? 1 : 0.3)
         }
     }
 }
 
-extension ButtonStyle where Self == OctoProminentStyle {
-    static var octoProminent: Self { .init() }
+extension ButtonStyle where Self == OttoProminentStyle {
+    static var ottoProminent: Self { .init() }
 }
 
 /// The way out of full screen, where the window buttons are hidden.

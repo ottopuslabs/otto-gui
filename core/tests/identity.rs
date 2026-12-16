@@ -2,11 +2,11 @@
 
 use std::{fs, process::Command};
 
-use octo_core::RepoHandle;
+use otto_core::RepoHandle;
 
 #[test]
 fn switching_the_identity_never_copies_it_to_other_repositories() {
-    let tmp = std::env::temp_dir().join(format!("octo-identity-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("otto-identity-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
     let global = tmp.join("global");

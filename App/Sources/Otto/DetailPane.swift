@@ -1,5 +1,5 @@
 import AppKit
-import OctoCore
+import OttoCore
 import SwiftUI
 
 /// Below the history: the working tree (files, commit box, diff) or the selected commit (header, files, diff).
@@ -395,7 +395,7 @@ struct SplitHandle: View {
 
 /// The window's backdrop: a hint of the desktop, blurred, under the canvas colour.
 struct WindowBackdrop: View {
-    var body: some View { Blur().overlay(Color(nsColor: .octoCanvas)) }
+    var body: some View { Blur().overlay(Color(nsColor: .ottoCanvas)) }
 }
 
 private struct Blur: NSViewRepresentable {
@@ -414,7 +414,7 @@ extension View {
     /// History, file list, commit box: Liquid Glass on macOS 26 and later, a material before.
     @ViewBuilder func glassPanel(_ radius: CGFloat = 14) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let filled = background(Color(nsColor: .octoPanel)).clipShape(shape)
+        let filled = background(Color(nsColor: .ottoPanel)).clipShape(shape)
         if #available(macOS 26, *) {
             filled.glassEffect(.regular, in: shape)
         } else {
@@ -425,7 +425,7 @@ extension View {
     /// The code: the one opaque surface in the window, so text never sits on blur.
     func paperSheet(_ radius: CGFloat = 14) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(Color(nsColor: .octoPaper))
+        return background(Color(nsColor: .ottoPaper))
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.5)))
             .shadow(color: .black.opacity(0.16), radius: 12, y: 4)

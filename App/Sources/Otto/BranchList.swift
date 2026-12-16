@@ -1,4 +1,4 @@
-import OctoCore
+import OttoCore
 import SwiftUI
 
 /// Sidebar: local branches, stashes, remote branches grouped by remote, tags. Click shows a branch's tip in the
@@ -123,7 +123,7 @@ struct BranchList: View {
     private var dropMessage: String {
         guard let drop, drop.target != model.branch else { return "Both steps can be undone with ⌥⌘Z." }
         let dirty = model.rows.isEmpty ? "" : " You have uncommitted changes: git refuses to switch if they would be overwritten."
-        return "Octo switches to \(drop.target) first.\(dirty) Each step can be undone with ⌥⌘Z."
+        return "Otto switches to \(drop.target) first.\(dirty) Each step can be undone with ⌥⌘Z."
     }
 
     /// Switches to `target` when it isn't checked out, then runs `work` (merge or rebase) there.

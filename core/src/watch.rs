@@ -76,8 +76,8 @@ pub(crate) fn classify(repo: &gix::Repository, paths: &[PathBuf]) -> Option<Chan
     for path in paths {
         let path = canon(path);
         if let Some(rel) = git_dirs.iter().find_map(|g| path.strip_prefix(g).ok()) {
-            // octo/ holds our own oplog and checkpoint index; the operations themselves emit real events.
-            let noise = ["objects", "logs", "octo"].iter().any(|d| rel.starts_with(d)) || rel.extension().is_some_and(|e| e == "lock");
+            // otto/ holds our own oplog and checkpoint index; the operations themselves emit real events.
+            let noise = ["objects", "logs", "otto"].iter().any(|d| rel.starts_with(d)) || rel.extension().is_some_and(|e| e == "lock");
             if !noise {
                 return Some(ChangeEvent::Refs);
             }

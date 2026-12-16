@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path, process::Command};
 
-use octo_core::{ChangeKind::*, ChangeRow, LogScope, RepoHandle};
+use otto_core::{ChangeKind::*, ChangeRow, LogScope, RepoHandle};
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
@@ -20,14 +20,14 @@ fn git_out(dir: &Path, args: &[&str]) -> String {
 }
 
 fn fresh_repo(name: &str) -> std::path::PathBuf {
-    let tmp = std::env::temp_dir().join(format!("octo-{name}-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("otto-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
     git(&tmp, &["init", "-q", "-b", "main"]);
     tmp
 }
 
-fn row(path: &str, kind: octo_core::ChangeKind, staged: bool) -> ChangeRow {
+fn row(path: &str, kind: otto_core::ChangeKind, staged: bool) -> ChangeRow {
     ChangeRow { path: path.into(), kind, staged, added: None, removed: None }
 }
 
@@ -110,7 +110,7 @@ fn log_covers_all_refs_with_graph_and_paging() {
 
 #[test]
 fn diff_file_for_unstaged_staged_and_untracked() {
-    use octo_core::LineKind::*;
+    use otto_core::LineKind::*;
     let tmp = fresh_repo("diff");
     fs::write(tmp.join("f.txt"), "one\ntwo\nthree\n").unwrap();
     git(&tmp, &["add", "."]);
@@ -121,7 +121,7 @@ fn diff_file_for_unstaged_staged_and_untracked() {
     fs::write(tmp.join("new file.txt"), "hello\n").unwrap();
 
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
-    let kinds = |d: octo_core::FileDiff| -> Vec<_> {
+    let kinds = |d: otto_core::FileDiff| -> Vec<_> {
         d.hunks.into_iter().flat_map(|h| h.lines).map(|l| (l.kind, l.text)).collect()
     };
     let s = |t: &str| t.to_string();
@@ -143,7 +143,7 @@ fn watch_reports_worktree_and_refs_but_not_ignored_files() {
         sync::{Arc, Mutex, mpsc},
         time::Duration,
     };
-    use octo_core::{ChangeEvent, RepoObserver};
+    use otto_core::{ChangeEvent, RepoObserver};
 
     struct Tx(Mutex<mpsc::Sender<ChangeEvent>>);
     impl RepoObserver for Tx {
@@ -250,7 +250,7 @@ fn stage_unstage_discard_files_with_undo() {
 
 #[test]
 fn stage_unstage_discard_hunks_and_lines() {
-    use octo_core::{HunkAction::*, LineKind};
+    use otto_core::{HunkAction::*, LineKind};
     let tmp = fresh_repo("hunks");
     let lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
     fs::write(tmp.join("f.txt"), lines.join("\n") + "\n").unwrap();
@@ -461,12 +461,12 @@ fn fetch_pull_push_between_two_clones() {
 
 /// A fake agent: a shell script that checks what it was sent and answers with fixed JSON.
 #[cfg(unix)]
-fn fake_agent(name: &str, body: &str) -> octo_core::AgentKind {
+fn fake_agent(name: &str, body: &str) -> otto_core::AgentKind {
     use std::os::unix::fs::PermissionsExt;
-    let path = std::env::temp_dir().join(format!("octo-agent-{name}-{}.sh", std::process::id()));
+    let path = std::env::temp_dir().join(format!("otto-agent-{name}-{}.sh", std::process::id()));
     fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-    octo_core::AgentKind::Custom { command: path.display().to_string() }
+    otto_core::AgentKind::Custom { command: path.display().to_string() }
 }
 
 #[cfg(unix)]
@@ -502,7 +502,7 @@ JSON"#,
 }
 
 /// Real Claude through the user's login. Run by hand:
-/// `cargo test -p octo-core --test repo real_claude -- --ignored --nocapture`
+/// `cargo test -p otto-core --test repo real_claude -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn real_claude_commit_message() {
@@ -513,7 +513,7 @@ fn real_claude_commit_message() {
     fs::write(tmp.join("calc.py"), "def add(a, b):\n    return a + b\n\n\ndef div(a, b):\n    if b == 0:\n        raise ZeroDivisionError(\"b must not be 0\")\n    return a / b\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.stage(vec!["calc.py".into()]).unwrap();
-    let msg = repo.suggest_commit_message(octo_core::AgentKind::Claude).unwrap();
+    let msg = repo.suggest_commit_message(otto_core::AgentKind::Claude).unwrap();
     println!("---\n{msg}\n---");
     assert!(msg.lines().next().unwrap().len() <= 72);
     fs::remove_dir_all(&tmp).unwrap();
@@ -542,7 +542,7 @@ fn conflicting_repo(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn merge_conflicts_resolve_continue_and_undo() {
-    use octo_core::{OperationKind, Side};
+    use otto_core::{OperationKind, Side};
     let tmp = conflicting_repo("conflicts");
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     let read = |p: &str| fs::read_to_string(tmp.join(p)).unwrap();
@@ -597,7 +597,7 @@ fn merge_conflicts_resolve_continue_and_undo() {
 #[cfg(unix)]
 #[test]
 fn ai_proposals_for_conflicts_with_fake_agent() {
-    use octo_core::Confidence;
+    use otto_core::Confidence;
     let tmp = conflicting_repo("ai-conflicts");
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.merge("feature".into()).unwrap();
@@ -631,7 +631,7 @@ esac"#,
 }
 
 /// Real Claude through the user's login. Run by hand:
-/// `cargo test -p octo-core --test repo real_claude -- --ignored --nocapture`
+/// `cargo test -p otto-core --test repo real_claude -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn real_claude_resolves_a_conflict() {
@@ -651,7 +651,7 @@ fn real_claude_resolves_a_conflict() {
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.merge("feature".into()).unwrap();
 
-    let proposals = repo.propose_resolutions("app.py".into(), octo_core::AgentKind::Claude).unwrap();
+    let proposals = repo.propose_resolutions("app.py".into(), otto_core::AgentKind::Claude).unwrap();
     for (i, p) in proposals.iter().enumerate() {
         println!("--- region {i} ({:?}) {}\n{}", p.confidence, p.explanation, p.resolution.as_deref().unwrap_or("<none>"));
     }
@@ -716,7 +716,7 @@ fn ai_setting_and_commit_graph_maintenance() {
     assert!(repo.ai_enabled().unwrap());
     repo.set_ai_enabled(false).unwrap();
     assert!(!repo.ai_enabled().unwrap());
-    assert_eq!(git_out(&tmp, &["config", "--local", "octo.ai"]).trim(), "false");
+    assert_eq!(git_out(&tmp, &["config", "--local", "otto.ai"]).trim(), "false");
     repo.set_ai_enabled(true).unwrap();
     assert!(repo.ai_enabled().unwrap());
 
@@ -736,7 +736,7 @@ fn ai_setting_and_commit_graph_maintenance() {
 
 #[test]
 fn commit_detail_files_and_diffs() {
-    use octo_core::FileChange;
+    use otto_core::FileChange;
     let tmp = fresh_repo("history");
     fs::write(tmp.join("a.txt"), "one\ntwo\n").unwrap();
     fs::write(tmp.join("old name.txt"), "keep\nkeep\nkeep\nkeep\n").unwrap();
@@ -774,19 +774,19 @@ fn commit_detail_files_and_diffs() {
     assert_eq!((f("a.txt").kind, f("a.txt").added, f("a.txt").removed), (Modified, Some(2), Some(1)));
     assert_eq!((f("new name.txt").kind, f("new name.txt").old_path.as_deref()), (Renamed, Some("old name.txt")));
     assert_eq!(f("gone.txt").kind, Deleted);
-    assert_eq!((f("pic.bin").kind, f("pic.bin").added), (octo_core::ChangeKind::Added, None));
+    assert_eq!((f("pic.bin").kind, f("pic.bin").added), (otto_core::ChangeKind::Added, None));
     assert_eq!(files.len(), 4);
 
     let diff = repo.commit_file_diff(second.clone(), f("a.txt")).unwrap();
     let texts: Vec<_> = diff.hunks[0].lines.iter().map(|l| (l.kind, l.text.as_str())).collect();
-    use octo_core::LineKind::*;
+    use otto_core::LineKind::*;
     assert_eq!(texts, vec![(Context, "one"), (Removed, "two"), (Added, "2"), (Added, "three")]);
     assert!(repo.commit_file_diff(second.clone(), f("pic.bin")).unwrap().binary);
     assert!(repo.commit_file_diff(second, f("new name.txt")).unwrap().hunks.is_empty(), "pure rename");
 
     let root_files: Vec<String> = repo.commit_files(root.clone()).unwrap().into_iter().map(|f: FileChange| f.path).collect();
     assert_eq!(root_files, vec!["a.txt", "gone.txt", "old name.txt"]);
-    let root_diff = repo.commit_file_diff(root, FileChange { path: "a.txt".into(), old_path: None, kind: octo_core::ChangeKind::Added, added: None, removed: None }).unwrap();
+    let root_diff = repo.commit_file_diff(root, FileChange { path: "a.txt".into(), old_path: None, kind: otto_core::ChangeKind::Added, added: None, removed: None }).unwrap();
     assert_eq!(root_diff.hunks[0].lines.len(), 2);
 
     let merged: Vec<String> = repo.commit_files(merge).unwrap().into_iter().map(|f| f.path).collect();
@@ -803,7 +803,7 @@ fn log_scopes_remote_groups_and_tags() {
         git(dir, &["commit", "-q", "-m", msg]);
     };
     commit(&up, "base");
-    let down = std::env::temp_dir().join(format!("octo-scope-down-{}", std::process::id()));
+    let down = std::env::temp_dir().join(format!("otto-scope-down-{}", std::process::id()));
     let _ = fs::remove_dir_all(&down);
     git(&up, &["clone", "-q", &up.display().to_string(), &down.display().to_string()]);
     git(&up, &["switch", "-q", "-c", "remote-only"]);
@@ -863,7 +863,7 @@ fn search_commits_by_hash_author_message_and_branch() {
 
 #[test]
 fn reset_cherry_pick_file_changes_identity_and_remotes_with_undo() {
-    use octo_core::ResetMode;
+    use otto_core::ResetMode;
     let tmp = fresh_repo("rewrite");
     let commit = |file: &str, text: &str, msg: &str| {
         fs::write(tmp.join(file), text).unwrap();
@@ -950,7 +950,7 @@ fn history_leaves_out_checkpoints() {
     fs::write(tmp.join("a.txt"), "b\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.create_checkpoint("Before discarding changes".into()).unwrap();
-    assert!(git_out(&tmp, &["for-each-ref", "refs/octo/"]).contains("refs/octo/checkpoints/"));
+    assert!(git_out(&tmp, &["for-each-ref", "refs/otto/"]).contains("refs/otto/checkpoints/"));
 
     for scope in [LogScope::All, LogScope::Local, LogScope::Current] {
         let log = repo.log(0, 10, scope).unwrap();
@@ -966,26 +966,26 @@ fn clone_and_init_give_repositories_that_open() {
     fs::write(source.join("a.txt"), "a\n").unwrap();
     git(&source, &["add", "."]);
     git(&source, &["commit", "-q", "-m", "init"]);
-    let parent = std::env::temp_dir().join(format!("octo-clone-parent-{}", std::process::id()));
+    let parent = std::env::temp_dir().join(format!("otto-clone-parent-{}", std::process::id()));
     let _ = fs::remove_dir_all(&parent);
 
     // The parent folder is created; the clone is named after the source.
     let url = source.display().to_string();
-    let path = octo_core::clone_repo(format!(" {url} "), parent.display().to_string()).unwrap();
+    let path = otto_core::clone_repo(format!(" {url} "), parent.display().to_string()).unwrap();
     assert_eq!(Path::new(&path).file_name(), source.file_name());
     let repo = RepoHandle::open(path.clone()).unwrap();
     assert_eq!(repo.log(0, 10, LogScope::All).unwrap().len(), 1);
 
     // A taken folder is refused and left alone; an option is not read as one.
-    assert!(octo_core::clone_repo(url, parent.display().to_string()).is_err());
+    assert!(otto_core::clone_repo(url, parent.display().to_string()).is_err());
     assert!(Path::new(&path).join("a.txt").exists());
-    assert!(octo_core::clone_repo("--upload-pack=touch x".into(), parent.display().to_string()).is_err());
+    assert!(otto_core::clone_repo("--upload-pack=touch x".into(), parent.display().to_string()).is_err());
 
     // A new repository has no commits yet, and everything the window reads must cope with that.
     let fresh = parent.join("fresh");
     fs::create_dir_all(&fresh).unwrap();
     fs::write(fresh.join("b.txt"), "b\n").unwrap();
-    octo_core::init_repo(fresh.display().to_string()).unwrap();
+    otto_core::init_repo(fresh.display().to_string()).unwrap();
     let repo = RepoHandle::open(fresh.display().to_string()).unwrap();
     assert_eq!(repo.status().unwrap(), [row("b.txt", Untracked, false)]);
     assert!(!repo.head_name().unwrap().is_empty());
@@ -1183,7 +1183,7 @@ fn conflicts_without_an_operation_can_be_resolved() {
     assert!(repo.status().unwrap().iter().all(|r| r.kind != Conflicted));
     repo.undo().unwrap();
     assert!(read().contains("<<<<<<<"), "undo brings the conflict back");
-    repo.resolve_side("f".into(), octo_core::Side::Theirs).unwrap();
+    repo.resolve_side("f".into(), otto_core::Side::Theirs).unwrap();
     assert_eq!(read(), "1\nstashed\n3\n");
     assert!(repo.mark_resolved("f".into()).is_err(), "nothing left to resolve");
 }
@@ -1200,10 +1200,10 @@ fn hunks_in_crlf_files() {
     let r = repo.status().unwrap().remove(0);
     let hunk = repo.diff_file(r.clone()).unwrap().hunks.remove(0);
     assert!(hunk.lines.iter().all(|l| !l.text.contains('\r')), "not shown");
-    repo.apply_hunk(r.clone(), hunk.clone(), None, octo_core::HunkAction::Stage).unwrap();
+    repo.apply_hunk(r.clone(), hunk.clone(), None, otto_core::HunkAction::Stage).unwrap();
     assert_eq!(git_out(&tmp, &["show", ":f"]), "a\r\nB\r\nc\r\n");
     repo.undo().unwrap();
-    repo.apply_hunk(r, hunk, None, octo_core::HunkAction::Discard).unwrap();
+    repo.apply_hunk(r, hunk, None, otto_core::HunkAction::Discard).unwrap();
     assert_eq!(fs::read_to_string(tmp.join("f")).unwrap(), "a\r\nb\r\nc\r\n");
 }
 
@@ -1226,6 +1226,6 @@ fn a_renamed_secret_stays_away_from_the_agent() {
     git(&tmp, &["commit", "-q", "-m", "init"]);
     git(&tmp, &["mv", ".env", "settings.txt"]);
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
-    let e = repo.suggest_commit_message(octo_core::AgentKind::Custom { command: "/nonexistent".into() }).unwrap_err();
+    let e = repo.suggest_commit_message(otto_core::AgentKind::Custom { command: "/nonexistent".into() }).unwrap_err();
     assert!(e.to_string().contains("excluded from AI"), "{e}");
 }
