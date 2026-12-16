@@ -78,7 +78,7 @@ impl RepoHandle {
             if now.commit != left.commit {
                 oplog::pop(&git_dir)?;
                 return Err(CoreError::Git {
-                    msg: format!("{} can't be undone any more: the branch has moved since, outside Graft. It was removed from the undo history.", entry.op),
+                    msg: format!("{} can't be undone any more: the branch has moved since, outside Octo. It was removed from the undo history.", entry.op),
                 });
             }
         }

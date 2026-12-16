@@ -1,4 +1,6 @@
-# Graft
+<img src="docs/icon.png" width="96" alt="">
+
+# Octo
 
 [English](README.md) · **Türkçe**
 
@@ -13,13 +15,13 @@ Katkı: [CONTRIBUTING.tr.md](CONTRIBUTING.tr.md) · Değişiklikler: [CHANGELOG.
 ## Kurulum
 
 ```sh
-brew install --cask graftgit/tap/graft           # son sürüm
-brew install --cask graftgit/tap/graft@beta      # release candidate'ler dahil en yeni derleme
-brew install --cask graftgit/tap/graft@0.1.0     # belirli bir sürüm
+brew install --cask octogit/tap/octo           # son sürüm
+brew install --cask octogit/tap/octo@beta      # release candidate'ler dahil en yeni derleme
+brew install --cask octogit/tap/octo@0.1.0     # belirli bir sürüm
 ```
 
-Ya da [Releases](https://github.com/graftgit/graft-gui/releases) sayfasından `Graft-<sürüm>.dmg`
-dosyasını indirip Graft'ı Applications klasörüne sürükle. Her sürümün kendi release sayfası ve
+Ya da [Releases](https://github.com/octogit/octo-gui/releases) sayfasından `Octo-<sürüm>.dmg`
+dosyasını indirip Octo'yu Applications klasörüne sürükle. Her sürümün kendi release sayfası ve
 cask'i kalır, yani eski sürümler her zaman kurulabilir.
 
 Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmış Claude Code ya da Codex CLI.
@@ -65,13 +67,13 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 - **Merge ve rebase:** branch menüsünden başlatılır; conflict'ler bölge bölge gösterilir, Continue / Abort
 - **Worktree'ler:** toolbar'daki Worktrees menüsünden her agent görevi için ayrı checkout; her biri kendi
   penceresinde açılır, pencereler sekmelere birleşebilir
-- **Ayarlar (⌘,):** tercih edilen agent, commit-graph bakımı; Repository menüsü: AI aç/kapat, `.graftignore`
+- **Ayarlar (⌘,):** tercih edilen agent, commit-graph bakımı; Repository menüsü: AI aç/kapat, `.octoignore`
 - **Canlı yenileme:** arayüz dosya ve ref değişikliklerini izler (örneğin repoda çalışan bir AI agent);
   build çıktısı gibi git'in yok saydığı dosyalar atlanır
 
 ## AI ve gizlilik
 
-Graft kurulu **Claude Code** (`claude`) ya da **Codex** (`codex`) CLI'ını arka planda çalıştırır,
+Octo kurulu **Claude Code** (`claude`) ya da **Codex** (`codex`) CLI'ını arka planda çalıştırır,
 yani zaten oturum açtığın hesabı kullanır. API anahtarı yok, uygulama hiçbir token okumaz.
 İstekler araçsız ve boş bir dizinde çalışır, yalnızca özelliğin ihtiyaç duyduğunu alır: staged diff
 ya da bağlamıyla birlikte conflict bölgeleri. Senin onayın olmadan hiçbir şey stage edilmez.
@@ -79,26 +81,26 @@ ya da bağlamıyla birlikte conflict bölgeleri. Senin onayın olmadan hiçbir �
 Kodu AI'dan uzak tutmak için:
 
 ```sh
-git config graft.ai false      # tek bir repoda AI'yı kapat
+git config octo.ai false      # tek bir repoda AI'yı kapat
 ```
 
 `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`, `.npmrc`, `.netrc`
 ile eşleşen dosyalar asla gönderilmez. Kendi kalıplarını, satır başına bir tane olmak üzere, repo
-kökündeki `.graftignore` dosyasına ekleyebilirsin. Graft'ta telemetri yok.
+kökündeki `.octoignore` dosyasına ekleyebilirsin. Octo'da telemetri yok.
 
 ## Kaynaktan derleme
 
 Rust (stable) ve Xcode 26+ gerekir.
 
 ```sh
-./scripts/build-core.sh        # Rust core → App/GraftCoreFFI.xcframework + Swift bağlamaları
+./scripts/build-core.sh        # Rust core → App/OctoCoreFFI.xcframework + Swift bağlamaları
 swift run --package-path App   # ya da: open App/Package.swift
 cargo test                     # core testleri (macOS, Linux, Windows)
-./scripts/package.sh           # build/Graft.app + build/Graft-<sürüm>.dmg
+./scripts/package.sh           # build/Octo.app + build/Octo-<sürüm>.dmg
 ```
 
 Gerçek AI çağrısı yapan testler (Claude oturumunu kullanır) isteğe bağlıdır:
-`cargo test -p graft-core real_claude -- --ignored --nocapture`
+`cargo test -p octo-core real_claude -- --ignored --nocapture`
 
 ## Lisans
 

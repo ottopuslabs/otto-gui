@@ -1,5 +1,5 @@
 import AppKit
-import GraftCore
+import OctoCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -157,9 +157,9 @@ struct AddRepository: View {
         VStack(alignment: .leading, spacing: 18) {
             if welcome {
                 HStack(spacing: 14) {
-                    GraftMark().frame(width: 44, height: 44)
+                    OctoMark().frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Welcome to Graft").font(.title.weight(.semibold))
+                        Text("Welcome to Octo").font(.title.weight(.semibold))
                         Text("Add a repository to start.").foregroundStyle(.secondary)
                     }
                 }
@@ -213,7 +213,7 @@ struct AddRepository: View {
                 Image(systemName: "folder.badge.plus").font(.system(size: 26, weight: .light))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Choose a Folder…").font(.headline)
-                    Text("or drop one here. Without a repository in it, Graft can create one.")
+                    Text("or drop one here. Without a repository in it, Octo can create one.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)

@@ -1,4 +1,4 @@
-import GraftCore
+import OctoCore
 import SwiftUI
 
 /// Summary, description, Amend and a wide Commit button under the file list. ⌘↩ commits.
@@ -74,7 +74,7 @@ struct CommitBox: View {
                 Text(title).lineLimit(1).frame(maxWidth: .infinity)
             }
             .keyboardShortcut(.return, modifiers: .command)
-            .buttonStyle(.graftProminent)
+            .buttonStyle(.octoProminent)
             .controlSize(.large)
             .disabled(!canCommit)
             .help("⌘↩")
@@ -102,7 +102,7 @@ struct CommitBox: View {
 
     private var field: some View {
         RoundedRectangle(cornerRadius: 6)
-            .fill(Color(nsColor: .graftPaper))
+            .fill(Color(nsColor: .octoPaper))
             .strokeBorder(Color(nsColor: .separatorColor))
     }
 

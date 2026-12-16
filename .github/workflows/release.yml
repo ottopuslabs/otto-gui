@@ -50,20 +50,20 @@ jobs:
 
       - name: Store notarization credentials
         if: env.HAS_NOTARY == 'true'
-        run: xcrun notarytool store-credentials graft --apple-id "${{ secrets.APPLE_ID }}" --team-id "${{ secrets.APPLE_TEAM_ID }}" --password "${{ secrets.APPLE_APP_PASSWORD }}"
+        run: xcrun notarytool store-credentials octo --apple-id "${{ secrets.APPLE_ID }}" --team-id "${{ secrets.APPLE_TEAM_ID }}" --password "${{ secrets.APPLE_APP_PASSWORD }}"
 
       - name: Build DMG
         env:
-          GRAFT_SIGN_IDENTITY: ${{ env.HAS_CERT == 'true' && secrets.MACOS_SIGN_IDENTITY || '' }}
-          GRAFT_NOTARY_PROFILE: ${{ env.HAS_NOTARY == 'true' && 'graft' || '' }}
+          OCTO_SIGN_IDENTITY: ${{ env.HAS_CERT == 'true' && secrets.MACOS_SIGN_IDENTITY || '' }}
+          OCTO_NOTARY_PROFILE: ${{ env.HAS_NOTARY == 'true' && 'octo' || '' }}
         run: ./scripts/package.sh "$VERSION"
 
       - name: Fill in the Homebrew cask
         run: |
-          SHA=$(shasum -a 256 "build/Graft-$VERSION.dmg" | cut -d' ' -f1)
+          SHA=$(shasum -a 256 "build/Octo-$VERSION.dmg" | cut -d' ' -f1)
           sed -e "s/{{VERSION}}/$VERSION/" -e "s/{{SHA256}}/$SHA/" -e "s#{{REPO}}#$GITHUB_REPOSITORY#g" \
-            packaging/homebrew/graft.rb > build/graft.rb
-          if [ "$HAS_NOTARY" = true ]; then sed -i '' '/# unsigned-begin/,/# unsigned-end/d' build/graft.rb; fi
+            packaging/homebrew/octo.rb > build/octo.rb
+          if [ "$HAS_NOTARY" = true ]; then sed -i '' '/# unsigned-begin/,/# unsigned-end/d' build/octo.rb; fi
 
       - name: Release notes from CHANGELOG.md
         run: awk -v v="## ${VERSION%%-*}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > build/notes.md
@@ -73,5 +73,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           PRE=""; case "$VERSION" in *-*) PRE="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" "build/Graft-$VERSION.dmg" build/graft.rb \
-            --title "Graft $VERSION" --notes-file build/notes.md --generate-notes $PRE
+          gh release create "$GITHUB_REF_NAME" "build/Octo-$VERSION.dmg" build/octo.rb \
+            --title "Octo $VERSION" --notes-file build/notes.md --generate-notes $PRE

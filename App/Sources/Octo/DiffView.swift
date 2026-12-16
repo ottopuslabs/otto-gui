@@ -1,5 +1,5 @@
 import AppKit
-import GraftCore
+import OctoCore
 import SwiftUI
 
 /// A file's diff: header bar (file, counts, Unified/Split, wrap, open) above a fast line table.
@@ -45,7 +45,7 @@ struct DiffView: View {
                     }
             }
         }
-        .background(Color(nsColor: .graftPaper))
+        .background(Color(nsColor: .octoPaper))
     }
 
     /// "auto" until a layout is picked: side by side when there is room for both sides. A new or deleted
@@ -142,7 +142,7 @@ struct DiffTable: NSViewRepresentable {
         table.selectionHighlightStyle = .none // lines draw their own selection over the +/- tint
         table.allowsMultipleSelection = true
         table.allowsEmptySelection = true
-        table.backgroundColor = .graftPaper
+        table.backgroundColor = .octoPaper
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         let column = NSTableColumn(identifier: .init("diff"))
         column.resizingMask = .autoresizingMask
@@ -476,7 +476,7 @@ final class DiffLineView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         defer {
             if current {
-                NSColor.graftAccent.setFill()
+                NSColor.octoAccent.setFill()
                 NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill()
             }
         }
@@ -507,7 +507,7 @@ final class DiffLineView: NSView {
         case .context: nil
         }
         if selected, line.kind != .context {
-            NSColor.graftAccent.withAlphaComponent(0.3).setFill()
+            NSColor.octoAccent.withAlphaComponent(0.3).setFill()
             rect.fill()
         } else if let tint {
             tint.withAlphaComponent(0.15).setFill()

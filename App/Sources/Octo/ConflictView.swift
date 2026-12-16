@@ -1,5 +1,5 @@
 import AppKit
-import GraftCore
+import OctoCore
 import SwiftUI
 
 /// One conflicted file: each region shows ours | theirs and an editable result.
@@ -52,7 +52,7 @@ struct ConflictView: View {
                 let final = results.map { $0 ?? "" }
                 model.perform { try $0.resolveRegions(path: path, resolutions: final) }
             }
-            .buttonStyle(.graftProminent)
+            .buttonStyle(.octoProminent)
             .disabled(results.isEmpty || results.contains(where: { $0 == nil }))
         }
         .controlSize(.small)
@@ -215,7 +215,7 @@ struct OperationBanner: View {
             }
             Button("Abort", role: .destructive) { model.perform { try $0.abortOperation() } }
             Button("Continue") { model.perform { try $0.continueOperation() } }
-                .buttonStyle(.graftProminent)
+                .buttonStyle(.octoProminent)
                 .disabled(!state.conflicted.isEmpty)
         }
         .controlSize(.small)

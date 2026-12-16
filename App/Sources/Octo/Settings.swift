@@ -1,5 +1,5 @@
 import AppKit
-import GraftCore
+import OctoCore
 import SwiftUI
 
 /// ⌘, — app-wide preferences. Per-repository ones live in the Repository menu (stored in the repo's git config).
@@ -28,7 +28,7 @@ struct SettingsView: View {
                             ProgressView().controlSize(.small)
                         }
                     }
-                    Text("Graft runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
+                    Text("Octo runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Editor") {
@@ -68,7 +68,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("What is never sent") {
-                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .graftignore.")
+                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .octoignore.")
                     Text("Turn AI off for a repository: Repository ▸ Allow AI in This Repository.")
                         .foregroundStyle(.secondary)
                 }
@@ -99,7 +99,7 @@ struct RepositoryCommands: Commands {
                 set: { on in model?.perform { try $0.setAiEnabled(enabled: on) } }
             ))
             .disabled(model?.repo == nil)
-            Button("Edit .graftignore…") { model?.editGraftignore() }
+            Button("Edit .octoignore…") { model?.editOctoignore() }
             .disabled(model?.repo == nil)
         }
     }

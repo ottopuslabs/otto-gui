@@ -22,13 +22,13 @@ pub enum AgentKind {
     /// OpenAI Codex CLI: `codex exec`.
     Codex,
     /// Any command that reads the prompt on stdin and prints the JSON answer on stdout.
-    /// The schema is passed in GRAFT_SCHEMA. Used by tests; also a hook for local models.
+    /// The schema is passed in OCTO_SCHEMA. Used by tests; also a hook for local models.
     Custom { command: String },
 }
 
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Files never sent to an agent, in addition to `.graftignore` at the repository root. Same syntax.
+/// Files never sent to an agent, in addition to `.octoignore` at the repository root. Same syntax.
 const DENY: &str = ".env\n.env.*\n*.pem\n*.key\n*.p12\nid_rsa*\nid_ed25519*\nsecrets/\n.npmrc\n.netrc";
 
 /// The pattern in `patterns` (.gitignore syntax) that excludes `path`, if any: the last one that
@@ -60,11 +60,11 @@ pub(crate) fn user_path() -> &'static str {
             return inherited;
         }
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        // Every write waits for this once, so a shell setup that hangs must not hang Graft.
+        // Every write waits for this once, so a shell setup that hangs must not hang Octo.
         let (send, receive) = std::sync::mpsc::channel();
         thread::spawn(move || {
             let out = Command::new(shell)
-                .args(["-ilc", "printf '\\n__GRAFT_PATH__%s' \"$PATH\""])
+                .args(["-ilc", "printf '\\n__OCTO_PATH__%s' \"$PATH\""])
                 .stdin(Stdio::null())
                 .stderr(Stdio::null())
                 .output();
@@ -74,7 +74,7 @@ pub(crate) fn user_path() -> &'static str {
             .recv_timeout(Duration::from_secs(5))
             .ok()
             .flatten()
-            .and_then(|o| String::from_utf8_lossy(&o.stdout).rsplit_once("__GRAFT_PATH__").map(|(_, p)| p.trim().to_string()))
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).rsplit_once("__OCTO_PATH__").map(|(_, p)| p.trim().to_string()))
             .filter(|p| !p.is_empty())
             .map(|p| format!("{p}:{inherited}"))
             .unwrap_or(inherited)
@@ -95,13 +95,13 @@ pub fn available_agents() -> Vec<AgentKind> {
         .collect()
 }
 
-/// Refuses if AI is off for this repository (`git config graft.ai false`) or any path is
-/// on the deny list / in `.graftignore`.
+/// Refuses if AI is off for this repository (`git config octo.ai false`) or any path is
+/// on the deny list / in `.octoignore`.
 pub(crate) fn guard(workdir: &Path, paths: &[&str]) -> Result<(), CoreError> {
-    if git(workdir, &["config", "--bool", "graft.ai"], &[1])?.trim() == "false" {
-        return Err(agent_err("AI is turned off for this repository (git config graft.ai false)"));
+    if git(workdir, &["config", "--bool", "octo.ai"], &[1])?.trim() == "false" {
+        return Err(agent_err("AI is turned off for this repository (git config octo.ai false)"));
     }
-    let extra = std::fs::read_to_string(workdir.join(".graftignore")).unwrap_or_default();
+    let extra = std::fs::read_to_string(workdir.join(".octoignore")).unwrap_or_default();
     for path in paths {
         if let Some(p) = excluded_by(DENY, path).or_else(|| excluded_by(&extra, path)) {
             return Err(agent_err(format!("{path} is excluded from AI ({p})")));
@@ -142,7 +142,7 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
         }
         AgentKind::Custom { command } => {
             let mut c = Command::new(command);
-            c.env("GRAFT_SCHEMA", &schema_text);
+            c.env("OCTO_SCHEMA", &schema_text);
             c
         }
     };
@@ -219,7 +219,7 @@ fn extract_json(text: &str) -> Option<Value> {
 fn tempdir() -> Result<PathBuf, CoreError> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!("graft-agent-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("octo-agent-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&dir).map_err(|e| agent_err(e.to_string()))?;
     Ok(dir)
 }
@@ -230,7 +230,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     fn script(name: &str, body: &str) -> String {
-        let path = std::env::temp_dir().join(format!("graft-fake-{name}-{}.sh", std::process::id()));
+        let path = std::env::temp_dir().join(format!("octo-fake-{name}-{}.sh", std::process::id()));
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path.display().to_string()
@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn custom_agent_gets_prompt_and_schema_and_answers() {
         // Echo back the prompt and the schema's title, wrapped in a code fence like a chatty model.
-        let cmd = script("echo", r#"p=$(cat); printf '```json\n{"prompt":"%s","title":%s}\n```' "$p" "$(echo "$GRAFT_SCHEMA" | sed 's/.*"title":\("[^"]*"\).*/\1/')""#);
+        let cmd = script("echo", r#"p=$(cat); printf '```json\n{"prompt":"%s","title":%s}\n```' "$p" "$(echo "$OCTO_SCHEMA" | sed 's/.*"title":\("[^"]*"\).*/\1/')""#);
         let schema = serde_json::json!({"title": "t1", "type": "object"});
         let v = ask(&AgentKind::Custom { command: cmd }, "hello", &schema).unwrap();
         assert_eq!(v, serde_json::json!({"prompt": "hello", "title": "t1"}));
@@ -272,8 +272,8 @@ mod tests {
     }
 
     #[test]
-    fn guard_blocks_secrets_graftignore_and_disabled_repos() {
-        let dir = std::env::temp_dir().join(format!("graft-guard-{}", std::process::id()));
+    fn guard_blocks_secrets_octoignore_and_disabled_repos() {
+        let dir = std::env::temp_dir().join(format!("octo-guard-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         git(&dir, &["init", "-q"], &[]).unwrap();
@@ -281,34 +281,34 @@ mod tests {
         for secret in [".env", "config/.env.production", "certs/server.pem", "deploy/secrets/token.txt"] {
             assert!(guard(&dir, &[secret]).is_err(), "{secret} must be blocked");
         }
-        std::fs::write(dir.join(".graftignore"), "# company code\ninternal/**\n*.sql\n").unwrap();
+        std::fs::write(dir.join(".octoignore"), "# company code\ninternal/**\n*.sql\n").unwrap();
         assert!(guard(&dir, &["internal/billing.rs"]).is_err());
         assert!(guard(&dir, &["db/schema.sql"]).is_err());
         assert!(guard(&dir, &["src/internal.rs"]).is_ok());
         // Folders, written every way .gitignore takes them, cover what is in them at any depth.
         for folder in ["internal/", "internal", "/internal", "**/internal/"] {
-            std::fs::write(dir.join(".graftignore"), folder).unwrap();
+            std::fs::write(dir.join(".octoignore"), folder).unwrap();
             assert!(guard(&dir, &["internal/deep/billing.rs"]).is_err(), "{folder}");
             assert!(guard(&dir, &["src/internals.rs"]).is_ok(), "{folder}");
         }
-        std::fs::write(dir.join(".graftignore"), "docs/*\n!docs/public.md\n!.env\n").unwrap();
+        std::fs::write(dir.join(".octoignore"), "docs/*\n!docs/public.md\n!.env\n").unwrap();
         assert!(guard(&dir, &["docs/plan.md"]).is_err());
         assert!(guard(&dir, &["docs/public.md"]).is_ok());
         assert!(guard(&dir, &[".env"]).is_err(), "the built-in list can't be switched off");
         assert!(guard(&dir, &["certs/Server.PEM"]).is_err());
-        git(&dir, &["config", "graft.ai", "false"], &[]).unwrap();
+        git(&dir, &["config", "octo.ai", "false"], &[]).unwrap();
         assert!(guard(&dir, &["src/main.rs"]).unwrap_err().to_string().contains("turned off"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Real round trip through the installed `claude` and the user's login. Run by hand:
-    /// `cargo test -p graft-core real_claude -- --ignored`
+    /// `cargo test -p octo-core real_claude -- --ignored`
     #[test]
     #[ignore]
     fn real_claude_round_trip() {
         assert!(available_agents().contains(&AgentKind::Claude), "claude not found on the login-shell PATH");
         let schema = serde_json::json!({"type":"object","properties":{"word":{"type":"string"}},"required":["word"]});
-        let v = ask(&AgentKind::Claude, "Answer with word = \"graft\".", &schema).unwrap();
-        assert_eq!(v["word"], "graft");
+        let v = ask(&AgentKind::Claude, "Answer with word = \"octo\".", &schema).unwrap();
+        assert_eq!(v["word"], "octo");
     }
 }

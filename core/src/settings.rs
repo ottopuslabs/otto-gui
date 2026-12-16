@@ -1,4 +1,4 @@
-//! Per-repository settings live in the repository's own git config (`graft.*`), so they travel
+//! Per-repository settings live in the repository's own git config (`octo.*`), so they travel
 //! with the clone's .git and need no app database.
 
 use std::time::{Duration, SystemTime};
@@ -13,20 +13,20 @@ const GRAPH_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[uniffi::export]
 impl RepoHandle {
-    /// False once `git config graft.ai false` is set for this repository.
+    /// False once `git config octo.ai false` is set for this repository.
     pub fn ai_enabled(&self) -> Result<bool, CoreError> {
-        Ok(git(&self.workdir_path()?, &["config", "--bool", "graft.ai"], &[1])?.trim() != "false")
+        Ok(git(&self.workdir_path()?, &["config", "--bool", "octo.ai"], &[1])?.trim() != "false")
     }
 
     pub fn set_ai_enabled(&self, enabled: bool) -> Result<(), CoreError> {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
-        git_write(&self.workdir_path()?, &["config", "--local", "--bool", "graft.ai", if enabled { "true" } else { "false" }], None).map(drop)
+        git_write(&self.workdir_path()?, &["config", "--local", "--bool", "octo.ai", if enabled { "true" } else { "false" }], None).map(drop)
     }
 
     /// Path of the app that opens this repository's files; empty when the app-wide choice applies.
     /// In the repository's git config, so its worktrees share it.
     pub fn editor(&self) -> Result<String, CoreError> {
-        Ok(git(&self.workdir_path()?, &["config", "--local", "graft.editor"], &[1])?.trim().to_string())
+        Ok(git(&self.workdir_path()?, &["config", "--local", "octo.editor"], &[1])?.trim().to_string())
     }
 
     /// An empty path goes back to the app-wide choice.
@@ -34,9 +34,9 @@ impl RepoHandle {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.workdir_path()?;
         if app.is_empty() {
-            return git(&dir, &["config", "--local", "--unset-all", "graft.editor"], &[5]).map(drop); // 5: was not set
+            return git(&dir, &["config", "--local", "--unset-all", "octo.editor"], &[5]).map(drop); // 5: was not set
         }
-        git_write(&dir, &["config", "--local", "graft.editor", &app], None).map(drop)
+        git_write(&dir, &["config", "--local", "octo.editor", &app], None).map(drop)
     }
 
     /// Background upkeep for large histories: writes the commit-graph (with changed-path filters)
