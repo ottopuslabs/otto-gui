@@ -940,3 +940,41 @@ fn reset_cherry_pick_file_changes_identity_and_remotes_with_undo() {
     assert_eq!(repo.remotes().unwrap().len(), 1);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn clone_and_init_give_repositories_that_open() {
+    let source = fresh_repo("clone-source");
+    fs::write(source.join("a.txt"), "a\n").unwrap();
+    git(&source, &["add", "."]);
+    git(&source, &["commit", "-q", "-m", "init"]);
+    let parent = std::env::temp_dir().join(format!("graft-clone-parent-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&parent);
+
+    // The parent folder is created; the clone is named after the source.
+    let url = source.display().to_string();
+    let path = graft_core::clone_repo(format!(" {url} "), parent.display().to_string()).unwrap();
+    assert_eq!(Path::new(&path).file_name(), source.file_name());
+    let repo = RepoHandle::open(path.clone()).unwrap();
+    assert_eq!(repo.log(0, 10, LogScope::All).unwrap().len(), 1);
+
+    // A taken folder is refused and left alone; an option is not read as one.
+    assert!(graft_core::clone_repo(url, parent.display().to_string()).is_err());
+    assert!(Path::new(&path).join("a.txt").exists());
+    assert!(graft_core::clone_repo("--upload-pack=touch x".into(), parent.display().to_string()).is_err());
+
+    // A new repository has no commits yet, and everything the window reads must cope with that.
+    let fresh = parent.join("fresh");
+    fs::create_dir_all(&fresh).unwrap();
+    fs::write(fresh.join("b.txt"), "b\n").unwrap();
+    graft_core::init_repo(fresh.display().to_string()).unwrap();
+    let repo = RepoHandle::open(fresh.display().to_string()).unwrap();
+    assert_eq!(repo.status().unwrap(), [row("b.txt", Untracked, false)]);
+    assert!(!repo.head_name().unwrap().is_empty());
+    assert!(repo.log(0, 10, LogScope::All).unwrap().is_empty());
+    assert!(repo.branches().unwrap().iter().all(|b| !b.remote));
+    git(&fresh, &["config", "user.name", "t"]);
+    git(&fresh, &["config", "user.email", "t@t"]);
+    repo.stage(vec!["b.txt".into()]).unwrap();
+    repo.commit("first".into(), false).unwrap();
+    assert_eq!(repo.log(0, 10, LogScope::All).unwrap().len(), 1);
+}

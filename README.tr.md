@@ -38,6 +38,7 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 - **Diff:** unified ya da split (Auto yer varsa split'i seçer), değişen kelimeler vurgulu, satır kaydırma,
   satır numaraları yerinde kalarak yana kaydırma; 20 000 satırlık diff'lerde de akıcı
 - **Tam değişiklik:** bir commit'e çift tıkla, dosyaları ve diff'i tüm pencereyi kaplasın; Esc geri döndürür
+- **Repo'lar:** repo adına tıkla, başka bir repo'ya geç ya da yenisini ekle: klasör, clone ya da Mac'inde bulunanlar
 - **İki yerleşim:** geçmiş, dosyaların ve diff'in üstünde ya da yanında bir sütunda dursun (Ayarlar)
 - **Kendi editörün:** dosyaların hangi uygulamada açılacağını Ayarlar'dan, repo'ya özel olanı profilden seç
 - **Commit aksiyonları (history'de sağ tık):** bir ya da birden çok seçili commit'i cherry-pick et, branch'i
