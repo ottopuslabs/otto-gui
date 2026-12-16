@@ -14,17 +14,21 @@ DMG=build/Otto-$VERSION.dmg
 # SwiftPM stamps the binary with the deployment target as its SDK, and macOS then shows it in the
 # look of that old release (small window buttons, no glass toolbar). Stamp the SDK really used.
 STAMP="-Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker $(xcrun --sdk macosx --show-sdk-version)"
-if lipo -info App/OttoCoreFFI.xcframework/*/libotto_core.a 2>/dev/null | grep -q x86_64; then
-  swift build -c release --package-path App --arch arm64 --arch x86_64 $STAMP
-  BIN=App/.build/apple/Products/Release/Otto
-else
-  swift build -c release --package-path App $STAMP
-  BIN=App/.build/release/Otto
-fi
+ARCHS=$(uname -m)
+lipo -info App/OttoCoreFFI.xcframework/*/libotto_core.a | grep -q x86_64 && ARCHS="arm64 x86_64"
+# One architecture at a time: given both, SwiftPM switches to another build system, which doesn't
+# find the Rust library.
+BINS=""
+for arch in $ARCHS; do
+  swift build -c release --package-path App --arch "$arch" $STAMP
+  cp "$(swift build -c release --package-path App --arch "$arch" --show-bin-path)/Otto" "build/Otto-$arch"
+  BINS="$BINS build/Otto-$arch"
+done
 
 rm -rf "$APP" "$DMG" build/dmg
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Otto"
+lipo -create -output "$APP/Contents/MacOS/Otto" $BINS
+rm $BINS
 [ -f packaging/AppIcon.icns ] && cp packaging/AppIcon.icns "$APP/Contents/Resources/"
 # The accent colour: grey selections. (macOS's own graphite accent would grey the window buttons too.)
 xcrun actool packaging/Assets.xcassets --compile "$APP/Contents/Resources" --platform macosx \
