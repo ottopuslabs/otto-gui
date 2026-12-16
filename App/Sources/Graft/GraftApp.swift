@@ -394,6 +394,8 @@ struct RepoView: View {
     @State private var addingWorktree = false
     /// History list height above the detail pane; dragged with the handle between them.
     @AppStorage("historyHeight") private var historyHeight = 260.0
+    @AppStorage("historyWidth") private var historyWidth = 360.0
+    @AppStorage("windowLayout") private var layout = WindowLayout.stacked
     /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
     @AppStorage("autoHistory") private var autoHistory = true
     /// Hides the history so files and diff get the whole window: a double-clicked commit, or ⌥⌘↩.
@@ -497,15 +499,20 @@ struct RepoView: View {
                 Button("Open Repository…") { model.picking = true }
             }
         } else {
-            let compact = autoHistory && model.reading
-            GeometryReader { geo in
+            switch layout {
+            case .stacked: stacked
+            case .columns: columns
+            }
+        }
+    }
+
+    /// History above, files and diff below.
+    private var stacked: some View {
+        let compact = autoHistory && model.reading
+        return GeometryReader { geo in
             VStack(spacing: 0) {
                 if !focusDetail {
-                    LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
-                            compact: compact, loadMore: model.results == nil ? model.loadMoreLog : {},
-                            onFocus: { model.reading = false }, branch: model.branch,
-                            tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
-                            act: act) { model.history = $0 }
+                    history(compact: compact)
                         // Never taller than its rows (a young repo leaves no blank panel), and always
                         // leaving the files, commit box and diff at least 340 points.
                         .frame(height: max(120, min(compact ? 150 : historyHeight,
@@ -514,13 +521,47 @@ struct RepoView: View {
                         .glassPanel()
                     SplitHandle(value: $historyHeight, axis: .vertical, range: 120...900) { model.reading = false }
                 }
-                if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
+                banner
                 DetailPane(model: model)
             }
+        }
+        .animation(.snappy(duration: 0.25), value: compact)
+    }
+
+    /// History in a column of two-line rows, files and diff beside it.
+    private var columns: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                if !focusDetail {
+                    history(twoLine: true)
+                        .frame(width: max(220, min(historyWidth, geo.size.width - 520))) // room for the diff
+                        .glassPanel()
+                    SplitHandle(value: $historyWidth, axis: .horizontal, range: 260...620)
+                }
+                VStack(spacing: 0) {
+                    banner
+                    DetailPane(model: model, wide: true)
+                }
             }
-            .animation(.snappy(duration: 0.25), value: compact)
         }
     }
+
+    private func history(compact: Bool = false, twoLine: Bool = false) -> some View {
+        LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
+                compact: compact, twoLine: twoLine, loadMore: model.results == nil ? model.loadMoreLog : {},
+                onFocus: { model.reading = false }, branch: model.branch,
+                tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
+                act: act) { model.history = $0 }
+    }
+
+    @ViewBuilder private var banner: some View {
+        if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
+    }
+}
+
+/// How the window is arranged (Settings ▸ General).
+enum WindowLayout: String {
+    case stacked, columns
 }
 
 extension LogScope {

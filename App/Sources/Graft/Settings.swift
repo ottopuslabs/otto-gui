@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("preferredAgent") private var preferredAgent = "Claude"
     @AppStorage("maintenance") private var maintenance = true
     @AppStorage("autoHistory") private var autoHistory = true
+    @AppStorage("windowLayout") private var layout = WindowLayout.stacked
     @AppStorage(Editor.key) private var editor = ""
     @State private var found: [AgentKind]?
 
@@ -35,7 +36,13 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Layout") {
+                    Picker("History", selection: $layout) {
+                        Text("Above files and diff").tag(WindowLayout.stacked)
+                        Text("Beside files and diff").tag(WindowLayout.columns)
+                    }
+                    .pickerStyle(.radioGroup)
                     Toggle("Shrink the history while reading a diff", isOn: $autoHistory)
+                        .disabled(layout == .columns) // it keeps its own column there
                     Text("Picking a file or typing a commit message gives the code the room; clicking the history brings it back.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -63,7 +70,7 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
-        .frame(width: 480, height: 520)
+        .frame(width: 480, height: 640)
         .task { found = await Task.detached { availableAgents() }.value }
     }
 }

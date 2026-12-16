@@ -38,6 +38,7 @@ Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex 
 - **Diff:** unified or split (Auto picks split when there is room), changed words highlighted, line
   wrapping, sideways scrolling with the line numbers kept in place; smooth on 20 000-line diffs
 - **Full change:** double-click a commit to fill the window with its files and diff; Esc goes back
+- **Two layouts:** the history above the files and diff, or in a column beside them (Settings)
 - **Your editor:** choose the app files open in (Settings), or a different one per repository (profile)
 - **Commit actions (right-click in the history):** cherry-pick one or several selected commits, reset the
   branch to a commit (keep changes staged, keep them unstaged, or discard them), new branch from a commit.

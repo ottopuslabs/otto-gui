@@ -8,7 +8,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 First release.
 
-- One screen: history with a commit graph above, the working tree or the selected commit's files and diff below
+- One screen: history with a commit graph, and the working tree or the selected commit's files and diff below it, or beside it (Settings)
 - Glass panels over a translucent window; code sits on a solid sheet so it stays easy to read
 - A native toolbar in separate glass groups: repository and branch, sync, undo with checkpoints and worktrees, search; it shows what is running and what just finished, and in full screen the way out
 - Sidebar: history scope, branches and tags, and your git profile (name, email, remotes, settings) at the bottom

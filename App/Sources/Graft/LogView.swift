@@ -20,6 +20,8 @@ struct LogView: NSViewRepresentable {
     let selection: HistorySelection
     /// Shrunk to a few rows while the user reads a diff; the selected commit stays in view.
     var compact = false
+    /// Narrow column: title on one line, author, date and id under it.
+    var twoLine = false
     let loadMore: () -> Void
     var onFocus: () -> Void = {}
     /// The branch commits are cherry-picked onto / reset; shown in the menu.
@@ -35,7 +37,8 @@ struct LogView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let table = FocusTable()
         table.style = .fullWidth
-        table.rowHeight = Coordinator.rowHeight
+        table.rowHeight = twoLine ? 44 : Coordinator.rowHeight
+        if twoLine { table.headerView = nil }
         table.intercellSpacing = .zero
         table.backgroundColor = .clear // the glass panel shows through
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
@@ -52,8 +55,10 @@ struct LogView: NSViewRepresentable {
             col.title = title
             col.width = width
             col.resizingMask = id == "summary" ? [.autoresizingMask, .userResizingMask] : .userResizingMask // only the summary stretches
+            col.isHidden = twoLine && id != "graph" && id != "summary"
             table.addTableColumn(col)
         }
+        context.coordinator.twoLine = twoLine
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
         context.coordinator.table = table
@@ -68,6 +73,13 @@ struct LogView: NSViewRepresentable {
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
+        if twoLine {
+            scroll.automaticallyAdjustsContentInsets = false
+            scroll.contentInsets = NSEdgeInsets(top: 6, left: 0, bottom: 6, right: 0) // no header above the first row
+            scroll.contentView.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.fit),
+                                                   name: NSView.frameDidChangeNotification, object: scroll.contentView)
+        }
         return scroll
     }
 
@@ -76,6 +88,7 @@ struct LogView: NSViewRepresentable {
         c.loadMore = loadMore
         c.select = select
         c.act = act
+        let branchChanged = twoLine && c.branch != branch // shown under "Uncommitted changes"
         c.branch = branch
         guard let table = c.table else { return }
         (table as? FocusTable)?.onFocus = onFocus
@@ -86,12 +99,13 @@ struct LogView: NSViewRepresentable {
                 if let table, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
             }
         }
-        if c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes {
+        if branchChanged || c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes {
             (c.tags, c.remotes) = (tags, remotes)
             c.rows = rows
             c.uncommitted = uncommitted
             let lanes = rows.map { r in ([r.col] + r.top.map(\.from) + r.bottom.map(\.to)).max() ?? 0 }.max() ?? 0
             table.tableColumns.first?.width = CGFloat(lanes + 1) * GraphCell.laneWidth + 8
+            if twoLine { c.fit() }
             table.reloadData()
         }
         // Follow the model's selection (sidebar click, parent link, ⌘1/⌘2) without echoing it back.
@@ -120,6 +134,7 @@ struct LogView: NSViewRepresentable {
         var select: (HistorySelection) -> Void = { _ in }
         var syncing = false
         var compact = false
+        var twoLine = false
         var act: (CommitAction) -> Void = { _ in }
         var branch = ""
         var tags: Set<String> = []
@@ -196,6 +211,12 @@ struct LogView: NSViewRepresentable {
             NSPasteboard.general.setString(sender.representedObject as? String ?? "", forType: .string)
         }
 
+        /// Two-line rows: the summary takes exactly what the graph leaves of the column.
+        @objc func fit() {
+            guard let table, let clip = table.enclosingScrollView?.contentView else { return }
+            table.tableColumn(withIdentifier: .init("summary"))?.width = max(80, clip.bounds.width - (table.tableColumns.first?.width ?? 0))
+        }
+
         /// How many chips fit depends on the width.
         func tableViewColumnDidResize(_ notification: Notification) {
             DispatchQueue.main.async { [weak self] in
@@ -220,7 +241,13 @@ struct LogView: NSViewRepresentable {
                 cell.identifier = .init("graph")
                 cell.row = r
                 return cell
-            case "summary": return text(tableView, "summary", summary(r))
+            case "summary":
+                let s = summary(r)
+                if twoLine {
+                    let date = Date(timeIntervalSince1970: TimeInterval(r.time)).formatted(date: .abbreviated, time: .shortened)
+                    s.append(subtitle("\(r.author), \(date)  \(r.id.prefix(8))"))
+                }
+                return text(tableView, "summary", s)
             case "author": return text(tableView, "author", .init(string: r.author))
             case "date":
                 let date = Date(timeIntervalSince1970: TimeInterval(r.time))
@@ -231,6 +258,13 @@ struct LogView: NSViewRepresentable {
                     .foregroundColor: NSColor.secondaryLabelColor,
                 ]))
             }
+        }
+
+        /// The second line of a two-line row.
+        private func subtitle(_ line: String) -> NSAttributedString {
+            .init(string: "\n" + line, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
+            ])
         }
 
         private func workingTree(_ tableView: NSTableView, _ column: NSTableColumn?) -> NSView? {
@@ -244,16 +278,18 @@ struct LogView: NSViewRepresentable {
                 return cell
             case "summary":
                 let title = uncommitted == 0 ? "No local changes" : "Uncommitted changes (\(uncommitted))"
-                return text(tableView, "summary", .init(string: title, attributes: [
+                let s = NSMutableAttributedString(string: title, attributes: [
                     .font: NSFont.systemFont(ofSize: 0, weight: uncommitted == 0 ? .regular : .semibold),
                     .foregroundColor: uncommitted == 0 ? NSColor.secondaryLabelColor : NSColor.labelColor,
-                ]))
+                ])
+                if twoLine { s.append(subtitle(branch.isEmpty ? "Working tree" : "Working tree on \(branch)")) }
+                return text(tableView, "summary", s)
             default:
                 return text(tableView, column?.identifier.rawValue ?? "", .init(string: ""))
             }
         }
 
-        private func summary(_ r: LogRow) -> NSAttributedString {
+        private func summary(_ r: LogRow) -> NSMutableAttributedString {
             let s = NSMutableAttributedString()
             // Chips take up to 60% of the column, so the commit's title stays readable; "+2" stands for
             // the rest, which the details below list in full.
@@ -305,6 +341,7 @@ struct LogView: NSViewRepresentable {
             let line = NSMutableAttributedString(attributedString: value)
             let style = NSMutableParagraphStyle()
             style.lineBreakMode = .byTruncatingTail
+            if twoLine { (style.paragraphSpacingBefore, style.lineSpacing) = (3, 0) }
             line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
             field.attributedStringValue = line
             return field
