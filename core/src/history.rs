@@ -1,7 +1,9 @@
 //! One commit's details, files and per-file diffs. Diffs come from the git CLI (see ops.rs) and
 //! compare against the first parent, so merges show what they brought into the branch.
 
-use gix::{ObjectId, traverse::commit::topo};
+use std::{collections::HashMap, sync::atomic::Ordering};
+
+use gix::{ObjectId, bstr::BStr, traverse::commit::topo};
 
 use crate::{
     CoreError, RepoHandle,
@@ -85,14 +87,89 @@ impl RepoHandle {
     }
 }
 
+/// Commits per round of a search: a stale search stops within one, and one round is enough work
+/// to share between threads.
+const SEARCH_BATCH: usize = 4096;
+
+/// What a search looks for: `needle` is lowercase, `field` None means every field.
+struct Needle<'a> {
+    field: Option<&'a str>,
+    needle: &'a str,
+    /// A hash prefix is hex; anything else cannot match the sha.
+    hex: bool,
+}
+
+impl Needle<'_> {
+    fn wants(&self, f: &str) -> bool {
+        self.field.is_none_or(|x| x == f)
+    }
+}
+
+/// `hay.to_lowercase().contains(needle)` for lossily decoded `hay`, without the copy when both are
+/// ASCII (the common case; other text still goes through full Unicode lowercasing, so İ, K and the
+/// like match as before).
+fn contains_ci(hay: &[u8], needle: &str) -> bool {
+    let n = needle.as_bytes();
+    if hay.is_ascii() && n.is_ascii() {
+        return hay.windows(n.len()).any(|w| w[0].to_ascii_lowercase() == n[0] && w.eq_ignore_ascii_case(n));
+    }
+    BStr::new(hay).to_string().to_lowercase().contains(needle)
+}
+
+/// The matches among `ids`, in order. Runs on one thread of `search_commits`.
+fn scan(
+    r: &gix::Repository,
+    ids: &[ObjectId],
+    q: &Needle,
+    refs: &HashMap<ObjectId, Vec<String>>,
+    head: Option<ObjectId>,
+) -> Result<Vec<LogRow>, CoreError> {
+    let mut rows = Vec::new();
+    for &id in ids {
+        let commit = r.find_commit(id).map_err(CoreError::git)?;
+        let names = refs.get(&id);
+        let message = commit.message_raw_sloppy();
+        let mut author = None; // decoded only if an earlier field did not match
+        let hit = (q.wants("sha") && q.hex && id.to_string().starts_with(q.needle))
+            || (q.wants("branch") && names.is_some_and(|ns| ns.iter().any(|n| contains_ci(n.as_bytes(), q.needle))))
+            || (q.wants("msg") && contains_ci(message, q.needle))
+            || (q.wants("author") && {
+                let a = author.insert(commit.author().map_err(CoreError::git)?);
+                contains_ci(a.name, q.needle) || contains_ci(a.email, q.needle)
+            });
+        if !hit {
+            continue;
+        }
+        let author = match author {
+            Some(a) => a,
+            None => commit.author().map_err(CoreError::git)?,
+        };
+        rows.push(LogRow {
+            id: id.to_string(),
+            summary: message.to_string().lines().next().unwrap_or("").to_string(),
+            author: author.name.to_string(),
+            time: author.time().map(|t| t.seconds).unwrap_or_default(),
+            refs: names.cloned().unwrap_or_default(),
+            is_head: head == Some(id),
+            col: 0,
+            top: Vec::new(),
+            bottom: Vec::new(),
+        });
+    }
+    Ok(rows)
+}
+
 #[uniffi::export]
 impl RepoHandle {
     /// Commits matching `query`, newest first in topo order, at most `limit`. Case-insensitive;
     /// plain words match the hash prefix, author name or email, the whole message, or a branch or
     /// tag on the commit. `sha:`, `author:`, `msg:` and `branch:` limit it to one field.
     /// Rows carry no graph (col 0, no edges).
-    // ponytail: walks the whole history per query; index messages if it gets slow on huge repos.
+    /// A newer search, or `cancel_search`, stops this one: it returns no rows.
+    // ponytail: walks the whole history per query (on all cores); index messages if it gets slow on huge repos.
     pub fn search_commits(&self, query: String, scope: LogScope, limit: u32) -> Result<Vec<LogRow>, CoreError> {
+        let mine = self.search_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let stale = || self.search_generation.load(Ordering::SeqCst) != mine;
         let (field, needle) = match query.split_once(':') {
             Some((f @ ("sha" | "author" | "msg" | "branch"), rest)) => (Some(f), rest.trim().to_lowercase()),
             _ => (None, query.trim().to_lowercase()),
@@ -103,44 +180,51 @@ impl RepoHandle {
             return Ok(Vec::new());
         }
         let head = r.head_id().ok().map(|id| id.detach());
-        let mut refs = ref_names(&r)?;
-        let walk = topo::Builder::from_iters(&r.objects, tips, None::<Vec<ObjectId>>)
+        let refs = ref_names(&r)?;
+        let mut walk = topo::Builder::from_iters(&r.objects, tips, None::<Vec<ObjectId>>)
             .with_commit_graph(r.commit_graph_if_enabled().ok().flatten())
             .sorting(topo::Sorting::TopoOrder)
             .build()
             .map_err(CoreError::git)?;
-        let wants = |f: &str| field.is_none_or(|x| x == f);
+        let (q, refs) = (&Needle { field, hex: needle.bytes().all(|b| b.is_ascii_hexdigit()), needle: &needle }, &refs);
+        // The walk (cheap with a commit-graph) stays in order on this thread; reading the commits
+        // is the cost, so each batch of ids is split into slices for one thread each and the
+        // slices' matches are joined in order.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let mut repos: Vec<_> = (0..threads).map(|_| self.repo.to_thread_local()).collect();
         let mut rows = Vec::new();
-        for info in walk {
-            let info = info.map_err(CoreError::git)?;
-            let commit = r.find_commit(info.id).map_err(CoreError::git)?;
-            let author = commit.author().map_err(CoreError::git)?;
-            let message = commit.message_raw_sloppy().to_string();
-            let names = refs.get(&info.id);
-            let hit = (wants("sha") && info.id.to_string().starts_with(&needle))
-                || (wants("author") && (author.name.to_string().to_lowercase().contains(&needle)
-                    || author.email.to_string().to_lowercase().contains(&needle)))
-                || (wants("msg") && message.to_lowercase().contains(&needle))
-                || (wants("branch") && names.is_some_and(|ns| ns.iter().any(|n| n.to_lowercase().contains(&needle))));
-            if !hit {
-                continue;
+        loop {
+            let mut ids = Vec::with_capacity(SEARCH_BATCH);
+            for info in walk.by_ref().take(SEARCH_BATCH) {
+                ids.push(info.map_err(CoreError::git)?.id);
             }
-            rows.push(LogRow {
-                id: info.id.to_string(),
-                summary: message.lines().next().unwrap_or("").to_string(),
-                author: author.name.to_string(),
-                time: author.time().map(|t| t.seconds).unwrap_or_default(),
-                refs: refs.remove(&info.id).unwrap_or_default(),
-                is_head: head == Some(info.id),
-                col: 0,
-                top: Vec::new(),
-                bottom: Vec::new(),
-            });
-            if rows.len() == limit as usize {
-                break;
+            if ids.is_empty() {
+                return Ok(rows);
+            }
+            if stale() {
+                return Ok(Vec::new());
+            }
+            let parts = std::thread::scope(|s| {
+                let jobs: Vec<_> = ids
+                    .chunks(ids.len().div_ceil(threads))
+                    .zip(&mut repos)
+                    .map(|(c, r)| s.spawn(move || scan(r, c, q, refs, head)))
+                    .collect();
+                jobs.into_iter().map(|j| j.join().expect("search thread panicked")).collect::<Result<Vec<_>, _>>()
+            })?;
+            for row in parts.into_iter().flatten() {
+                rows.push(row);
+                if rows.len() == limit as usize {
+                    return Ok(rows);
+                }
             }
         }
-        Ok(rows)
+    }
+
+    /// Stops the running `search_commits`, if any (the search field was cleared, or another
+    /// repository opened).
+    pub fn cancel_search(&self) {
+        self.search_generation.fetch_add(1, Ordering::SeqCst);
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
 use gix::{
@@ -80,6 +80,8 @@ pub struct RepoHandle {
     watcher: Mutex<Option<watch::Watcher>>,
     /// Serializes this app's own writes (see write.rs).
     pub(crate) write_lock: Mutex<()>,
+    /// Bumped by every search and by `cancel_search`; a running search that sees a newer value stops.
+    pub(crate) search_generation: AtomicU64,
 }
 
 #[uniffi::export]
@@ -87,7 +89,7 @@ impl RepoHandle {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let repo = gix::ThreadSafeRepository::discover(&path).map_err(CoreError::git)?;
-        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()) }))
+        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), search_generation: AtomicU64::new(0) }))
     }
 
     pub fn workdir(&self) -> String {
