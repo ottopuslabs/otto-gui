@@ -26,7 +26,7 @@ fn current_head(dir: &Path) -> Result<Head, CoreError> {
 fn needs_head(cmd: &[String]) -> bool {
     matches!(
         cmd.iter().map(String::as_str).collect::<Vec<_>>()[..],
-        ["reset" | "read-tree" | "update-ref" | "switch", ..] | ["branch", "-D", ..] | ["checkout", "-m", ..]
+        ["reset" | "read-tree" | "update-ref" | "update-index" | "switch", ..] | ["branch", "-D", ..] | ["checkout", "-m", ..]
     )
 }
 

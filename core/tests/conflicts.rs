@@ -205,3 +205,23 @@ fn a_conflicting_cherry_pick_is_reported_as_such_and_can_be_aborted() {
     assert!(!tmp.join("f.txt").exists());
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn undoing_a_resolved_deletion_stops_at_a_later_commit() {
+    // A stash leaves conflicts without a merge in progress, so only HEAD tells that time moved on.
+    let tmp = fresh_repo("conflict-stash-deleted");
+    commit_file(&tmp, "f", "1\n", "base");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    fs::write(tmp.join("f"), "stashed\n").unwrap();
+    repo.stash("mine".into(), vec![]).unwrap();
+    git(&tmp, &["rm", "-q", "f"]);
+    git(&tmp, &["commit", "-q", "-m", "delete f"]);
+    repo.apply_stash(repo.stashes().unwrap()[0].id.clone(), false).unwrap();
+    repo.resolve_side("f".into(), Side::Ours).unwrap();
+    assert!(!tmp.join("f").exists());
+
+    git(&tmp, &["commit", "-q", "--allow-empty", "-m", "later"]);
+    assert!(repo.undo().is_err());
+    assert!(!tmp.join("f").exists());
+    assert_eq!(git_out(&tmp, &["ls-files", "-u"]), "");
+}
