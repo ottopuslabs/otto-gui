@@ -15,20 +15,14 @@ jobs:
       - uses: actions/checkout@v5
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo install cargo-llvm-cov --version 0.9.1 --locked
-      - name: Test with line coverage
-        shell: bash
+      - run: cargo llvm-cov --no-report # the tests
+      - name: Line coverage of the core, at least 93%
         run: |
-          set -o pipefail
           status=0
-          # Tests run here; the table goes to the log and the run's summary page.
-          cargo llvm-cov --summary-only --fail-under-lines 93 \
-            --ignore-filename-regex uniffi-bindgen.rs 2>&1 \
-            | tee "${RUNNER_TEMP:-.}/coverage.txt" || status=$?
-          {
-            echo '```text'
-            cat "${RUNNER_TEMP:-.}/coverage.txt"
-            echo '```'
-          } >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+          cargo llvm-cov report --summary-only --ignore-filename-regex uniffi-bindgen.rs \
+            --fail-under-lines 93 > coverage.txt || status=$?
+          cat coverage.txt
+          { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: ./scripts/package.sh   # universal app + unsigned DMG, keeps packaging working
