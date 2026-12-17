@@ -1,5 +1,8 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: ["**"] # not tags: release.yml tests those
+  pull_request:
 
 concurrency: # a newer push makes the older run pointless
   group: ci-${{ github.ref }}

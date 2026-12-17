@@ -33,18 +33,16 @@ Everything it does, with the shortcuts, is in the [release notes](CHANGELOG.md).
 
 ## Install
 
-> **Otto is new.** Version 0.1.0 is being prepared. Until it appears under
-> [Releases](https://github.com/ottopuslabs/otto-gui/releases), [build it from source](#build-from-source).
+Download `Otto-<version>.dmg` from [Releases](https://github.com/ottopuslabs/otto-gui/releases) and drag
+Otto to Applications. With Homebrew (the tap opens soon):
 
 ```sh
 brew install --cask ottopuslabs/tap/otto           # latest release
 brew install --cask ottopuslabs/tap/otto@beta      # newest build, release candidates included
-brew install --cask ottopuslabs/tap/otto@0.1.0     # one specific version
+brew install --cask ottopuslabs/tap/otto@0.1.1     # one specific version
 ```
 
-Or download `Otto-<version>.dmg` from [Releases](https://github.com/ottopuslabs/otto-gui/releases)
-and drag Otto to Applications. Every version keeps its own release page and cask, so older
-versions stay installable.
+Every version keeps its own release page and cask, so older versions stay installable.
 
 Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
 

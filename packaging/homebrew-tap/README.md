@@ -3,7 +3,7 @@
 ```sh
 brew install --cask ottopuslabs/tap/otto           # latest release / son sürüm
 brew install --cask ottopuslabs/tap/otto@beta      # newest build incl. release candidates / RC'ler dahil en yeni
-brew install --cask ottopuslabs/tap/otto@0.1.0     # a specific version / belirli bir sürüm
+brew install --cask ottopuslabs/tap/otto@0.1.1     # a specific version / belirli bir sürüm
 ```
 
 The casks are generated from [Otto releases](https://github.com/ottopuslabs/otto-gui/releases) by
