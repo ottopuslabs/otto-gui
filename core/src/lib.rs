@@ -13,6 +13,7 @@ mod graph;
 mod history;
 mod oplog;
 mod ops;
+mod order;
 mod repo;
 mod rewrite;
 mod settings;
