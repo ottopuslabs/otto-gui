@@ -4,8 +4,21 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## Unreleased
 
-- Rename a branch from its right-click menu, on the remote too if you want (⌥⌘Z undoes a local rename)
-- Delete branches on the remote, alone or together with the local one
+### New
+
+- Rename a branch from its right-click menu, on the remote too if you want (⌥⌘Z undoes a local rename) ([#11](https://github.com/ottopuslabs/otto-gui/issues/11))
+- Delete branches on the remote, alone or together with the local one ([#11](https://github.com/ottopuslabs/otto-gui/issues/11))
+
+### Fixed
+
+- A deleted file now refreshes the window when the repository was opened through a symbolic link ([#9](https://github.com/ottopuslabs/otto-gui/issues/9))
+- Undo works for a conflict in which one side deleted the file ([#9](https://github.com/ottopuslabs/otto-gui/issues/9))
+- A worktree that can't be added no longer leaves its new branch behind ([#9](https://github.com/ottopuslabs/otto-gui/issues/9))
+
+### Under the hood
+
+- A benchmark on a repository with 76,000 commits ([#1](https://github.com/ottopuslabs/otto-gui/issues/1))
+- The first tests of the app itself ([#7](https://github.com/ottopuslabs/otto-gui/issues/7)), and test coverage of the core measured on every change ([#8](https://github.com/ottopuslabs/otto-gui/issues/8))
 
 ## 0.1.1
 
