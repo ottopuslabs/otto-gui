@@ -137,8 +137,11 @@ final class RepoModel {
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
     var alert: String?
-    private var refreshes = 0
-    private var refreshed = 0
+    /// A read is running; `waiting` is the one to start after it (true: everything, false: status).
+    private var refreshing = false
+    private var waiting: Bool?
+    /// What the history, tags and checkpoints on screen were read for. They can't have changed while it's the same.
+    private var shown: (refs: UInt64, scope: LogScope)?
     private var logLoading = false
     private var logDone = false
 
@@ -178,6 +181,7 @@ final class RepoModel {
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
+        (refreshing, waiting, shown) = (false, nil, nil)
     }
 
     private func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
@@ -188,46 +192,84 @@ final class RepoModel {
         branches.first { $0.remote && $0.name == b.upstream && $0.name == "\($0.remoteName ?? "")/\(b.name)" }
     }
 
-    func refresh() {
+    func refresh() { read(everything: true) }
+
+    /// Files or the index changed: status and the open diff; history and branch can't have moved.
+    func refreshStatus() { read(everything: error != nil) } // it may be readable again
+
+    /// One read at a time, so an older one can't win. What is asked for meanwhile, however often (an
+    /// agent or a rebase writing hundreds of files), is one more read after it.
+    private func read(everything: Bool) {
         guard let repo else { return }
-        let scope = scope
-        refreshes += 1
-        let turn = refreshes
-        // As many rows as are loaded: one page only would throw a reader far down back to the top.
-        let limit = max(Self.logPage, UInt32(log.count))
-        Task.detached {
-            let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: limit, scope: scope)) }
-            let tags = (try? repo.tags()) ?? []
-            let stashes = (try? repo.stashes()) ?? []
-            let undo = repo.undoLabel()
-            let checkpoints = (try? repo.checkpoints()) ?? []
-            let branches = (try? repo.branches()) ?? []
-            let operation = try? repo.operationState()
-            let worktrees = (try? repo.worktrees()) ?? []
-            let aiEnabled = (try? repo.aiEnabled()) ?? true
-            await MainActor.run {
-                // Refreshes overlap and can finish out of order; an older one must not win.
-                guard self.isOpen(repo), turn > self.refreshed else { return }
-                self.refreshed = turn
-                self.aiEnabled = aiEnabled
-                self.operation = operation
-                self.worktrees = worktrees
-                self.undoLabel = undo
-                self.checkpoints = checkpoints
-                self.branches = branches
-                self.tags = tags
-                self.stashes = stashes
-                // Applied with its removal, deleted, or taken by another tool: back to the changes.
-                if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
-                switch result {
-                case let .success((branch, rows, log)):
-                    self.branch = branch; self.rows = rows; self.log = log; self.error = nil
-                    self.logDone = log.count < limit
-                    self.reselect(in: rows)
-                case let .failure(e): self.error = e.message
-                }
+        if refreshing { waiting = everything || waiting == true; return }
+        refreshing = true
+        Task {
+            if everything { await readEverything(repo) } else { await readStatus(repo) }
+            guard isOpen(repo) else { return }
+            refreshing = false
+            if let next = waiting {
+                waiting = nil
+                read(everything: next)
             }
         }
+    }
+
+    // Below, `async let` reads off the main thread, all at once: it takes as long as the slowest one.
+
+    private func readStatus(_ repo: RepoHandle) async {
+        async let status = try? repo.status()
+        async let state = try? repo.operationState()
+        let (rows, operation) = await (status, state)
+        guard let rows, isOpen(repo) else { return }
+        self.rows = rows
+        self.operation = operation
+        reselect(in: rows)
+    }
+
+    private func readEverything(_ repo: RepoHandle) async {
+        let (scope, shown) = (scope, shown)
+        // As many rows as are loaded: one page only would throw a reader far down back to the top.
+        let limit = max(Self.logPage, UInt32(log.count))
+        async let name = Result { try repo.headName() }
+        async let status = Result { try repo.status() }
+        async let state = try? repo.operationState()
+        async let undo = repo.undoLabel()
+        async let stashList = (try? repo.stashes()) ?? []
+        async let branchList = (try? repo.branches()) ?? []
+        async let worktreeList = (try? repo.worktrees()) ?? []
+        async let ai = (try? repo.aiEnabled()) ?? true
+        async let version = try? repo.refsVersion()
+
+        let refs = await version // before what depends on it: a change in between is then read next time
+        let moved = refs == nil || refs != shown?.refs || scope != shown?.scope
+        async let history = moved ? Result { try repo.log(skip: 0, limit: limit, scope: scope) } : nil
+        async let tagList = moved ? try? repo.tags() : nil
+        async let checkpointList = moved ? try? repo.checkpoints() : nil
+
+        let (branch, rows, log) = await (name, status, history)
+        let (operation, undoLabel, stashes, branches) = await (state, undo, stashList, branchList)
+        let (worktrees, aiEnabled, tags, checkpoints) = await (worktreeList, ai, tagList, checkpointList)
+        guard isOpen(repo) else { return }
+        // Nothing waits from here on, so it all appears together.
+        self.aiEnabled = aiEnabled
+        self.operation = operation
+        self.worktrees = worktrees
+        self.undoLabel = undoLabel
+        self.branches = branches
+        self.stashes = stashes
+        if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
+        // Applied with its removal, deleted, or taken by another tool: back to the changes.
+        if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
+        do {
+            let (branch, rows, log) = (try branch.get(), try rows.get(), try log?.get())
+            self.branch = branch; self.rows = rows; self.error = nil
+            if let log {
+                self.log = log
+                logDone = log.count < limit
+                if let refs, tags != nil, checkpoints != nil { self.shown = (refs, scope) } // else read again next time
+            }
+            reselect(in: rows)
+        } catch { self.error = error.message }
     }
 
     /// Runs a write off the main thread; a failure becomes an alert. Refreshes afterwards
@@ -296,21 +338,6 @@ final class RepoModel {
                 if ok { self.announce(String(label.dropLast("ing…".count)) + "ed") }
                 self.busy = nil
                 self.refresh()
-            }
-        }
-    }
-
-    /// Worktree-only change: status and the open diff; history and branch can't have moved.
-    func refreshStatus() {
-        guard let repo else { return }
-        Task.detached {
-            let rows = try? repo.status()
-            let operation = try? repo.operationState()
-            await MainActor.run {
-                guard let rows, self.isOpen(repo) else { return }
-                self.rows = rows
-                self.operation = operation
-                self.reselect(in: rows)
             }
         }
     }
@@ -442,13 +469,18 @@ final class RepoModel {
         logLoading = true
         let skip = UInt32(log.count)
         let scope = scope
+        let shown = shown?.refs
         Task.detached {
             let page = (try? repo.log(skip: skip, limit: Self.logPage, scope: scope)) ?? []
+            let moved = shown != nil && (try? repo.refsVersion()) != shown
             await MainActor.run {
                 guard self.isOpen(repo) else { return }
-                if self.log.count == skip, self.scope == scope { self.log += page } // ignore if a refresh replaced the log meanwhile
-                self.logDone = page.count < Self.logPage
                 self.logLoading = false
+                if moved { self.refresh(); return } // the page may be of a newer history than the rows above it
+                // Ignored if a refresh replaced the log meanwhile.
+                guard self.log.count == skip, self.scope == scope, self.shown?.refs == shown else { return }
+                self.log += page
+                self.logDone = page.count < Self.logPage
             }
         }
     }
