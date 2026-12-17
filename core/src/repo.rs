@@ -171,12 +171,33 @@ impl RepoHandle {
         }
         rows.sort_by(|a, b| b.staged.cmp(&a.staged).then_with(|| a.path.cmp(&b.path)));
         if let Some(dir) = r.workdir() {
-            for staged in [true, false] {
-                let args: &[&str] = if staged { &["diff", "--cached", "--numstat", "-z"] } else { &["diff", "--numstat", "-z"] };
-                let Ok(out) = git(dir, args, &[]) else { continue }; // e.g. unborn HEAD: counts are optional
-                let counts: HashMap<String, (Option<u32>, Option<u32>)> =
-                    crate::history::parse_changes(&out).into_iter().map(|c| (c.path, (c.added, c.removed))).collect();
-                for row in rows.iter_mut().filter(|r| r.staged == staged) {
+            // Untracked rows have no counts: skip a side with nothing else, and run the two together.
+            let wants = |staged| rows.iter().any(|r| r.staged == staged && (staged || r.kind != ChangeKind::Untracked));
+            // Unstaged: ask only about the rows' paths, else git stats the whole tree again (the staged
+            // side needs no limit: it never touches the tree, and a rename needs both of its paths).
+            let paths: Vec<&str> =
+                rows.iter().filter(|r| !r.staged && r.kind != ChangeKind::Untracked).map(|r| r.path.as_str()).collect();
+            let limit = paths.iter().map(|p| p.len() + 1).sum::<usize>() < 100_000 && !paths.iter().any(|p| p.contains('\u{FFFD}'));
+            let numstat = |staged: bool| -> HashMap<String, (Option<u32>, Option<u32>)> {
+                let mut args = vec!["diff", "--numstat", "-z"];
+                if staged {
+                    args.push("--cached");
+                } else if limit {
+                    args.insert(0, "--literal-pathspecs");
+                    args.push("--");
+                    args.extend(&paths);
+                }
+                // A failing call (e.g. unborn HEAD) means no counts.
+                let out = if wants(staged) { git(dir, &args, &[]).unwrap_or_default() } else { String::new() };
+                crate::history::parse_changes(&out).into_iter().map(|c| (c.path, (c.added, c.removed))).collect()
+            };
+            let (staged, unstaged) = std::thread::scope(|s| {
+                let staged = s.spawn(|| numstat(true));
+                let unstaged = numstat(false);
+                (staged.join().unwrap_or_default(), unstaged)
+            });
+            for (is_staged, counts) in [(true, staged), (false, unstaged)] {
+                for row in rows.iter_mut().filter(|r| r.staged == is_staged) {
                     if let Some(&(a, d)) = counts.get(&row.path) {
                         (row.added, row.removed) = (a, d);
                     }
