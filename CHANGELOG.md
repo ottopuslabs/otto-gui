@@ -4,6 +4,9 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## Unreleased
 
+- Rename a branch from its right-click menu, on the remote too if you want (⌥⌘Z undoes a local rename)
+- Delete branches on the remote, alone or together with the local one
+
 ## 0.1.1
 
 The first stable release of Otto (0.1.0 was out as a release candidate only), a fast, native Git client for the Mac, made for working alongside AI coding agents.
