@@ -14,4 +14,11 @@ git -C "$DIR" -c advice.detachedHead=false checkout -q --detach "$TAG"
 
 echo "machine: $(sysctl -n machdep.cpu.brand_string), macOS $(sw_vers -productVersion), $(git --version)"
 echo "repository: git/git $TAG $(git -C "$DIR" rev-parse HEAD), $(git -C "$DIR" rev-list --all --count) commits"
+
+# Otto writes git's commit-graph when it opens a repository: once without it, once with it.
+rm -rf "$DIR/.git/objects/info/commit-graph" "$DIR/.git/objects/info/commit-graphs"
+echo "## without a commit-graph"
+cargo run -q --release -p otto-core --example bench -- "$DIR"
+git -C "$DIR" commit-graph write --reachable --changed-paths --no-progress
+echo "## with a commit-graph"
 cargo run -q --release -p otto-core --example bench -- "$DIR"
