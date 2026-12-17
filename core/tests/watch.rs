@@ -113,3 +113,30 @@ fn deleting_a_tracked_file_and_working_in_a_subfolder_both_report_worktree_chang
     assert!(events(&rx).is_empty());
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn staging_is_a_status_change_and_an_older_stash_that_goes_a_full_one() {
+    let tmp = fresh_repo("watch-index");
+    commit_file(&tmp, "a.txt", "a", "init");
+    let linked = tmp.with_extension("staging");
+    let _ = fs::remove_dir_all(&linked);
+    git(&tmp, &["worktree", "add", "-q", "-b", "agent", linked.to_str().unwrap()]);
+    for i in 0..2 {
+        fs::write(tmp.join("a.txt"), format!("stash {i}")).unwrap();
+        git(&tmp, &["stash", "push", "-q"]);
+    }
+    fs::write(tmp.join("a.txt"), "b").unwrap();
+    fs::write(linked.join("a.txt"), "b").unwrap();
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let rx = watched(&repo);
+
+    git(&tmp, &["add", "a.txt"]);
+    let got = events(&rx);
+    assert!(!got.is_empty() && !got.contains(&ChangeEvent::Refs), "nothing but status can differ, got {got:?}");
+    git(&linked, &["add", "a.txt"]);
+    assert_eq!(events(&rx), vec![], "what is staged in another worktree isn't shown here");
+    git(&tmp, &["stash", "drop", "-q", "stash@{1}"]); // moves no ref
+    assert!(events(&rx).contains(&ChangeEvent::Refs));
+    fs::remove_dir_all(&tmp).unwrap();
+    fs::remove_dir_all(&linked).unwrap();
+}
