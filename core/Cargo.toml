@@ -1,11 +1,11 @@
 [package]
-name = "strand-core"
-version = "0.1.0"
+name = "otto-core"
+version = "0.1.1"
 edition = "2024"
 license = "FSL-1.1-ALv2"
 
 [lib]
-name = "strand_core"
+name = "otto_core"
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [[bin]]
@@ -13,7 +13,11 @@ name = "uniffi-bindgen"
 path = "uniffi-bindgen.rs"
 
 [dependencies]
-gix = { version = "0.91", default-features = false, features = ["status", "sha1", "parallel"] }
+gix = { version = "0.91", default-features = false, features = ["status", "excludes", "sha1", "parallel"] }
+notify-debouncer-mini = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
+which = "8"
 uniffi = { version = "0.33", features = ["cli"] }
 

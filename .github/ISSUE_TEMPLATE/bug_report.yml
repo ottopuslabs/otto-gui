@@ -1,0 +1,35 @@
+name: Bug report / Hata bildirimi
+description: Something doesn't work as expected / Bir şey beklendiği gibi çalışmıyor
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Ne oldu?
+      description: Steps to reproduce, what you expected, what you got. / Adımlar, beklenen, gerçekleşen.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Otto version / Otto sürümü
+      placeholder: "0.1.1"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version / macOS sürümü
+      placeholder: "15.2"
+    validations:
+      required: true
+  - type: input
+    id: git
+    attributes:
+      label: git --version, claude --version / codex --version (if AI related / AI ile ilgiliyse)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or logs / Hata mesajı ya da log
+      description: Leave out secrets and private code. / Gizli bilgi ve özel kod ekleme.
+      render: text

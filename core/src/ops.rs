@@ -1,0 +1,108 @@
+//! `git` CLI calls. Writes always go through here (hooks, signing, credentials, LFS for free);
+//! reads only where git's own output is the contract we need (e.g. diffs that `git apply` must accept).
+
+use std::{
+    ffi::OsStr,
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+    thread::sleep,
+    time::Duration,
+};
+
+use crate::{CoreError, ai::user_path};
+
+/// Runs git in `dir`. Exit codes in `ok` (besides 0) also count as success, e.g. 1 for `diff --no-index`.
+pub(crate) fn git(dir: &Path, args: &[&str], ok: &[i32]) -> Result<String, CoreError> {
+    run(dir, args, ok, None, &[]).map_err(|stderr| CoreError::Git { msg: stderr })
+}
+
+/// A write: `stdin` is piped in (e.g. a commit message). If another process (an agent, a terminal)
+/// holds `index.lock`, waits 50, 150, 400 ms before giving up with `CoreError::Locked`.
+/// The lock file is never removed: it belongs to whoever is writing.
+pub(crate) fn git_write(dir: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, CoreError> {
+    git_write_env(dir, args, stdin, &[])
+}
+
+/// `git_write` with extra environment variables (e.g. GIT_INDEX_FILE).
+/// Runs with the login shell's PATH, where hooks, git-lfs and gpg are found.
+pub(crate) fn git_write_env(dir: &Path, args: &[&str], stdin: Option<&str>, env: &[(&str, &OsStr)]) -> Result<String, CoreError> {
+    let env = [&[("PATH", OsStr::new(user_path()))], env].concat();
+    let mut delays = [50, 150, 400].into_iter();
+    loop {
+        match run(dir, args, &[], stdin, &env) {
+            Ok(out) => return Ok(out),
+            Err(stderr) if stderr.contains(".lock': File exists") => match delays.next() {
+                Some(ms) => sleep(Duration::from_millis(ms)),
+                None => return Err(CoreError::Locked { msg: stderr }),
+            },
+            Err(stderr) => return Err(CoreError::Git { msg: stderr }),
+        }
+    }
+}
+
+fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str, &OsStr)]) -> Result<String, String> {
+    let mut child = Command::new("git")
+        .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
+        .args(args)
+        .current_dir(dir)
+        .env("LC_ALL", "C") // stable, parseable messages
+        .env("GIT_OPTIONAL_LOCKS", "0") // reads never take index.lock while an agent is working
+        .env("GIT_TERMINAL_PROMPT", "0") // a GUI has no terminal: fail instead of hanging on a prompt
+        .env("GIT_LITERAL_PATHSPECS", "1") // file names with * ? [ : are names, not patterns
+        .env("GIT_EDITOR", "true") // never open an editor (rebase/merge --continue keep their messages)
+        .envs(env.iter().copied())
+        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to run git: {e}"))?;
+    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        pipe.write_all(input.as_bytes()).map_err(|e| format!("failed to write to git: {e}"))?;
+    }
+    let out = child.wait_with_output().map_err(|e| format!("failed to run git: {e}"))?;
+    let code = out.status.code().unwrap_or(-1);
+    if code == 0 || ok.contains(&code) {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn write_waits_for_a_foreign_index_lock_then_gives_up() {
+        let dir = std::env::temp_dir().join(format!("otto-lock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q"], &[]).unwrap();
+        fs::write(dir.join("a"), "a").unwrap();
+        let lock = dir.join(".git/index.lock");
+
+        // Lock released while we retry: succeeds.
+        fs::write(&lock, "").unwrap();
+        let releaser = {
+            let lock = lock.clone();
+            std::thread::spawn(move || {
+                sleep(Duration::from_millis(100));
+                fs::remove_file(lock).unwrap();
+            })
+        };
+        git_write(&dir, &["add", "a"], None).unwrap();
+        releaser.join().unwrap();
+
+        // Lock held throughout: Locked, and the lock file is left alone.
+        fs::write(&lock, "").unwrap();
+        assert!(matches!(git_write(&dir, &["add", "a"], None), Err(CoreError::Locked { .. })));
+        assert!(lock.exists());
+
+        // stdin reaches git.
+        fs::remove_file(&lock).unwrap();
+        assert_eq!(git_write(&dir, &["hash-object", "--stdin"], Some("hi\n")).unwrap().trim().len(), 40);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

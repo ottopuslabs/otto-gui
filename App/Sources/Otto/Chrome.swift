@@ -1,0 +1,525 @@
+import AppKit
+import OttoCore
+import SwiftUI
+
+/// The window's toolbar. Being the system's own, it brings the large window buttons, a glass capsule
+/// per group (macOS 26), its place over the right pane, and full screen that never covers it.
+struct Controls: ToolbarContent {
+    @Bindable var model: RepoModel
+    let newBranch: () -> Void
+    let addWorktree: () -> Void
+    let fullScreen: Bool
+    /// Set while a commit or file fills the window: goes back to the history.
+    let back: (() -> Void)?
+    /// The repository menu is then here instead of at the top of the sidebar.
+    let sidebarHidden: Bool
+
+    var body: some ToolbarContent {
+        // The window buttons are hidden in full screen until the pointer finds the top edge.
+        if fullScreen { ToolbarItem(placement: .navigation) { ExitFullScreenButton() } }
+        if let back {
+            ToolbarItem(placement: .navigation) {
+                Button("Back to History", systemImage: "chevron.left", action: back)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Back to the history (Esc)")
+            }
+        }
+        if model.repo != nil {
+            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact.padding(.trailing, 6) } }
+            if #available(macOS 26, *), sidebarHidden { ToolbarSpacer(.fixed, placement: .navigation) }
+            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).padding(.trailing, 6) }
+        }
+        // What is running (fetching, pushing), or what just happened and how to undo it.
+        if model.busy != nil || model.notice != nil {
+            ToolbarItem(placement: .principal) { status.padding(.horizontal, 10) }
+        }
+        if #available(macOS 26, *) { ToolbarSpacer(.flexible) } // the rest goes to the right edge
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
+                .help("Fetch all remotes (⇧⌘F)")
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(model.repo == nil || model.busy != nil)
+            Button("Pull", systemImage: "arrow.down") { model.sync("Pulling…") { try $0.pull() } }
+                .help("Pull the current branch (⇧⌘L)")
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(model.repo == nil || model.busy != nil)
+            Menu {
+                Button("Force Push (with lease)") { model.sync("Pushing…") { try $0.push(force: true) } }
+            } label: {
+                Label("Push", systemImage: "arrow.up")
+            } primaryAction: {
+                model.sync("Pushing…") { try $0.push(force: false) }
+            }
+            .menuIndicator(.hidden)
+            .help("Push the current branch (⇧⌘P)")
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+            .disabled(model.repo == nil || model.busy != nil)
+        }
+        if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
+                .keyboardShortcut("z", modifiers: [.command, .option])
+                .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
+                .disabled(model.undoLabel == nil)
+            Button("Stash", systemImage: "tray.and.arrow.down") { model.stashing = [] }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .help("Set all changes aside for later (⇧⌘S)")
+                .disabled(model.rows.isEmpty || model.operation != nil)
+            Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
+                Button("Create Checkpoint") {
+                    let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
+                    model.perform { _ = try $0.createCheckpoint(label: label) }
+                }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+                if !model.checkpoints.isEmpty {
+                    Section("Restore working tree to…") {
+                        ForEach(model.checkpoints, id: \.id) { cp in
+                            Button("\(cp.label), \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
+                                model.perform { try $0.restoreCheckpoint(id: cp.id) }
+                            }
+                        }
+                    }
+                }
+            }
+            .menuIndicator(.hidden)
+            .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
+            .disabled(model.repo == nil)
+            WorktreeMenu(model: model, add: addWorktree)
+                .menuIndicator(.hidden)
+                .disabled(model.repo == nil)
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if let busy = model.busy {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(busy).foregroundStyle(.secondary)
+            }
+        } else if let notice = model.notice {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(notice).lineLimit(1)
+                if model.undoLabel == notice {
+                    Text("⌥⌘Z undoes").foregroundStyle(.tertiary)
+                }
+            }
+            .font(.callout)
+        }
+    }
+}
+
+/// History scopes, branches and tags, and the git profile at the bottom.
+struct Sidebar: View {
+    @Bindable var model: RepoModel
+    let newBranch: (String?) -> Void
+    @State private var profile = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Above the list, not in it: the list indents its rows differently with and without remotes.
+            if model.repo != nil {
+                VStack(alignment: .leading, spacing: 2) {
+                    RepoMenu(model: model).padding(.bottom, 6)
+                    Text("History").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                        .padding(.leading, 6).padding(.bottom, 2)
+                    scope("All Branches", .all)
+                    scope("Local Branches", .local)
+                    scope("Current Branch", .current)
+                }
+                .padding(8) // in line with the panels beside it
+            }
+            List {
+                if model.repo != nil { BranchList(model: model, newBranch: newBranch) }
+            }
+            .listStyle(.sidebar)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ProfileButton(model: model) { profile = true }
+                .padding(8)
+        }
+        .sheet(isPresented: $profile) { ProfileSheet(model: model) }
+    }
+
+    /// A history scope. Drawn here, not by the list's selection, to be a capsule like the toolbar's groups.
+    private func scope(_ title: String, _ scope: LogScope) -> some View {
+        let selected = model.scope == scope
+        return Button { model.scope = scope } label: {
+            Text(title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Color.primary.opacity(selected ? 0.16 : 0), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Bottom-left: who commits here. Opens the profile and settings.
+struct ProfileButton: View {
+    let model: RepoModel
+    let open: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 9) {
+                Avatar(name: model.identity?.name ?? "", size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.identity.map { $0.name.isEmpty ? "Set your name" : $0.name } ?? "Profile")
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                    Text(model.identity?.email ?? "Git identity and settings")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "gearshape").foregroundStyle(.secondary)
+            }
+            .padding(8)
+            .padding(.horizontal, 4)
+            .contentShape(Capsule())
+            .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Git name and email, remotes and settings")
+    }
+}
+
+/// Initials on an ink disc.
+struct Avatar: View {
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
+        let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        Circle()
+            .fill(Color.ottoAccent)
+            .overlay {
+                if initials.isEmpty {
+                    Image(systemName: "person.fill").foregroundStyle(Color.ottoOnAccent)
+                } else {
+                    Text(initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color.ottoOnAccent)
+                }
+            }
+            .frame(width: size, height: size)
+    }
+}
+
+/// Git identity, remotes and the repository's settings.
+struct ProfileSheet: View {
+    let model: RepoModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var email = ""
+    @State private var local = false
+    /// As it was when the sheet opened.
+    @State private var saved: Identity?
+    @State private var remotes: [RemoteRow] = []
+    @State private var urls: [String: String] = [:]
+    @State private var newName = ""
+    @State private var newURL = ""
+    @State private var editor = ""
+    @AppStorage(Editor.key) private var appEditor = ""
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 12) {
+                    Avatar(name: name, size: 44)
+                    VStack(alignment: .leading) {
+                        Text(name.isEmpty ? "No name yet" : name).font(.title3.weight(.semibold))
+                        Text(email.isEmpty ? "No email yet" : email).foregroundStyle(.secondary)
+                    }
+                }
+                TextField("Name", text: $name, prompt: Text("Ada Lovelace"))
+                TextField("Email", text: $email, prompt: Text("ada@example.com"))
+                Toggle("Only for this repository", isOn: $local)
+                    .onChange(of: local) { _, on in
+                        // Off means the shared identity, not this repository's one for everybody.
+                        if !on, let saved, saved.local { (name, email) = (saved.sharedName, saved.sharedEmail) }
+                    }
+            } header: {
+                Text("Git identity")
+            } footer: {
+                Text(local ? "Commits in this repository use this name and email; other repositories keep the global one."
+                           : "Commits in every repository use this name and email (global git config).")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Remotes") {
+                ForEach(remotes, id: \.name) { r in
+                    HStack {
+                        Text(r.name).fontWeight(.medium).frame(width: 80, alignment: .leading)
+                        TextField("URL", text: Binding(get: { urls[r.name] ?? r.url }, set: { urls[r.name] = $0 }))
+                            .labelsHidden()
+                            .onSubmit { setRemote(r.name, urls[r.name] ?? r.url) }
+                        Button("Remove", systemImage: "minus.circle") {
+                            let n = r.name
+                            model.perform({ try $0.removeRemote(name: n) }) { reload() }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Remove \(r.name) (⌥⌘Z adds it back)")
+                    }
+                }
+                HStack {
+                    TextField("Name", text: $newName, prompt: Text("origin")).labelsHidden().frame(width: 80)
+                    TextField("URL", text: $newURL, prompt: Text(verbatim: "https://github.com/you/repo.git")).labelsHidden()
+                    Button("Add Remote") {
+                        setRemote(newName.trimmingCharacters(in: .whitespaces), newURL.trimmingCharacters(in: .whitespaces))
+                        (newName, newURL) = ("", "")
+                    }
+                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || newURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+
+            Section("This repository") {
+                Toggle("Allow AI", isOn: Binding(get: { model.aiEnabled },
+                                                 set: { on in model.perform { try $0.setAiEnabled(enabled: on) } }))
+                EditorPicker(title: "Open files in",
+                             fallback: "App setting (\(appEditor.isEmpty ? "automatic" : Editor.name(appEditor)))",
+                             app: Binding(get: { editor }, set: { app in
+                                 editor = app
+                                 model.perform { try $0.setEditor(app: app) }
+                             }))
+                Button("Edit .ottoignore…") { model.editOttoignore() }
+                Toggle("Shrink the history while reading a diff", isOn: Binding(
+                    get: { UserDefaults.standard.object(forKey: "autoHistory") as? Bool ?? true },
+                    set: { UserDefaults.standard.set($0, forKey: "autoHistory") }))
+            }
+
+            Section {
+                SettingsLink { Text("App Settings…") }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520, height: 600)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    let (n, e, l) = (name, email, local)
+                    if saved.map({ ($0.name, $0.email, $0.local) != (n, e, l) }) ?? true {
+                        model.perform({ try $0.setIdentity(name: n, email: e, local: l) }) { model.loadIdentity() }
+                    }
+                    dismiss()
+                }
+            }
+        }
+        .onAppear { reload() }
+    }
+
+    private func setRemote(_ name: String, _ url: String) {
+        model.perform({ try $0.setRemote(name: name, url: url) }) { reload() }
+    }
+
+    private func reload() {
+        guard let repo = model.repo else { return }
+        if saved == nil, let id = try? repo.identity() {
+            saved = id
+            (name, email, local) = (id.name, id.email, id.local)
+        }
+        remotes = (try? repo.remotes()) ?? []
+        editor = (try? repo.editor()) ?? ""
+        urls = [:]
+    }
+}
+
+/// Otto's mark (the one on the app icon, packaging/icon.swift), in ink: a one-eyed octopus, part agent,
+/// whose arms leave the head as branches leave a commit in the graph.
+struct OttoMark: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let s = min(size.width, size.height) / 24
+            let ink = GraphicsContext.Shading.color(.ottoAccent)
+            ctx.scaleBy(x: s, y: s)
+            var arms = Path()
+            for m: CGFloat in [1, -1] {
+                func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 12 + x * m, y: y) }
+                arms.move(to: p(2.45, 11.85))
+                arms.addLine(to: p(2.45, 20.4))
+                arms.move(to: p(0, 11.85))
+                arms.addArc(tangent1End: p(7.35, 11.85), tangent2End: p(7.35, 17.6), radius: 3.2)
+                arms.addLine(to: p(7.35, 17.6))
+            }
+            ctx.stroke(arms, with: ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            ctx.fill(Path(ellipseIn: CGRect(x: 6.2, y: 2.8, width: 11.6, height: 11.6)), with: ink)
+            ctx.blendMode = .clear // the eye is open: what is behind shows through
+            ctx.fill(Path(ellipseIn: CGRect(x: 9.8, y: 6.4, width: 4.4, height: 4.4)), with: ink)
+        }
+    }
+}
+
+/// Sidebar marks drawn like the history graph's nodes, instead of symbols: the checked-out branch
+/// is the filled node with a ring, other local branches plain nodes, remote ones hollow, tags diamonds.
+struct RefGlyph: View {
+    enum Kind { case head, local, remote, tag }
+    let kind: Kind
+
+    var body: some View {
+        ZStack {
+            switch kind {
+            case .head:
+                Circle().fill(Color.ottoAccent).frame(width: 9, height: 9)
+                Circle().strokeBorder(Color.ottoAccent.opacity(0.35), lineWidth: 2).frame(width: 15, height: 15)
+            case .local:
+                Circle().fill(.secondary).frame(width: 7, height: 7)
+            case .remote:
+                Circle().strokeBorder(.secondary, lineWidth: 1.5).frame(width: 8, height: 8)
+            case .tag:
+                RoundedRectangle(cornerRadius: 1.5).fill(.secondary).frame(width: 6.5, height: 6.5).rotationEffect(.degrees(45))
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+extension NSColor {
+    /// Brand: monochrome. Ink is the text colour (black in light mode, white in dark); text drawn on
+    /// an ink fill uses the paper colour. Hue is left to meaning: the diff's green and red, the graph's
+    /// lanes and the refs on them.
+    static let ottoAccent = NSColor.labelColor
+    static let ottoOnAccent = NSColor.textBackgroundColor
+
+    /// Surfaces, far enough apart to read at a glance: the window is nearly black (pale grey in light
+    /// mode), panels stand out on it, and the code sits on the darkest (whitest) sheet.
+    static let ottoCanvas = surface(light: .init(white: 0.88, alpha: 0.75), dark: .init(white: 0, alpha: 0.84))
+    static let ottoPanel = surface(light: .init(white: 1, alpha: 0.8), dark: .init(white: 0.115, alpha: 0.92))
+    static let ottoPaper = surface(light: .white, dark: .init(white: 0.065, alpha: 1))
+
+    /// Fills that carry text. Fixed and deep enough for white (3.5:1 and up) in light and dark mode: the
+    /// system's colours are lighter, and lighter still over glass.
+    enum Fill {
+        static let blue = rgb(0x2F7BF0), orange = rgb(0xD46A0B), pink = rgb(0xD6336C), purple = rgb(0x8B5CF6)
+        static let teal = rgb(0x0B8A96), brown = rgb(0x9C6B3A), indigo = rgb(0x5B5FEF)
+        static let green = rgb(0x1A8F4C), red = rgb(0xD93A3A), yellow = rgb(0xE0A100)
+
+        private static func rgb(_ v: Int) -> NSColor {
+            NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+        }
+    }
+
+    /// Colour of a graph lane. No red, green or yellow: those mean removed, added and tags.
+    static func lane(_ i: UInt32) -> NSColor {
+        let hues = [Fill.blue, Fill.orange, Fill.pink, Fill.purple, Fill.teal, Fill.brown, Fill.indigo]
+        return hues[Int(i) % hues.count]
+    }
+
+    /// A ref's chip: local branches filled in their lane's colour, remote ones tinted with it, tags yellow.
+    static func chip(_ kind: RefGlyph.Kind, lane i: UInt32) -> (fill: NSColor, text: NSColor) {
+        let fill = switch kind {
+        case .head, .local: lane(i)
+        case .remote: lane(i).withAlphaComponent(0.28)
+        case .tag: Fill.yellow.withAlphaComponent(0.28)
+        }
+        return (fill, ink(on: fill))
+    }
+
+    /// The text colour for a coloured surface, in light and dark mode: white, unless the surface is too
+    /// light for it. Use this for text on any fill, never a fixed black or white. A see-through fill is
+    /// judged as it looks on a panel.
+    static func ink(on fill: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var light = 0.0
+            appearance.performAsCurrentDrawingAppearance {
+                guard let c = fill.usingColorSpace(.sRGB) else { return }
+                let panel = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.115 : 1.0
+                // Relative luminance (WCAG).
+                func linear(_ v: CGFloat) -> Double {
+                    let v = Double(v * c.alphaComponent) + panel * Double(1 - c.alphaComponent)
+                    return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+                }
+                light = 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+            }
+            return 1.05 / (light + 0.05) >= 3 ? .white : .black // 3:1 is WCAG's floor for bold and large text
+        }
+    }
+
+    private static func surface(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
+    }
+}
+
+extension Color {
+    static let ottoAccent = Color(nsColor: .ottoAccent)
+    static let ottoOnAccent = Color(nsColor: .ottoOnAccent)
+
+    /// See NSColor.ink(on:).
+    static func ink(on fill: Color) -> Color { Color(nsColor: .ink(on: NSColor(fill))) }
+}
+
+/// The one filled button style: ink fill, paper text, in both appearances.
+struct OttoProminentStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
+
+    private struct Filled: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.controlSize) private var size
+
+        var body: some View {
+            let large = size == .large
+            configuration.label
+                .font(large ? .body.weight(.semibold) : .callout.weight(.medium))
+                .foregroundStyle(Color.ottoOnAccent)
+                .padding(.horizontal, large ? 14 : 9)
+                .padding(.vertical, large ? 7 : 3)
+                .background(Color.ottoAccent.opacity(configuration.isPressed ? 0.7 : 1),
+                            in: RoundedRectangle(cornerRadius: large ? 9 : 6, style: .continuous))
+                .opacity(enabled ? 1 : 0.3)
+        }
+    }
+}
+
+extension ButtonStyle where Self == OttoProminentStyle {
+    static var ottoProminent: Self { .init() }
+}
+
+/// The way out of full screen, where the window buttons are hidden.
+struct ExitFullScreenButton: View {
+    var body: some View {
+        Button("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
+            // Like the menu item: in full screen the toolbar is a window of its own, so "the key
+            // window" may not be the one to leave.
+            NSApp.sendAction(#selector(NSWindow.toggleFullScreen(_:)), to: nil, from: nil)
+        }
+        .help("Exit full screen (⌃⌘F)")
+    }
+}
+
+/// Reports full screen. (The toolbar moves the window; making the whole background do it would
+/// turn clicks on table rows into window drags.)
+struct WindowState: NSViewRepresentable {
+    @Binding var fullScreen: Bool
+
+    final class Probe: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            guard let window else { return }
+            changed(window.styleMask.contains(.fullScreen))
+            observers = [NSWindow.didEnterFullScreenNotification, NSWindow.willExitFullScreenNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.changed(name == NSWindow.didEnterFullScreenNotification)
+                }
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.changed = { value in DispatchQueue.main.async { fullScreen = value } }
+        return probe
+    }
+
+    func updateNSView(_ view: Probe, context: Context) {}
+}

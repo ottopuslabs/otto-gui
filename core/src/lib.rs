@@ -1,8 +1,42 @@
-//! Strand core: platform-independent git logic. No macOS-specific code here (see docs/DESIGN.md §4.7).
+//! Otto core: platform-independent git logic. No macOS-specific code here (see docs/DESIGN.md §4.7).
 
+mod ai;
+mod ai_commit;
+mod ai_conflicts;
+mod branches;
+mod checkpoint;
+mod commit;
+mod conflicts;
+mod create;
+mod diff;
+mod graph;
+mod history;
+mod oplog;
+mod ops;
 mod repo;
+mod rewrite;
+mod settings;
+mod staging;
+mod stash;
+mod sync;
+mod watch;
+mod worktrees;
+mod write;
 
-pub use repo::{ChangeKind, ChangeRow, RepoHandle};
+pub use ai::{AgentKind, available_agents};
+pub use ai_conflicts::{Confidence, Proposal};
+pub use branches::{BranchRow, TagRow};
+pub use checkpoint::Checkpoint;
+pub use conflicts::{ConflictRegion, OperationKind, OperationState, Side};
+pub use create::{clone_repo, init_repo};
+pub use diff::{DiffLine, FileDiff, Hunk, LineKind, Span, SplitRow};
+pub use history::{CommitDetail, FileChange};
+pub use staging::HunkAction;
+pub use stash::StashRow;
+pub use rewrite::{Identity, RemoteRow, ResetMode};
+pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, LogScope, RepoHandle};
+pub use watch::{ChangeEvent, RepoObserver};
+pub use worktrees::WorktreeRow;
 
 uniffi::setup_scaffolding!();
 
@@ -10,6 +44,12 @@ uniffi::setup_scaffolding!();
 pub enum CoreError {
     #[error("{msg}")]
     Git { msg: String },
+    /// Another process (an agent, a terminal) is writing to the repository; try again shortly.
+    #[error("Another process is writing to this repository: {msg}")]
+    Locked { msg: String },
+    /// The AI agent is missing, failed, timed out or gave an unusable answer.
+    #[error("{msg}")]
+    Agent { msg: String },
 }
 
 impl CoreError {

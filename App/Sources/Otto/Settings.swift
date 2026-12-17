@@ -1,0 +1,106 @@
+import AppKit
+import OttoCore
+import SwiftUI
+
+/// ⌘, — app-wide preferences. Per-repository ones live in the Repository menu (stored in the repo's git config).
+struct SettingsView: View {
+    @AppStorage("preferredAgent") private var preferredAgent = "Claude"
+    @AppStorage("maintenance") private var maintenance = true
+    @AppStorage("autoHistory") private var autoHistory = true
+    @AppStorage("windowLayout") private var layout = WindowLayout.stacked
+    @AppStorage("diffLayout") private var diffLayout = "auto"
+    @AppStorage(Editor.key) private var editor = ""
+    @State private var found: [AgentKind]?
+
+    var body: some View {
+        TabView {
+            Form {
+                Section("AI agent") {
+                    Picker("Use", selection: $preferredAgent) {
+                        Text("Claude Code").tag("Claude")
+                        Text("Codex").tag("Codex")
+                    }
+                    LabeledContent("Installed") {
+                        if let found {
+                            Text(found.isEmpty ? "none found" : found.map(\.name).joined(separator: ", "))
+                                .foregroundStyle(found.isEmpty ? .orange : .secondary)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    Text("Otto runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Editor") {
+                    EditorPicker(title: "Open files in", fallback: "Automatic (by file type)", app: $editor)
+                    Text("A repository can use another one: click your name at the bottom of the sidebar.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Layout") {
+                    Picker("History", selection: $layout) {
+                        Text("Above files and diff").tag(WindowLayout.stacked)
+                        Text("Beside files and diff").tag(WindowLayout.columns)
+                    }
+                    .pickerStyle(.radioGroup)
+                    Picker("Diff", selection: $diffLayout) {
+                        Text("Automatic (split when there is room)").tag("auto")
+                        Text("Unified").tag("unified")
+                        Text("Split").tag("split")
+                    }
+                    Toggle("Shrink the history while reading a diff", isOn: $autoHistory)
+                        .disabled(layout == .columns) // it keeps its own column there
+                    Text("Picking a file or typing a commit message gives the code the room; clicking the history brings it back.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Performance") {
+                    Toggle("Keep large histories fast", isOn: $maintenance)
+                    Text("Writes git's commit-graph in the background when it is missing or a day old.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("General", systemImage: "gearshape") }
+
+            Form {
+                Section("What is sent") {
+                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.")
+                    Text("Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.")
+                        .foregroundStyle(.secondary)
+                }
+                Section("What is never sent") {
+                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .ottoignore.")
+                    Text("Turn AI off for a repository: Repository ▸ Allow AI in This Repository.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Privacy", systemImage: "hand.raised") }
+        }
+        .frame(width: 480, height: 680)
+        .task { found = await Task.detached { availableAgents() }.value }
+    }
+}
+
+extension FocusedValues {
+    /// The repository of the key window, for menu commands.
+    @Entry var repoModel: RepoModel?
+}
+
+/// Repository menu: settings that belong to the repository of the front window.
+struct RepositoryCommands: Commands {
+    @FocusedValue(\.repoModel) private var model
+
+    var body: some Commands {
+        CommandMenu("Repository") {
+            Button("Add Repository…") { model?.picking = true }
+            Divider()
+            Toggle("Allow AI in This Repository", isOn: Binding(
+                get: { model?.aiEnabled ?? false },
+                set: { on in model?.perform { try $0.setAiEnabled(enabled: on) } }
+            ))
+            .disabled(model?.repo == nil)
+            Button("Edit .ottoignore…") { model?.editOttoignore() }
+            .disabled(model?.repo == nil)
+        }
+    }
+}

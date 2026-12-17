@@ -1,4 +1,4 @@
-# Strand (çalışma adı): AI odaklı, hızlı, native macOS Git istemcisi
+# Otto: AI odaklı, hızlı, native macOS Git istemcisi
 
 ## Context
 Tower gibi ama daha hafif ve hızlı bir Git GUI. Kod çoğunlukla AI agent'larla (Claude Code, Codex) yazılacak, bu yüzden uygulama şunları iyi yapmalı:
@@ -57,18 +57,19 @@ Proje sıfırdan, mevcut workspace içinde `git init` ile oluşturulacak (worksp
 │ ops    : `git` CLI ile yazma → commit, checkout, merge, push…  │
 │ watch  : notify(FSEvents) → 100 ms debounce → RepoChanged evt  │
 │ ai     : enum Agent{Claude,Codex} → headless CLI süreç çağrısı │
-│ oplog  : her yazmadan önce ref snapshot → .git/strand/oplog    │
+│ oplog  : her yazmadan önce ref snapshot → .git/otto/oplog    │
 └───────────────────────────────────────────────────────────────┘
 ```
 
 **Okuma için `gix`, yazma için `git` CLI kullanılır.**
 - Okumalar (status, log, diff) sık çalışır ve hızlı olmalı. gitoxide saf Rust'tır ve libgit2'den hızlıdır.
+- **İstisna, diff:** dosya diff'i `git diff` çıktısından okunur. Böylece hunk'lar M2'de `git apply --cached` ile birebir stage edilebilir; CRLF ve filtre gibi kenar durumları git'te kalır. Okuma çağrıları `GIT_OPTIONAL_LOCKS=0` ile `index.lock` almaz.
 - Yazmalarda doğruluk önemli. Hook'lar, GPG/SSH imzalama, credential helper, LFS filtreleri ve `includeIf` config'i git CLI'da bedavaya gelir. Fork ve Tower da yazma işlemlerinde aynı yolu izler. Bunları yeniden yazmak "hatasız" hedefinin tam tersi olur.
 
 ## 3. Dizin yapısı (minimum dosya)
 
 ```
-strand/
+otto/
   Cargo.toml              # workspace (tek üye: core)
   core/src/
     lib.rs                # UniFFI export'ları (#[uniffi::export])
@@ -103,10 +104,10 @@ strand/
 - Changes görünümünde son değişen dosya üstte durur ve kısa süre vurgulanır. Böylece agent'ın neye dokunduğu anında görülür.
 
 ### 4.4 Undo, oplog ve checkpoint (veri kaybı yok)
-- Her yazma işleminden önce `{ts, op, HEAD, refs-diff, stash-sha?}` kaydı `.git/strand/oplog.jsonl` dosyasına eklenir. Undo, son kaydın ref'lerini geri yükler.
-- **Discard ve checkout'tan önce otomatik checkpoint alınır:** `git stash create` + `git update-ref refs/strand/checkpoints/<ts> <sha>`. Working tree'ye dokunulmaz ama içerik saklanır. "Checkpoints" listesinden geri yüklenebilir.
+- Her yazma işleminden önce `{ts, op, HEAD, refs-diff, stash-sha?}` kaydı `.git/otto/oplog.jsonl` dosyasına eklenir. Undo, son kaydın ref'lerini geri yükler.
+- **Discard ve checkout'tan önce otomatik checkpoint alınır:** `git stash create` + `git update-ref refs/otto/checkpoints/<ts> <sha>`. Working tree'ye dokunulmaz ama içerik saklanır. "Checkpoints" listesinden geri yüklenebilir.
 - Agent çalıştırmadan önce elle checkpoint alma butonu da var.
-- Ayrı bir DB yok. Ayarlar `~/Library/Application Support/Strand/settings.json` dosyasında tutulur.
+- Ayrı bir DB yok. Ayarlar `~/Library/Application Support/Otto/settings.json` dosyasında tutulur.
 
 ### 4.5 AI alt sistemi
 
@@ -123,7 +124,7 @@ enum Agent { Claude, Codex }   // iki somut varyant; trait/factory yok
 
 **Gizlilik koruması (güven sınırı)**
 - Repo başına "AI kapalı" anahtarı var.
-- `.strandignore` ve varsayılan bir denylist (`.env*`, `*.pem`, `*.key`, `secrets/**`) ile eşleşen dosyalar asla prompt'a girmez.
+- `.ottoignore` ve varsayılan bir denylist (`.env*`, `*.pem`, `*.key`, `secrets/**`) ile eşleşen dosyalar asla prompt'a girmez.
 
 **AI conflict çözümü (ana özellik)**
 ```
@@ -166,7 +167,7 @@ Kurallar:
 - **`core/` içinde macOS'a özel kod olmaz.** `notify` zaten FSEvents, inotify ve ReadDirectoryChangesW'yi kapsıyor. git CLI ve agent CLI'ları üç platformda da var.
 - **UI'dan bağımsız mantık core'da durur:** graph lane hesaplaması, hunk bölme ve splice, conflict doğrulama, view-model struct'ları (`ChangeRow`, `LogRow`, `ConflictHunk`). Swift tarafı yalnızca çizer ve olay iletir. Böylece ikinci shell sadece görünüm katmanından ibaret olur.
 - **Path'ler `PathBuf` / gix path tipleriyle tutulur**, `/` varsayımı yapılmaz. CRLF dönüşümünü git'e bırakırız. Windows'ta agent ikili dosyası `claude.cmd` / `codex.cmd` olarak çözülür (`which` crate ile).
-- **CI ilk günden `cargo test` çalıştırır:** `macos-14`, `ubuntu-latest` ve `windows-latest`. Taşınabilirlik böylece sürekli test edilir, sonradan sürpriz çıkmaz.
+- **CI şimdilik yalnız macOS'ta çalışır**, çünkü uygulama yalnız orada var. Linux ya da Windows gündeme gelince `ubuntu-latest` ve `windows-latest` geri eklenir.
 - **Gerçekçi maliyet:** iş yükünün yaklaşık yarısı UI. İkinci platform, core'u değil UI shell'i yeniden yazmak demek.
 
 ## 5. Ölçek ve güvenilirlik
@@ -198,7 +199,7 @@ Kurallar:
   - Status ve diff, `git status --porcelain` ve `git diff` çıktısıyla karşılaştırılır.
   - Hunk stage sonrası `git diff --cached` beklenen sonucu verir.
   - Undo ref'leri geri getirir. Checkpoint geri yükleme içeriği birebir döndürür.
-- **AI testleri gerçek modele gitmez.** `STRAND_AGENT_CMD` ortam değişkeni sahte bir script'e (`core/tests/fake_agent.sh`) işaret eder ve sabit JSON döndürür. Bu script ile test edilen durumlar:
+- **AI testleri gerçek modele gitmez.** `OTTO_AGENT_CMD` ortam değişkeni sahte bir script'e (`core/tests/fake_agent.sh`) işaret eder ve sabit JSON döndürür. Bu script ile test edilen durumlar:
   - splice doğruluğu,
   - marker kalması → red,
   - eksik hunk → "AI çözemedi",
@@ -206,5 +207,16 @@ Kurallar:
 - **Gerçek uçtan uca test (elle):** iki branch'te aynı fonksiyonu değiştiren bir fixture repo hazırlanır. Uygulamada merge başlatılır, "Hepsini AI ile çöz" çalıştırılır (gerçek `claude`), öneriler kabul edilir, `git log`, `git status` ve build kontrol edilir.
 - **Performans:** büyük bir açık kaynak repo (örn. `rust-lang/rust` klonu) üzerinde açılış, status ve log süreleri `os_signpost` + Instruments ile tablodaki hedeflere karşı ölçülür.
 - **CI** (GitHub Actions):
-  - `cargo test` ve `cargo clippy -D warnings`: macos-14, ubuntu-latest ve windows-latest matrisinde.
+  - `cargo test` ve `cargo clippy -D warnings`: macOS'ta.
   - `xcodebuild test`: yalnız macOS'ta, birkaç XCUITest smoke testi.
+
+## 9. Uygulamada plandan sapmalar
+
+- **App/ bir Swift paketi**, Xcode projesi değil. Xcode'da `open App/Package.swift` ile açılıyor; `.app` paketini `scripts/package.sh` üretiyor.
+- **Diff, `git diff` çıktısından okunuyor** (bkz. §2). Hunk stage işlemi `git apply` ile birebir uyumlu.
+- **Worktree'ler toolbar menüsünde**, kenar çubuğunda değil. Kenar çubuğuna eklenen her bölüm SwiftUI'nin tablosunda re-entrant güncellemeye yol açıyordu ve AppKit bunun assert'e döneceğini bildiriyor.
+- **Çok sekmeli repo desteği:** her repo veya worktree kendi penceresinde açılıyor (`WindowGroup(for: String.self)`). Sekmeleri macOS'un kendi pencere sekmeleri sağlıyor.
+- **Undo kayıtları:** uygulanamayan bir kayıt (ör. merge bittikten sonra bir "Resolve" adımı) açıklamayla birlikte geçmişten düşürülüyor. Conflict çözümlerinin undo'su, işlemin hâlâ sürdüğünü bir guard komutuyla kontrol ediyor.
+- **AI agent'ları:** komut satırı aracı Finder'dan açılan uygulamanın PATH'inde olmayabiliyor. Bu yüzden PATH bir kez login shell'den okunuyor. Testlerde gerçek agent yerine `AgentKind::Custom` ile bir betik kullanılıyor.
+- **Codex desteği** belgelenen `codex exec` bayraklarına göre yazıldı ama henüz gerçek bir kurulumla denenmedi.
+- **Bellek:** ölçülen değer 117 MB, 100 MB hedefinin üstünde. Hedefe inmek için Instruments ile profil gerekiyor.

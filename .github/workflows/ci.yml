@@ -1,20 +1,19 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: ["**"] # not tags: release.yml tests those
+  pull_request:
+
+concurrency: # a newer push makes the older run pointless
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  core:
-    strategy:
-      matrix:
-        os: [macos-14, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  mac: # one job: GitHub's Macs are scarce, and each job waits for its own
+    runs-on: macos-26 # the macOS 26 SDK, as in release.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-
-  app:
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - run: ./scripts/build-core.sh debug
-      - run: swift build --package-path App
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: ./scripts/package.sh   # universal app + unsigned DMG, keeps packaging working

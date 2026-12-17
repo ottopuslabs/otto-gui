@@ -1,27 +1,96 @@
-# Strand
+<p align="center">
+  <img src="docs/images/icon.png" width="120" alt="Otto: a one-eyed octopus whose arms are branches">
+</p>
+<h1 align="center">Otto</h1>
+<p align="center">A fast, native Git client for the Mac, made for working alongside AI coding agents.</p>
+<p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
-Fast, native macOS Git client built for working alongside AI coding agents.
-Rust core (gitoxide for reads, `git` CLI for writes) + SwiftUI shell.
-AI features (conflict resolution, commit messages) run through your installed
-`claude` / `codex` CLI and its existing login — no API keys.
+![The history with its commit graph, and below it the changed files, a commit message written by AI and the diff](docs/images/hero.png)
 
-Design: [docs/DESIGN.md](docs/DESIGN.md)
+Agents write a lot of code quickly. Otto is where you look at it, keep what is good and take back the rest:
 
-## Status
+- **Review fast.** Walk every change with ↑ and ↓, file after file; stage hunks or single lines.
+- **Undo anything.** Commits, merges, resets, even discarded changes come back with ⌥⌘Z. Take a checkpoint
+  before letting an agent loose.
+- **Stay current.** The window follows the repository while an agent works in it.
+- **Use the AI you already have.** Commit messages and conflict proposals run through your installed
+  `claude` or `codex` and its login. There is no API key to enter.
 
-M0: open a repository, see branch and staged / unstaged / untracked changes.
+### Conflicts, with a proposal for each one
 
-## Build
+Otto shows both sides and the AI's merge of them, with its reasons and how sure it is. Nothing is staged until
+you have looked at it.
 
-Requires Rust (stable) and Xcode 16+.
+![A merge conflict with both sides, the AI's result between them and an explanation below](docs/images/conflict.png)
+
+### Two layouts, light and dark
+
+The history above the files and diff, or in a column beside them.
+
+![The light theme with the history in a column on the left and a commit's diff on the right](docs/images/columns.png)
+
+Everything it does, with the shortcuts, is in the [release notes](CHANGELOG.md).
+
+## Install
+
+Download `Otto-<version>.dmg` from [Releases](https://github.com/ottopuslabs/otto-gui/releases) and drag
+Otto to Applications. With Homebrew (the tap opens soon):
 
 ```sh
-./scripts/build-core.sh        # Rust core → App/StrandCoreFFI.xcframework + Swift bindings
-swift run --package-path App   # or: open App/Package.swift
-cargo test                     # core tests (macOS, Linux, Windows)
+brew install --cask ottopuslabs/tap/otto           # latest release
+brew install --cask ottopuslabs/tap/otto@beta      # newest build, release candidates included
+brew install --cask ottopuslabs/tap/otto@0.1.1     # one specific version
 ```
+
+Every version keeps its own release page and cask, so older versions stay installable.
+
+Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
+
+> **Unsigned builds.** Until releases are notarized with a Developer ID, macOS blocks the app on
+> first launch. The Homebrew cask clears the quarantine flag for you. With the DMG, open it once,
+> then choose **System Settings → Privacy & Security → Open Anyway**.
+
+## AI and privacy
+
+Otto runs your installed **Claude Code** (`claude`) or **Codex** (`codex`) CLI headless, so it
+uses the account you are already signed in with. No API key, and the app never reads a token.
+Requests run in an empty directory and get only what the feature needs: the staged diff, or the
+conflict regions with their context. Claude Code runs without tools, so it can't open any file;
+Codex runs in its read-only sandbox, which can't change files but may still read them.
+Nothing is staged without your approval.
+
+Keeping code away from AI:
+
+```sh
+git config otto.ai false      # turn AI off for one repository
+```
+
+Files matching `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`,
+`.npmrc`, `.netrc` are never sent. Add your own patterns, one per line, in a `.ottoignore` file
+at the repository root. Otto has no telemetry.
+
+## Build from source
+
+A Rust core (gitoxide for reads, the `git` CLI for writes) under a SwiftUI app. Requires Rust (stable)
+and Xcode 26+.
+
+```sh
+./scripts/build-core.sh        # Rust core → App/OttoCoreFFI.xcframework + Swift bindings
+swift run --package-path App   # or: open App/Package.swift
+cargo test                     # core tests
+./scripts/package.sh           # build/Otto.app + build/Otto-<version>.dmg
+```
+
+Real AI round trips (use your Claude login) are opt-in tests:
+`cargo test -p otto-core real_claude -- --ignored --nocapture`
+
+## More
+
+[Contributing](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [Design](docs/DESIGN.md) (Turkish) ·
+[Branches and releases](docs/RELEASING.md) · [Security](SECURITY.md)
 
 ## License
 
 [Functional Source License 1.1, Apache 2.0 Future License](LICENSE.md) (FSL-1.1-ALv2).
-Free for any use except offering a competing product; each release becomes Apache-2.0 two years after it ships.
+Free for any use, including at work, except offering a competing product; each release becomes
+Apache-2.0 two years after it ships.

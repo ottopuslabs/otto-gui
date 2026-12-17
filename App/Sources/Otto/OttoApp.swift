@@ -1,0 +1,690 @@
+import AppKit
+import OttoCore
+import SwiftUI
+
+@main
+struct OttoApp: App {
+    init() {
+        // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
+        // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
+        setenv("PATH", "\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"):/opt/homebrew/bin:/usr/local/bin", 1)
+        // Needed when launched via `swift run` without an .app bundle.
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApplication.shared.activate()
+    }
+
+    var body: some Scene {
+        // One repository (or worktree) per window; macOS merges windows into tabs on request.
+        // A window opened without a path (first launch, ⌘N) shows the last repository.
+        WindowGroup(for: String.self) { $path in RepoView(path: path) }
+            .windowToolbarStyle(.unified(showsTitle: false)) // the toolbar names the repository itself
+            .defaultSize(width: 1280, height: 840)
+            .commands { RepositoryCommands() }
+        Settings { SettingsView() }
+    }
+}
+
+/// What the window shows: the working tree, a commit from the history, or a stash from the sidebar.
+enum HistorySelection: Hashable {
+    case uncommitted
+    case commit(String)
+    case stash(String)
+
+    /// The commit whose files are shown; a stash is one too.
+    var id: String? {
+        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id): id }
+    }
+}
+
+/// Receives watcher callbacks on a background thread and hops to the main actor.
+final class WatchBridge: RepoObserver, @unchecked Sendable {
+    private weak var model: RepoModel?
+    init(model: RepoModel) { self.model = model }
+
+    func onChange(event: ChangeEvent) {
+        Task { @MainActor [weak model] in
+            switch event {
+            case .worktree: model?.refreshStatus()
+            case .refs: model?.refresh()
+            }
+        }
+    }
+}
+
+@MainActor @Observable
+final class RepoModel {
+    nonisolated static let logPage: UInt32 = 500
+
+    var repo: RepoHandle?
+    var branch = ""
+    var rows: [ChangeRow] = []
+    var log: [LogRow] = []
+    var selected: ChangeRow? { didSet { if selected != oldValue { loadDiff() } } }
+    var history: HistorySelection = .uncommitted { didSet { if history != oldValue { loadCommit() } } }
+    var commit: CommitDetail?
+    var commitFiles: [FileChange] = []
+    var commitFile: FileChange? { didSet { if commitFile != oldValue { loadCommitDiff() } } }
+    var commitDiff: FileDiff?
+    /// The file `commitDiff` is of: the last one until the next one's diff is read.
+    private(set) var commitDiffFile: FileChange?
+    /// Bumped on every commit selection, so answers for a commit left behind (fast ↑/↓) are dropped.
+    private var commitGeneration = 0
+    var diff: FileDiff?
+    /// The row `diff` is of, as `commitDiffFile`.
+    private(set) var diffRow: ChangeRow?
+    var undoLabel: String?
+    var checkpoints: [Checkpoint] = []
+    var branches: [BranchRow] = []
+    var tags: [TagRow] = []
+    var stashes: [StashRow] = []
+    /// Files the Stash sheet is asking a message for; empty means all changes.
+    var stashing: [String]?
+    /// Which refs the history walks; remembered across launches.
+    var scope: LogScope = LogScope(stored: UserDefaults.standard.string(forKey: "historyScope")) {
+        didSet {
+            UserDefaults.standard.set(scope.stored, forKey: "historyScope")
+            if scope != oldValue { refresh(); search() }
+        }
+    }
+    /// Toolbar search: filters the sidebar and replaces the history with matching commits.
+    var query = "" { didSet { if query != oldValue { reading = false; search() } } }
+    /// True while the user works below the history (file list, diff, commit box): the history then
+    /// shrinks to a few rows so the code gets the room. Focusing the history brings it back.
+    var reading = false
+    /// Matching commits while searching; nil shows the full history.
+    var results: [LogRow]?
+    private var searchTask: Task<Void, Never>?
+    /// The Add Repository sheet (the repository menu, ⌘O).
+    var picking = false
+    /// The open repository's folder; empty before one is open.
+    private(set) var path = ""
+    /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
+    var drafts: [String: (summary: String, details: String)] = [:]
+    /// Name of the running network operation, if any.
+    var busy: String?
+    /// The operation that just finished, shown briefly in the toolbar.
+    var notice: String?
+    /// AI agents installed on this machine (looked up once, off the main thread).
+    var agents: [AgentKind] = []
+    /// Merge / rebase / cherry-pick / revert in progress.
+    var operation: OperationState?
+    var worktrees: [WorktreeRow] = []
+    /// `git config otto.ai` for this repository.
+    var aiEnabled = true
+    /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
+    /// for: a rebase can stop on the same file again.
+    var proposals: [String: (regions: [ConflictRegion], answers: [Proposal])] = [:]
+    /// Files the agent is working on right now.
+    var proposing: Set<String> = []
+    var preferredAgentName: String {
+        get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
+        set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
+    }
+
+    var preferredAgent: AgentKind? { agents.first { $0.name == preferredAgentName } ?? agents.first }
+
+    /// Why AI buttons are disabled, or nil when they work.
+    var aiBlocker: String? {
+        if !aiEnabled { return "AI is off for this repository (Repository ▸ Allow AI in This Repository)" }
+        if agents.isEmpty { return "Install Claude Code or the Codex CLI to use AI" }
+        return nil
+    }
+    /// Repository can't be read at all: replaces the content.
+    var error: String?
+    /// An operation failed (git's own message): shown as an alert.
+    var alert: String?
+    private var refreshes = 0
+    private var refreshed = 0
+    private var logLoading = false
+    private var logDone = false
+
+    /// Shows the repository at `path`, in place of the one open. Returns what went wrong, if anything;
+    /// the open one then stays.
+    @discardableResult
+    func open(_ path: String, remember: Bool = true) -> String? {
+        do {
+            let repo = try RepoHandle.open(path: path)
+            let root = URL(fileURLWithPath: repo.workdir()).path // `path` may be a folder inside it
+            if remember { Repositories.remember(root) }
+            if root == self.path { return nil }
+            close()
+            (self.repo, self.path) = (repo, root)
+            refresh()
+            loadIdentity()
+            try repo.watch(observer: WatchBridge(model: self))
+            if UserDefaults.standard.object(forKey: "maintenance") as? Bool ?? true {
+                Task.detached(priority: .background) { _ = try? repo.maintain() }
+            }
+            if agents.isEmpty {
+                Task.detached {
+                    let found = availableAgents()
+                    await MainActor.run { self.agents = found }
+                }
+            }
+            return nil
+        } catch { return error.message }
+    }
+
+    /// Forgets everything that belonged to the open repository. Work still running for it finds
+    /// `isOpen` false and drops its answer.
+    private func close() {
+        repo = nil
+        (history, selected, commitFile) = (.uncommitted, nil, nil)
+        (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
+        (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
+        (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
+        (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
+    }
+
+    private func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
+
+    func refresh() {
+        guard let repo else { return }
+        let scope = scope
+        refreshes += 1
+        let turn = refreshes
+        // As many rows as are loaded: one page only would throw a reader far down back to the top.
+        let limit = max(Self.logPage, UInt32(log.count))
+        Task.detached {
+            let result = Result { (try repo.headName(), try repo.status(), try repo.log(skip: 0, limit: limit, scope: scope)) }
+            let tags = (try? repo.tags()) ?? []
+            let stashes = (try? repo.stashes()) ?? []
+            let undo = repo.undoLabel()
+            let checkpoints = (try? repo.checkpoints()) ?? []
+            let branches = (try? repo.branches()) ?? []
+            let operation = try? repo.operationState()
+            let worktrees = (try? repo.worktrees()) ?? []
+            let aiEnabled = (try? repo.aiEnabled()) ?? true
+            await MainActor.run {
+                // Refreshes overlap and can finish out of order; an older one must not win.
+                guard self.isOpen(repo), turn > self.refreshed else { return }
+                self.refreshed = turn
+                self.aiEnabled = aiEnabled
+                self.operation = operation
+                self.worktrees = worktrees
+                self.undoLabel = undo
+                self.checkpoints = checkpoints
+                self.branches = branches
+                self.tags = tags
+                self.stashes = stashes
+                // Applied with its removal, deleted, or taken by another tool: back to the changes.
+                if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
+                switch result {
+                case let .success((branch, rows, log)):
+                    self.branch = branch; self.rows = rows; self.log = log; self.error = nil
+                    self.logDone = log.count < limit
+                    self.reselect(in: rows)
+                case let .failure(e): self.error = e.message
+                }
+            }
+        }
+    }
+
+    /// Runs a write off the main thread; a failure becomes an alert. Refreshes afterwards
+    /// (the watcher would too, but this keeps undo state and checkpoints in sync immediately).
+    func perform(_ work: @escaping @Sendable (RepoHandle) throws -> Void, then success: (@MainActor () -> Void)? = nil) {
+        guard let repo else { return }
+        Task.detached {
+            do {
+                try work(repo)
+                let done = repo.undoLabel()
+                await MainActor.run {
+                    success?()
+                    if self.isOpen(repo) { self.announce(done) }
+                }
+            } catch { await MainActor.run { self.alert = error.message } }
+            await MainActor.run { self.refresh() }
+        }
+    }
+
+    /// The name and email commits get here, for the profile in the sidebar.
+    var identity: Identity?
+
+    func loadIdentity() {
+        guard let repo else { return }
+        Task.detached {
+            let id = try? repo.identity()
+            await MainActor.run { if self.isOpen(repo) { self.identity = id } }
+        }
+    }
+
+    func openInEditor(_ path: String) {
+        guard let repo else { return }
+        Editor.open(URL(fileURLWithPath: repo.workdir()).appending(path: path), with: (try? repo.editor()) ?? "")
+    }
+
+    /// Opens .ottoignore in the editor, creating it with a comment if needed.
+    func editOttoignore() {
+        guard let repo else { return }
+        let url = URL(fileURLWithPath: repo.workdir()).appendingPathComponent(".ottoignore")
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? "# Files Otto never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
+        }
+        openInEditor(".ottoignore")
+    }
+
+    /// Shows what just happened in the toolbar for a few seconds.
+    func announce(_ text: String?) {
+        guard let text else { return }
+        notice = text
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if notice == text { notice = nil }
+        }
+    }
+
+    /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
+    func sync(_ label: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+        guard busy == nil, let repo else { return }
+        busy = label
+        Task.detached {
+            let result = Result { try work(repo) }
+            if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
+            let ok = (try? result.get()) != nil
+            await MainActor.run {
+                // "Fetching…" → "Fetched", "Pulling…" → "Pulled", "Pushing…" → "Pushed".
+                if ok { self.announce(String(label.dropLast("ing…".count)) + "ed") }
+                self.busy = nil
+                self.refresh()
+            }
+        }
+    }
+
+    /// Worktree-only change: status and the open diff; history and branch can't have moved.
+    func refreshStatus() {
+        guard let repo else { return }
+        Task.detached {
+            let rows = try? repo.status()
+            let operation = try? repo.operationState()
+            await MainActor.run {
+                guard let rows, self.isOpen(repo) else { return }
+                self.rows = rows
+                self.operation = operation
+                self.reselect(in: rows)
+            }
+        }
+    }
+
+    /// Keeps the open file across refreshes. After staging, the same file moves to the other side:
+    /// follow it while its own side has nothing left.
+    private func reselect(in rows: [ChangeRow]) {
+        let conflicted = Set(rows.filter { $0.kind == .conflicted }.map(\.path))
+        proposals = proposals.filter { conflicted.contains($0.key) } // resolved: its answers are used up
+        guard let s = selected else { selected = rows.first; return } // show something right away
+        if rows.contains(s) { loadDiff(); return }
+        // Same file and side with new line counts, else the file on the other side.
+        selected = rows.first { $0.path == s.path && $0.staged == s.staged } ?? rows.first { $0.path == s.path }
+    }
+
+    func toggleStage(_ row: ChangeRow) {
+        perform { row.staged ? try $0.unstage(paths: [row.path]) : try $0.stage(paths: [row.path]) }
+    }
+
+    func stageAll(_ rows: [ChangeRow], staged: Bool) {
+        let paths = rows.map(\.path)
+        perform { staged ? try $0.unstage(paths: paths) : try $0.stage(paths: paths) }
+    }
+
+    func discard(_ rows: [ChangeRow]) {
+        perform { try $0.discard(rows: rows) }
+    }
+
+    func applyHunk(_ hunk: Hunk, lines: [UInt32]?, action: HunkAction) {
+        guard let row = diffRow else { return } // the file the hunk was shown for
+        perform { try $0.applyHunk(row: row, hunk: hunk, lines: lines, action: action) }
+    }
+
+    func loadCommit() {
+        commitGeneration += 1
+        let generation = commitGeneration
+        guard let repo, let id = history.id else {
+            (commit, commitFiles, commitFile, commitDiff) = (nil, [], nil, nil)
+            return
+        }
+        let history = history
+        Task.detached {
+            let detail = try? repo.commitDetail(id: id)
+            let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
+            await MainActor.run {
+                guard generation == self.commitGeneration else { return }
+                (self.commit, self.commitFiles) = (detail, files)
+                self.commitFile = files.first
+                if files.isEmpty { self.commitDiff = nil }
+            }
+        }
+    }
+
+    func loadCommitDiff() {
+        guard let repo, let id = history.id, let file = commitFile else { commitDiff = nil; return }
+        let generation = commitGeneration
+        let history = history
+        Task.detached {
+            let diff = try? history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+            await MainActor.run {
+                if generation == self.commitGeneration, self.commitFile == file { (self.commitDiff, self.commitDiffFile) = (diff, file) }
+            }
+        }
+    }
+
+    /// Waits for a short typing pause, then searches off the main thread; newer queries win.
+    private func search() {
+        searchTask?.cancel()
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, let repo else { results = nil; return }
+        let scope = scope
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let found = await Task.detached { (try? repo.searchCommits(query: q, scope: scope, limit: 1000)) ?? [] }.value
+            if !Task.isCancelled { results = found }
+        }
+    }
+
+    /// Selects a commit (from the sidebar, a parent link, a search result).
+    func reveal(_ id: String) {
+        reading = false
+        history = .commit(id)
+    }
+
+    func loadDiff() {
+        guard let repo, let row = selected, row.kind != .conflicted else { diff = nil; return }
+        Task.detached {
+            let diff = try? repo.diffFile(row: row)
+            await MainActor.run { if self.isOpen(repo), self.selected == row { (self.diff, self.diffRow) = (diff, row) } }
+        }
+    }
+
+    /// Asks `agent` for proposals for each file, at most 4 at a time. Nothing is resolved until
+    /// the user reviews a file and clicks Resolve File.
+    func propose(_ paths: [String], with agent: AgentKind) {
+        guard let repo else { return }
+        let todo = paths.filter { !proposing.contains($0) }
+        proposing.formUnion(todo)
+        Task.detached {
+            await withTaskGroup(of: Void.self) { group in
+                for (i, path) in todo.enumerated() {
+                    if i >= 4 { await group.next() }
+                    group.addTask {
+                        let result = Result { (try repo.conflictRegions(path: path), try repo.proposeResolutions(path: path, agent: agent)) }
+                        await MainActor.run {
+                            guard self.isOpen(repo) else { return }
+                            self.proposing.remove(path)
+                            switch result {
+                            case let .success(p): self.proposals[path] = p
+                            case let .failure(e): self.alert = "\(path): \(e.message)"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where a ref's chip gets its colour, for a commit shown outside the history.
+    func chip(_ ref: String, on commit: String) -> (fill: NSColor, text: NSColor) {
+        let kind: RefGlyph.Kind = tags.contains { $0.name == ref } ? .tag
+            : branches.contains { $0.remote && $0.name == ref } ? .remote : .local
+        return NSColor.chip(kind, lane: log.first { $0.id == commit }?.col ?? 0)
+    }
+
+    func loadMoreLog() {
+        guard let repo, !logLoading, !logDone else { return }
+        logLoading = true
+        let skip = UInt32(log.count)
+        let scope = scope
+        Task.detached {
+            let page = (try? repo.log(skip: skip, limit: Self.logPage, scope: scope)) ?? []
+            await MainActor.run {
+                guard self.isOpen(repo) else { return }
+                if self.log.count == skip, self.scope == scope { self.log += page } // ignore if a refresh replaced the log meanwhile
+                self.logDone = page.count < Self.logPage
+                self.logLoading = false
+            }
+        }
+    }
+}
+
+struct RepoView: View {
+    let path: String?
+    @State private var model = RepoModel()
+    @State private var addingWorktree = false
+    /// History list height above the detail pane; dragged with the handle between them.
+    @AppStorage("historyHeight") private var historyHeight = 260.0
+    @AppStorage("historyWidth") private var historyWidth = 360.0
+    @AppStorage("windowLayout") private var layout = WindowLayout.stacked
+    /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
+    @AppStorage("autoHistory") private var autoHistory = true
+    /// Hides the history so files and diff get the whole window: a double-clicked commit, or ⌥⌘↩.
+    /// In this window, so there is one at a time and Back or Esc returns.
+    @State private var focusDetail = false
+    /// Non-nil while the New Branch sheet is open; the inner value is the start point (nil = HEAD).
+    @State private var newBranchStart: String??
+    /// A hard reset waiting for confirmation.
+    @State private var hardReset: String?
+    @State private var searching = false
+    @State private var sidebar = NavigationSplitViewVisibility.all
+    @State private var fullScreen = false
+
+    var body: some View {
+        panes
+        .background { WindowBackdrop().ignoresSafeArea() }
+        .background { WindowState(fullScreen: $fullScreen) }
+        .tint(.ottoAccent)
+        .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
+            Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
+            Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
+                .keyboardShortcut("2").hidden()
+            Button("") { withAnimation(.snappy) { focusDetail.toggle() } }
+                .keyboardShortcut(.return, modifiers: [.command, .option]).hidden()
+            Button("") { newBranchStart = .some(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).hidden()
+            Button("") { model.picking = model.repo != nil }.keyboardShortcut("o").hidden() // the welcome view already asks
+            Button("") { model.refresh() }.keyboardShortcut("r").hidden()
+            Button("") { searching = true }.keyboardShortcut("f").hidden()
+        }
+        .sheet(isPresented: Binding(get: { newBranchStart != nil }, set: { if !$0 { newBranchStart = nil } })) {
+            let start = newBranchStart ?? nil
+            NewBranchSheet(start: start) { name, checkout in
+                model.perform { try $0.createBranch(name: name, start: start, checkout: checkout) }
+            }
+        }
+        .confirmationDialog("Discard all changes and reset \(model.branch) to \(hardReset?.prefix(7) ?? "")?",
+                            isPresented: Binding(get: { hardReset != nil }, set: { if !$0 { hardReset = nil } })) {
+            Button("Reset and Discard", role: .destructive) {
+                if let id = hardReset { model.perform { try $0.reset(id: id, mode: .hard) } }
+            }
+        } message: {
+            Text("Commits after it and uncommitted changes leave the working tree. A checkpoint is taken first, and ⌥⌘Z brings everything back.")
+        }
+        .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
+            Button("OK") { model.alert = nil }
+        } message: {
+            Text(model.alert ?? "")
+        }
+        .sheet(isPresented: Binding(get: { model.picking && model.repo != nil }, set: { model.picking = $0 })) {
+            AddRepository(model: model, welcome: false)
+        }
+        .onChange(of: path, initial: true) { // a restored window gets its path after it appears
+            if let path { model.open(path, remember: false) } // a worktree's window
+            else if let last = Repositories.last { model.open(last) }
+        }
+        .sheet(isPresented: Binding(get: { model.stashing != nil }, set: { if !$0 { model.stashing = nil } })) {
+            StashSheet(model: model, paths: model.stashing ?? [])
+        }
+        .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
+        .focusedSceneValue(\.repoModel, model)
+    }
+
+    private var panes: some View {
+        NavigationSplitView(columnVisibility: $sidebar) {
+            Sidebar(model: model) { newBranchStart = .some($0) }
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+        } detail: {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding([.horizontal, .bottom], 10)
+                .padding(.top, 8) // clear of the toolbar
+                .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
+                .toolbar {
+                    Controls(model: model, newBranch: { newBranchStart = .some(nil) },
+                             addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
+                             back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
+                             sidebarHidden: sidebar == .detailOnly)
+                }
+                .searchable(text: $model.query, isPresented: $searching, placement: .toolbar,
+                            prompt: "Commits, branches, authors")
+        }
+        // In full screen the toolbar is a window of its own, grey unless told otherwise.
+        .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .ottoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
+        .toolbarBackground(fullScreen ? .visible : .hidden, for: .windowToolbar)
+        .onChange(of: model.query) { focusDetail = false } // results show in the history
+    }
+
+    private func act(_ action: CommitAction) {
+        switch action {
+        case let .open(id):
+            model.history = .commit(id)
+            withAnimation(.snappy) { focusDetail = true }
+        case let .cherryPick(ids): model.perform { try $0.cherryPick(ids: ids) }
+        case let .reset(id, .hard): hardReset = id
+        case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
+        case let .newBranch(id): newBranchStart = .some(id)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let error = model.error {
+            ContentUnavailableView("Can't read repository", systemImage: "exclamationmark.triangle",
+                                   description: Text(error))
+        } else if model.repo == nil {
+            ScrollView { AddRepository(model: model, welcome: true).frame(maxWidth: .infinity) }
+                .defaultScrollAnchor(.center)
+        } else {
+            switch layout {
+            case .stacked: stacked
+            case .columns: columns
+            }
+        }
+    }
+
+    /// History above, files and diff below.
+    private var stacked: some View {
+        let compact = autoHistory && model.reading
+        return GeometryReader { geo in
+            VStack(spacing: 0) {
+                if !focusDetail {
+                    history(compact: compact)
+                        // Never taller than its rows (a young repo leaves no blank panel), and always
+                        // leaving the files, commit box and diff at least 340 points.
+                        .frame(height: max(120, min(compact ? 150 : historyHeight,
+                                                    CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32,
+                                                    geo.size.height - 340)))
+                        .glassPanel()
+                    SplitHandle(value: $historyHeight, axis: .vertical, range: 120...900) { model.reading = false }
+                }
+                banner
+                DetailPane(model: model)
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: compact)
+    }
+
+    /// History in a column of two-line rows, files and diff beside it.
+    private var columns: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                if !focusDetail {
+                    history(twoLine: true)
+                        .frame(width: max(220, min(historyWidth, geo.size.width - 520))) // room for the diff
+                        .glassPanel()
+                    SplitHandle(value: $historyWidth, axis: .horizontal, range: 260...620)
+                }
+                VStack(spacing: 0) {
+                    banner
+                    DetailPane(model: model, wide: true)
+                }
+            }
+        }
+    }
+
+    private func history(compact: Bool = false, twoLine: Bool = false) -> some View {
+        LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
+                compact: compact, twoLine: twoLine, loadMore: model.results == nil ? model.loadMoreLog : {},
+                onFocus: { model.reading = false }, branch: model.branch,
+                tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
+                act: act) { model.history = $0 }
+    }
+
+    @ViewBuilder private var banner: some View {
+        if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
+    }
+}
+
+/// How the window is arranged (Settings ▸ General).
+enum WindowLayout: String {
+    case stacked, columns
+}
+
+extension LogScope {
+    init(stored: String?) {
+        self = switch stored { case "local": .local; case "current": .current; default: .all }
+    }
+
+    var stored: String {
+        switch self { case .all: "all"; case .local: "local"; case .current: "current" }
+    }
+}
+
+extension ChangeKind {
+    var letter: String {
+        switch self {
+        case .added: "A"
+        case .modified: "M"
+        case .deleted: "D"
+        case .renamed: "R"
+        case .typeChange: "T"
+        case .untracked: "?"
+        case .conflicted: "!"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .added: "plus.circle.fill"
+        case .modified: "pencil.circle.fill"
+        case .deleted: "minus.circle.fill"
+        case .renamed: "arrow.right.circle.fill"
+        case .typeChange: "questionmark.circle.fill"
+        case .untracked: "circle.dashed"
+        case .conflicted: "exclamationmark.triangle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .added, .untracked: Color(nsColor: NSColor.Fill.green)
+        case .modified, .renamed, .typeChange: Color(nsColor: NSColor.Fill.orange)
+        case .deleted: Color(nsColor: NSColor.Fill.red)
+        case .conflicted: Color(nsColor: NSColor.Fill.yellow)
+        }
+    }
+}
+
+extension Error {
+    /// git's own message for core errors, instead of the enum's debug description.
+    var message: String {
+        switch self as? CoreError {
+        case let .Git(msg)?, let .Locked(msg)?, let .Agent(msg)?: msg
+        case nil: localizedDescription
+        }
+    }
+}
+
+extension AgentKind {
+    var name: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case let .custom(command): URL(fileURLWithPath: command).lastPathComponent
+        }
+    }
+}
