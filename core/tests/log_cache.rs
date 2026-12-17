@@ -150,3 +150,24 @@ fn refs_version_changes_with_refs_and_head_only() {
     assert!(changed(&["tag", "-d", "v1"]));
     fs::remove_dir_all(&dir).unwrap();
 }
+
+/// `git clone --depth` leaves out the commits below a boundary that still names them as parents.
+#[test]
+fn a_shallow_clone_shows_what_it_has_and_the_rest_once_fetched() {
+    let origin = fresh_repo("shallow-origin");
+    for i in 0..5 {
+        commit_file(&origin, "f", &format!("{i}\n"), &format!("c{i}"));
+    }
+    let tmp = fresh_repo("shallow");
+    fs::remove_dir_all(&tmp).unwrap();
+    git(&origin, &["clone", "-q", "--depth", "2", &format!("file://{}", origin.display()), tmp.to_str().unwrap()]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let log = || repo.log(0, 100, LogScope::All).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>();
+    assert_eq!(log(), ["c4", "c3"]);
+    let boundary = repo.log(1, 1, LogScope::All).unwrap().remove(0);
+    assert!(boundary.bottom.is_empty(), "no lane into nowhere");
+    assert_eq!(repo.commit_files(boundary.id).unwrap().len(), 1);
+
+    git(&tmp, &["fetch", "-q", "--unshallow"]);
+    assert_eq!(log(), ["c4", "c3", "c2", "c1", "c0"]);
+}

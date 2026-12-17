@@ -218,13 +218,14 @@ impl RepoHandle {
         let head = r.head_id().ok().map(|id| id.detach());
         let commits = ref_commits(&r)?;
         let tips = tips_of(&commits, head, scope);
+        let shallow = shallow(&r);
         let mut refs = names_of(commits);
         let rows = {
             // Held during a walk, so that a second caller waits for it instead of doing the same.
             let mut kept = self.history.lock().unwrap_or_else(|e| e.into_inner());
             let mut history = match kept.take() {
-                Some(h) if h.tips == tips => h,
-                _ => History::new(&r, tips)?,
+                Some(h) if h.tips == tips && h.shallow == shallow => h,
+                _ => History::new(&r, tips, shallow)?,
             };
             let rows = history.rows(skip as usize, limit as usize);
             *kept = Some(history);
@@ -257,12 +258,18 @@ impl RepoHandle {
         let mut version = DefaultHasher::new();
         r.head_name().map_err(CoreError::git)?.hash(&mut version);
         r.head_id().ok().map(|id| id.detach()).hash(&mut version);
+        shallow(&r).hash(&mut version); // `fetch --unshallow` brings history without moving a ref
         for reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
             reference.name().hash(&mut version);
             reference.target().hash(&mut version);
         }
         Ok(version.finish())
     }
+}
+
+/// The commits a shallow clone (`--depth`) ends at. They name parents that aren't in the repository.
+pub(crate) fn shallow(r: &gix::Repository) -> Vec<ObjectId> {
+    r.shallow_commits().ok().flatten().map(|c| c.iter().copied().collect()).unwrap_or_default()
 }
 
 /// Refs the history never shows: origin/HEAD repeats origin/main, refs/otto/ are Otto's own

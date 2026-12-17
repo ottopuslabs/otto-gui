@@ -19,6 +19,8 @@ const STEP: usize = 500;
 /// About 33 bytes per commit, plus the lanes for each STEP rows that were looked at.
 pub struct History {
     pub tips: Vec<ObjectId>,
+    /// Where a shallow clone stops: these name parents that aren't there.
+    pub shallow: Vec<ObjectId>,
     /// In the order they were found; everything below refers to a commit by its position here.
     ids: Vec<ObjectId>,
     /// Commit n's parents are `parents[first_parent[n]..first_parent[n + 1]]`.
@@ -29,17 +31,20 @@ pub struct History {
 }
 
 impl History {
-    pub fn new(r: &gix::Repository, tips: Vec<ObjectId>) -> Result<Self, CoreError> {
-        let mut h = match r.commit_graph_if_enabled().ok().flatten() {
-            Some(graph) => Self::find(r, &tips, Some(graph)).or_else(|_| Self::find(r, &tips, None)), // a damaged file
-            None => Self::find(r, &tips, None),
+    pub fn new(r: &gix::Repository, tips: Vec<ObjectId>, shallow: Vec<ObjectId>) -> Result<Self, CoreError> {
+        // Git doesn't use the commit-graph in a shallow clone either.
+        let graph = if shallow.is_empty() { r.commit_graph_if_enabled().ok().flatten() } else { None };
+        let mut h = match graph {
+            Some(graph) => Self::find(r, &tips, &[], Some(graph)).or_else(|_| Self::find(r, &tips, &[], None)), // a damaged file
+            None => Self::find(r, &tips, &shallow, None),
         }?;
+        h.shallow = shallow;
         h.sort(r);
         Ok(h)
     }
 
     /// Reads all commits once, from git's commit-graph file where it has them.
-    fn find(r: &gix::Repository, tips: &[ObjectId], graph: Option<Graph>) -> Result<Self, CoreError> {
+    fn find(r: &gix::Repository, tips: &[ObjectId], shallow: &[ObjectId], graph: Option<Graph>) -> Result<Self, CoreError> {
         let place = |id: &ObjectId| graph.as_ref().and_then(|g| g.lookup(id));
         let mut known: gix::hashtable::HashMap<ObjectId, u32> = Default::default();
         let mut add = |id: ObjectId, place: Option<Position>, found: &mut Vec<(ObjectId, Option<Position>)>| {
@@ -62,6 +67,7 @@ impl History {
                         parents.push(add(g.id_at(p).into(), Some(p), &mut found));
                     }
                 }
+                ((id, _), _) if shallow.contains(&id) => {}
                 ((id, _), _) => {
                     for p in r.objects.find_commit_iter(&id, &mut buf).map_err(CoreError::git)?.parent_ids() {
                         parents.push(add(p, place(&p), &mut found));
@@ -76,7 +82,7 @@ impl History {
         ids.shrink_to_fit();
         parents.shrink_to_fit();
         first_parent.shrink_to_fit();
-        Ok(Self { tips: tips.to_vec(), ids, parents, first_parent, order: Vec::new(), lanes: vec![Lanes::default()] })
+        Ok(Self { tips: tips.to_vec(), shallow: Vec::new(), ids, parents, first_parent, order: Vec::new(), lanes: vec![Lanes::default()] })
     }
 
     /// A commit comes after its last child; a branch is followed down to where it started before the

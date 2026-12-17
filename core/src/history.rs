@@ -149,6 +149,9 @@ impl RepoHandle {
         let r = self.repo.to_thread_local();
         let oid = gix::ObjectId::from_hex(id.as_bytes()).map_err(CoreError::git)?;
         let commit = r.find_commit(oid).map_err(CoreError::git)?;
+        if crate::repo::shallow(&r).contains(&commit.id) {
+            return Ok(None); // shown like a root commit, as git does
+        }
         Ok(commit.parent_ids().next().map(|p| p.to_string()))
     }
 }
