@@ -167,7 +167,7 @@ fn conflicted(dir: &Path) -> Result<Vec<String>, CoreError> {
 /// in progress. The guard fails afterwards, so a stale entry is dropped instead of writing
 /// conflict markers into a tree that is no longer merging. A stash or a single file's change leaves
 /// conflicts without an operation; undo() itself then checks that nothing was committed since.
-fn recreate_conflict(kind: Option<OperationKind>, path: &str) -> Vec<Vec<String>> {
+fn recreate_conflict(kind: Option<OperationKind>, path: &str, stages: &[u8]) -> Vec<Vec<String>> {
     let marker = kind.map(|k| match k {
         OperationKind::Merge => "MERGE_HEAD",
         OperationKind::Rebase => "REBASE_HEAD",
@@ -175,14 +175,25 @@ fn recreate_conflict(kind: Option<OperationKind>, path: &str) -> Vec<Vec<String>
         OperationKind::Revert => "REVERT_HEAD",
     });
     let guard = marker.map(|m| argv(&["rev-parse", "-q", "--verify", m]));
-    guard.into_iter().chain([argv(&["checkout", "-m", "--", path])]).collect()
+    // `checkout -m` re-merges, which needs all three versions. When one side deleted the file only
+    // the index entries can be put back, and the file the surviving side left in the working tree.
+    let restore = match stages {
+        [1, 3] => vec![argv(&["update-index", "--unresolve", "--", path]), argv(&["checkout", "--theirs", "--", path])],
+        [1, 2] => vec![argv(&["update-index", "--unresolve", "--", path]), argv(&["checkout", "--ours", "--", path])],
+        _ => vec![argv(&["checkout", "-m", "--", path])],
+    };
+    guard.into_iter().chain(restore).collect()
 }
 
-fn is_unmerged(dir: &Path, path: &str) -> Result<(), CoreError> {
-    if git(dir, &["ls-files", "--unmerged", "--", path], &[])?.trim().is_empty() {
+/// The index stages (1 base, 2 ours, 3 theirs) the conflicted `path` has.
+fn is_unmerged(dir: &Path, path: &str) -> Result<Vec<u8>, CoreError> {
+    let listed = git(dir, &["ls-files", "--unmerged", "--", path], &[])?;
+    let mut stages: Vec<u8> = listed.lines().filter_map(|l| l.split_whitespace().nth(2)?.parse().ok()).collect();
+    stages.dedup();
+    if stages.is_empty() {
         return Err(CoreError::Git { msg: format!("{path} has no conflict to resolve") });
     }
-    Ok(())
+    Ok(stages)
 }
 
 fn in_progress(git_dir: &Path) -> Result<OperationKind, CoreError> {
@@ -214,13 +225,13 @@ impl RepoHandle {
         }
         let kind = operation(&self.git_dir_path());
         self.mutate(&format!("Resolve {path}"), |dir| {
-            is_unmerged(dir, &path)?;
+            let stages = is_unmerged(dir, &path)?;
             let file = dir.join(&path);
             let text = std::fs::read_to_string(&file).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
             let resolved = splice(&text, &resolutions)?;
             std::fs::write(&file, resolved).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
             git_write(dir, &["add", "--", &path], None)?;
-            Ok(recreate_conflict(kind, &path))
+            Ok(recreate_conflict(kind, &path, &stages))
         })
     }
 
@@ -228,10 +239,10 @@ impl RepoHandle {
     pub fn resolve_side(&self, path: String, side: Side) -> Result<(), CoreError> {
         let kind = operation(&self.git_dir_path());
         self.mutate(&format!("Resolve {path}"), |dir| {
-            is_unmerged(dir, &path)?;
+            let stages = is_unmerged(dir, &path)?;
             let stage = if side == Side::Ours { "2" } else { "3" };
-            let stages = git(dir, &["ls-files", "-u", "--", &path], &[])?;
-            let present = stages.lines().any(|l| l.split_whitespace().nth(2) == Some(stage));
+            let listed = git(dir, &["ls-files", "-u", "--", &path], &[])?;
+            let present = listed.lines().any(|l| l.split_whitespace().nth(2) == Some(stage));
             if present {
                 let flag = if side == Side::Ours { "--ours" } else { "--theirs" };
                 git_write(dir, &["checkout", flag, "--", &path], None)?;
@@ -239,7 +250,7 @@ impl RepoHandle {
             } else {
                 git_write(dir, &["rm", "-q", "--", &path], None)?;
             }
-            Ok(recreate_conflict(kind, &path))
+            Ok(recreate_conflict(kind, &path, &stages))
         })
     }
 
@@ -247,7 +258,7 @@ impl RepoHandle {
     pub fn mark_resolved(&self, path: String) -> Result<(), CoreError> {
         let kind = operation(&self.git_dir_path());
         self.mutate(&format!("Resolve {path}"), |dir| {
-            is_unmerged(dir, &path)?;
+            let stages = is_unmerged(dir, &path)?;
             if dir.join(&path).exists() {
                 let text = std::fs::read_to_string(dir.join(&path)).unwrap_or_default();
                 if has_markers(&text) {
@@ -255,7 +266,7 @@ impl RepoHandle {
                 }
             }
             git_write(dir, &["add", "-A", "--", &path], None)?;
-            Ok(recreate_conflict(kind, &path))
+            Ok(recreate_conflict(kind, &path, &stages))
         })
     }
 
