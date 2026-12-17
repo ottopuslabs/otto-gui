@@ -79,6 +79,10 @@ final class RepoModel {
     var stashes: [StashRow] = []
     /// Files the Stash sheet is asking a message for; empty means all changes.
     var stashing: [String]?
+    /// The local branch the Rename sheet is open for.
+    var renaming: BranchRow?
+    /// A branch to delete that is on a remote, or has one there, waiting for confirmation.
+    var deleting: (branch: BranchRow, force: Bool)?
     /// Which refs the history walks; remembered across launches.
     var scope: LogScope = LogScope(stored: UserDefaults.standard.string(forKey: "historyScope")) {
         didSet {
@@ -177,6 +181,12 @@ final class RepoModel {
     }
 
     private func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
+
+    /// The branch of the same name on the remote that local branch `b` tracks. One started from
+    /// origin/main tracks that too, but it isn't the branch's own to rename or delete.
+    func published(_ b: BranchRow) -> BranchRow? {
+        branches.first { $0.remote && $0.name == b.upstream && $0.name == "\($0.remoteName ?? "")/\(b.name)" }
+    }
 
     func refresh() {
         guard let repo else { return }
@@ -511,6 +521,10 @@ struct RepoView: View {
             StashSheet(model: model, paths: model.stashing ?? [])
         }
         .sheet(isPresented: $addingWorktree) { NewWorktreeSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
+            if let branch = model.renaming { RenameBranchSheet(model: model, branch: branch) }
+        }
+        .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
     }
 

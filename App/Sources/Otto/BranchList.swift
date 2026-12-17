@@ -110,12 +110,23 @@ struct BranchList: View {
             }
             if !b.remote {
                 Divider()
-                Button("Delete", role: .destructive) { model.perform { try $0.deleteBranch(name: b.name, force: false) } }
+                Button("Rename…") { model.renaming = b }
+                Button("Delete", role: .destructive) { delete(b, force: false) }
                     .disabled(b.isHead)
-                Button("Force Delete (unmerged)", role: .destructive) { model.perform { try $0.deleteBranch(name: b.name, force: true) } }
+                Button("Force Delete (unmerged)", role: .destructive) { delete(b, force: true) }
                     .disabled(b.isHead)
+            } else if let remote = b.remoteName {
+                Divider()
+                Button("Delete on \(remote)…", role: .destructive) { model.deleting = (b, false) }
+                    .disabled(model.busy != nil)
             }
         }
+    }
+
+    /// Asks first when there is one on the remote to delete along with it.
+    private func delete(_ b: BranchRow, force: Bool) {
+        if model.published(b) != nil { model.deleting = (b, force) }
+        else { model.perform { try $0.deleteBranch(name: b.name, force: force) } }
     }
 
     private var dropTitle: String { drop.map { "\($0.source) → \($0.target)" } ?? "" }
@@ -189,6 +200,88 @@ struct NewBranchSheet: View {
                     dismiss()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+}
+
+/// A new name for a local branch, and for the one on the remote if asked to.
+struct RenameBranchSheet: View {
+    let model: RepoModel
+    let branch: BranchRow
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var remote = false
+
+    init(model: RepoModel, branch: BranchRow) {
+        (self.model, self.branch) = (model, branch)
+        _name = State(initialValue: branch.name)
+    }
+
+    var body: some View {
+        let new = name.trimmingCharacters(in: .whitespaces)
+        Form {
+            TextField("Name", text: $name)
+            if let upstream = model.published(branch) {
+                Toggle("Rename \(upstream.name) too", isOn: $remote)
+                if remote {
+                    Text("Pushes the new name, then deletes the old one for everybody who uses it. Open pull requests from it may be closed. ⌥⌘Z can't undo this.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 380)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Rename") {
+                    let work: @Sendable (RepoHandle) throws -> Void = { [branch, remote] in
+                        try $0.renameBranch(name: branch.name, newName: new, remote: remote)
+                    }
+                    if remote { model.sync("Renaming…", work) } else { model.perform(work) }
+                    dismiss()
+                }
+                .disabled(new.isEmpty || new == branch.name || (remote && model.busy != nil))
+            }
+        }
+    }
+}
+
+/// Before deleting anything on a remote: says what goes, and where.
+struct DeleteBranchDialog: ViewModifier {
+    let model: RepoModel
+
+    private var title: String {
+        guard let (b, _) = model.deleting else { return "" }
+        guard let remote = b.remoteName else { return "Delete \(b.name)?" }
+        return "Delete \(b.name.dropFirst(remote.count + 1)) on \(remote)?"
+    }
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(title, isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } })) {
+            if let (b, force) = model.deleting {
+                if let remote = b.remoteName {
+                    Button("Delete on \(remote)", role: .destructive) {
+                        model.sync("Deleting…") { try $0.deleteRemoteBranch(name: b.name) }
+                    }
+                } else if let upstream = model.published(b) {
+                    Button("Delete \(b.name) Only", role: .destructive) {
+                        model.perform { try $0.deleteBranch(name: b.name, force: force) }
+                    }
+                    Button("Delete \(b.name) and \(upstream.name)", role: .destructive) {
+                        model.sync("Deleting…") { try $0.deleteBranchAndUpstream(name: b.name, force: force) }
+                    }
+                    .disabled(model.busy != nil)
+                }
+            }
+        } message: {
+            if let (b, _) = model.deleting {
+                if let remote = b.remoteName {
+                    Text("It is deleted for everybody who uses \(remote). ⌥⌘Z can't undo this.")
+                } else if let upstream = model.published(b) {
+                    Text("\(upstream.name) is deleted for everybody who uses \(upstream.remoteName ?? "it"). ⌥⌘Z brings back \(b.name), but not \(upstream.name).")
+                }
             }
         }
     }

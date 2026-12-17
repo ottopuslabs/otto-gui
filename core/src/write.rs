@@ -73,6 +73,11 @@ impl RepoHandle {
             let now = current_head(&dir)?;
             if now.branch != left.branch {
                 let name = left.branch.strip_prefix("refs/heads/").unwrap_or("the commit it was made on");
+                if !left.branch.is_empty() && git(&dir, &["show-ref", "--verify", "-q", &left.branch], &[]).is_err() {
+                    return Err(CoreError::Git {
+                        msg: format!("{} was done on {name}, which was renamed or deleted since. Undoing it needs that branch back.", entry.op),
+                    });
+                }
                 return Err(CoreError::Git { msg: format!("{} was done on {name}. Switch back to it to undo it.", entry.op) });
             }
             if now.commit != left.commit {
