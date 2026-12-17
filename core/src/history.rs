@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, sync::atomic::Ordering};
 
-use gix::{ObjectId, bstr::BStr, traverse::commit::topo};
+use gix::{ObjectId, bstr::BStr};
 
 use crate::{
     CoreError, RepoHandle,
@@ -181,37 +181,26 @@ impl RepoHandle {
         }
         let head = r.head_id().ok().map(|id| id.detach());
         let refs = ref_names(&r)?;
-        let mut walk = topo::Builder::from_iters(&r.objects, tips, None::<Vec<ObjectId>>)
-            .with_commit_graph(r.commit_graph_if_enabled().ok().flatten())
-            .sorting(topo::Sorting::TopoOrder)
-            .build()
-            .map_err(CoreError::git)?;
+        // Copied out, so that the mutex is free for log() while this search reads commits.
+        let ids = self.with_history(&r, tips, |h| h.ids())?;
         let (q, refs) = (&Needle { field, hex: needle.bytes().all(|b| b.is_ascii_hexdigit()), needle: &needle }, &refs);
-        // The walk (cheap with a commit-graph) stays in order on this thread; reading the commits
-        // is the cost, so each batch of ids is split into slices for one thread each and the
-        // slices' matches are joined in order.
+        // Reading the commits is the cost: each batch of ids is split into slices for one thread
+        // each, and the slices' matches are joined in order.
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
         let mut repos: Vec<_> = (0..threads).map(|_| self.repo.to_thread_local()).collect();
         let mut rows = Vec::new();
-        loop {
-            let mut ids = Vec::with_capacity(SEARCH_BATCH);
-            for info in walk.by_ref().take(SEARCH_BATCH) {
-                ids.push(info.map_err(CoreError::git)?.id);
-            }
-            if ids.is_empty() {
-                return Ok(rows);
-            }
-            if stale() {
-                return Ok(Vec::new());
-            }
+        for batch in ids.chunks(SEARCH_BATCH) {
             let parts = std::thread::scope(|s| {
-                let jobs: Vec<_> = ids
-                    .chunks(ids.len().div_ceil(threads))
+                let jobs: Vec<_> = batch
+                    .chunks(batch.len().div_ceil(threads))
                     .zip(&mut repos)
                     .map(|(c, r)| s.spawn(move || scan(r, c, q, refs, head)))
                     .collect();
                 jobs.into_iter().map(|j| j.join().expect("search thread panicked")).collect::<Result<Vec<_>, _>>()
             })?;
+            if stale() {
+                return Ok(Vec::new());
+            }
             for row in parts.into_iter().flatten() {
                 rows.push(row);
                 if rows.len() == limit as usize {
@@ -219,6 +208,7 @@ impl RepoHandle {
                 }
             }
         }
+        Ok(rows)
     }
 
     /// Stops the running `search_commits`, if any (the search field was cleared, or another
@@ -233,6 +223,9 @@ impl RepoHandle {
         let r = self.repo.to_thread_local();
         let oid = gix::ObjectId::from_hex(id.as_bytes()).map_err(CoreError::git)?;
         let commit = r.find_commit(oid).map_err(CoreError::git)?;
+        if crate::repo::shallow(&r).contains(&commit.id) {
+            return Ok(None); // shown like a root commit, as git does
+        }
         Ok(commit.parent_ids().next().map(|p| p.to_string()))
     }
 }

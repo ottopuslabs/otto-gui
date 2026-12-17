@@ -2,20 +2,20 @@
 
 use std::{
     collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
     sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
 use gix::{
     ObjectId,
     status::{UntrackedFiles, index_worktree::iter::Summary},
-    traverse::commit::topo,
 };
 
 use crate::{
     CoreError,
     diff::{self, FileDiff},
-    graph::Lanes,
     ops::git,
+    order::History,
     watch::{self, RepoObserver},
 };
 
@@ -80,6 +80,8 @@ pub struct RepoHandle {
     watcher: Mutex<Option<watch::Watcher>>,
     /// Serializes this app's own writes (see write.rs).
     pub(crate) write_lock: Mutex<()>,
+    /// What log() last walked, for the next call with the same tips.
+    history: Mutex<Option<History>>,
     /// Bumped by every search and by `cancel_search`; a running search that sees a newer value stops.
     pub(crate) search_generation: AtomicU64,
 }
@@ -89,7 +91,8 @@ impl RepoHandle {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let repo = gix::ThreadSafeRepository::discover(&path).map_err(CoreError::git)?;
-        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), search_generation: AtomicU64::new(0) }))
+        let (history, search_generation) = (Mutex::new(None), AtomicU64::new(0));
+        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), history, search_generation }))
     }
 
     pub fn workdir(&self) -> String {
@@ -173,12 +176,34 @@ impl RepoHandle {
         }
         rows.sort_by(|a, b| b.staged.cmp(&a.staged).then_with(|| a.path.cmp(&b.path)));
         if let Some(dir) = r.workdir() {
-            for staged in [true, false] {
-                let args: &[&str] = if staged { &["diff", "--cached", "--numstat", "-z"] } else { &["diff", "--numstat", "-z"] };
-                let Ok(out) = git(dir, args, &[]) else { continue }; // e.g. unborn HEAD: counts are optional
-                let counts: HashMap<String, (Option<u32>, Option<u32>)> =
-                    crate::history::parse_changes(&out).into_iter().map(|c| (c.path, (c.added, c.removed))).collect();
-                for row in rows.iter_mut().filter(|r| r.staged == staged) {
+            // Untracked rows have no counts: skip a side with nothing else, and run the two together.
+            let wants = |staged| rows.iter().any(|r| r.staged == staged && (staged || r.kind != ChangeKind::Untracked));
+            // Unstaged: ask only about the rows' paths, else git stats the whole tree again (the staged
+            // side needs no limit: it never touches the tree, and a rename needs both of its paths).
+            let paths: Vec<&str> =
+                rows.iter().filter(|r| !r.staged && r.kind != ChangeKind::Untracked).map(|r| r.path.as_str()).collect();
+            let limit = paths.iter().map(|p| p.len() + 1).sum::<usize>() < 100_000
+                && !paths.iter().any(|p| p.contains('\u{FFFD}'))
+                && !rows.iter().any(|r| !r.staged && r.kind == ChangeKind::Renamed);
+            let numstat = |staged: bool| -> HashMap<String, (Option<u32>, Option<u32>)> {
+                let mut args = vec!["diff", "--numstat", "-z"];
+                if staged {
+                    args.push("--cached");
+                } else if limit {
+                    args.push("--");
+                    args.extend(&paths);
+                }
+                // A failing call (e.g. unborn HEAD) means no counts.
+                let out = if wants(staged) { git(dir, &args, &[]).unwrap_or_default() } else { String::new() };
+                crate::history::parse_changes(&out).into_iter().map(|c| (c.path, (c.added, c.removed))).collect()
+            };
+            let (staged, unstaged) = std::thread::scope(|s| {
+                let staged = s.spawn(|| numstat(true));
+                let unstaged = numstat(false);
+                (staged.join().unwrap_or_default(), unstaged)
+            });
+            for (is_staged, counts) in [(true, staged), (false, unstaged)] {
+                for row in rows.iter_mut().filter(|r| r.staged == is_staged) {
                     if let Some(&(a, d)) = counts.get(&row.path) {
                         (row.added, row.removed) = (a, d);
                     }
@@ -189,49 +214,69 @@ impl RepoHandle {
     }
 
     /// History in topo order, rows `skip..skip+limit`, from HEAD and the refs `scope` includes.
-    // ponytail: re-walks from the tips each page (O(skip)); cache lane state per page if deep scrolling gets slow.
+    /// The walk is kept: until the tips change, a repeated call or the next page only reads the
+    /// commits it returns.
     pub fn log(&self, skip: u32, limit: u32, scope: LogScope) -> Result<Vec<LogRow>, CoreError> {
         let r = self.repo.to_thread_local();
         let head = r.head_id().ok().map(|id| id.detach());
-        let mut refs = ref_names(&r)?;
-        let tips = tips(&r, scope)?;
-        if tips.is_empty() {
-            return Ok(Vec::new()); // unborn repository
-        }
-
-        let walk = topo::Builder::from_iters(&r.objects, tips, None::<Vec<ObjectId>>)
-            .with_commit_graph(r.commit_graph_if_enabled().ok().flatten())
-            .sorting(topo::Sorting::TopoOrder)
-            .build()
-            .map_err(CoreError::git)?;
+        let commits = ref_commits(&r)?;
+        let tips = tips_of(&commits, head, scope);
+        let mut refs = names_of(commits);
+        let rows = self.with_history(&r, tips, |h| h.rows(skip as usize, limit as usize))?;
 
         let edges = |v: Vec<(u32, u32)>| v.into_iter().map(|(from, to)| Edge { from, to }).collect();
-        let mut lanes = Lanes::default();
-        let mut rows = Vec::new();
-        for (n, info) in walk.enumerate() {
-            let info = info.map_err(CoreError::git)?;
-            let g = lanes.push(&info.id, &info.parent_ids);
-            if n < skip as usize {
-                continue;
-            }
-            if rows.len() == limit as usize {
-                break;
-            }
-            let commit = r.find_commit(info.id).map_err(CoreError::git)?;
-            let author = commit.author().map_err(CoreError::git)?;
-            rows.push(LogRow {
-                id: info.id.to_string(),
-                summary: commit.message().map_err(CoreError::git)?.summary().to_string(),
-                author: author.name.to_string(),
-                time: author.time().map(|t| t.seconds).unwrap_or_default(),
-                refs: refs.remove(&info.id).unwrap_or_default(),
-                is_head: head == Some(info.id),
-                col: g.col,
-                top: edges(g.top),
-                bottom: edges(g.bottom),
-            });
+        rows.into_iter()
+            .map(|(id, g)| {
+                let commit = r.find_commit(id).map_err(CoreError::git)?;
+                let author = commit.author().map_err(CoreError::git)?;
+                Ok(LogRow {
+                    id: id.to_string(),
+                    summary: commit.message().map_err(CoreError::git)?.summary().to_string(),
+                    author: author.name.to_string(),
+                    time: author.time().map(|t| t.seconds).unwrap_or_default(),
+                    refs: refs.remove(&id).unwrap_or_default(),
+                    is_head: head == Some(id),
+                    col: g.col,
+                    top: edges(g.top),
+                    bottom: edges(g.bottom),
+                })
+            })
+            .collect()
+    }
+
+    /// Changes when HEAD or any ref does. While it stays the same, so do log(), tags() and checkpoints().
+    pub fn refs_version(&self) -> Result<u64, CoreError> {
+        let r = self.repo.to_thread_local();
+        let mut version = DefaultHasher::new();
+        r.head_name().map_err(CoreError::git)?.hash(&mut version);
+        r.head_id().ok().map(|id| id.detach()).hash(&mut version);
+        shallow(&r).hash(&mut version); // `fetch --unshallow` brings history without moving a ref
+        for reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
+            reference.name().hash(&mut version);
+            reference.target().hash(&mut version);
         }
-        Ok(rows)
+        Ok(version.finish())
+    }
+}
+
+/// The commits a shallow clone (`--depth`) ends at. They name parents that aren't in the repository.
+pub(crate) fn shallow(r: &gix::Repository) -> Vec<ObjectId> {
+    r.shallow_commits().ok().flatten().map(|c| c.iter().copied().collect()).unwrap_or_default()
+}
+
+impl RepoHandle {
+    /// Runs `f` on the kept walk of `tips`, made first if there is none for them.
+    pub(crate) fn with_history<T>(&self, r: &gix::Repository, tips: Vec<ObjectId>, f: impl FnOnce(&mut History) -> T) -> Result<T, CoreError> {
+        let shallow = shallow(r);
+        // Held during a walk, so that a second caller waits for it instead of doing the same.
+        let mut kept = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        let mut history = match kept.take() {
+            Some(h) if h.tips == tips && h.shallow == shallow => h,
+            _ => History::new(r, tips, shallow)?,
+        };
+        let out = f(&mut history);
+        *kept = Some(history);
+        Ok(out)
     }
 }
 
@@ -241,40 +286,52 @@ fn hidden(full_name: &str) -> bool {
     full_name.ends_with("/HEAD") || full_name.starts_with("refs/otto/") || full_name == "refs/stash"
 }
 
-/// Short names of the branches, remotes and tags pointing at each commit.
-pub(crate) fn ref_names(r: &gix::Repository) -> Result<HashMap<ObjectId, Vec<String>>, CoreError> {
-    let mut refs: HashMap<ObjectId, Vec<String>> = HashMap::new();
+/// Full name, short name and commit of every ref the history shows.
+fn ref_commits(r: &gix::Repository) -> Result<Vec<(String, String, ObjectId)>, CoreError> {
+    let mut commits = Vec::new();
     for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
-        if hidden(&reference.name().as_bstr().to_string()) {
+        let full = reference.name().as_bstr().to_string();
+        if hidden(&full) {
             continue;
         }
-        let name = reference.name().shorten().to_string();
+        let short = reference.name().shorten().to_string();
         if let Ok(commit) = reference.peel_to_commit() {
-            refs.entry(commit.id).or_default().push(name);
+            commits.push((full, short, commit.id));
         }
     }
-    Ok(refs)
+    Ok(commits)
+}
+
+fn names_of(commits: Vec<(String, String, ObjectId)>) -> HashMap<ObjectId, Vec<String>> {
+    let mut names: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    for (_, short, id) in commits {
+        names.entry(id).or_default().push(short);
+    }
+    names
+}
+
+fn tips_of(commits: &[(String, String, ObjectId)], head: Option<ObjectId>, scope: LogScope) -> Vec<ObjectId> {
+    let mut named: Vec<(&str, ObjectId)> = commits
+        .iter()
+        .filter(|(full, ..)| match scope {
+            LogScope::All => true,
+            LogScope::Local => !full.starts_with("refs/remotes/"),
+            LogScope::Current => false,
+        })
+        .map(|(full, _, id)| (full.as_str(), *id))
+        .collect();
+    named.sort();
+    let mut seen = std::collections::HashSet::new();
+    head.into_iter().chain(named.into_iter().map(|(_, id)| id)).filter(|id| seen.insert(*id)).collect()
+}
+
+/// Short names of the branches, remotes and tags pointing at each commit.
+pub(crate) fn ref_names(r: &gix::Repository) -> Result<HashMap<ObjectId, Vec<String>>, CoreError> {
+    Ok(names_of(ref_commits(r)?))
 }
 
 /// Where a history walk starts: HEAD first, then the refs `scope` includes sorted by full name.
 /// The fixed order keeps the walk, and thus paging, stable.
 pub(crate) fn tips(r: &gix::Repository, scope: LogScope) -> Result<Vec<ObjectId>, CoreError> {
-    let mut tips: Vec<ObjectId> = r.head_id().ok().map(|id| id.detach()).into_iter().collect();
-    if scope != LogScope::Current {
-        let mut named: Vec<(String, ObjectId)> = Vec::new();
-        for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
-            let full = reference.name().as_bstr().to_string();
-            if hidden(&full) || (scope == LogScope::Local && full.starts_with("refs/remotes/")) {
-                continue;
-            }
-            if let Ok(commit) = reference.peel_to_commit() {
-                named.push((full, commit.id));
-            }
-        }
-        named.sort();
-        tips.extend(named.into_iter().map(|(_, id)| id));
-    }
-    let mut seen = std::collections::HashSet::new();
-    tips.retain(|id| seen.insert(*id));
-    Ok(tips)
+    Ok(tips_of(&ref_commits(r)?, r.head_id().ok().map(|id| id.detach()), scope))
 }
