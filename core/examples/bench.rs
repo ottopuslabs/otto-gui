@@ -23,25 +23,47 @@ fn time<T>(runs: usize, mut f: impl FnMut() -> T) -> Vec<f64> {
         .collect()
 }
 
-/// RepoModel.refresh() in App/Sources/Otto/OttoApp.swift: each call timed, then the sum.
-fn refresh(repo: &RepoHandle, limit: u32) -> Vec<Row> {
-    let name = |n: &str| format!("refresh {limit} rows: {n}");
-    let mut rows = vec![
+/// RepoModel.readEverything() in App/Sources/Otto/OttoApp.swift: all reads at once; the history, tags
+/// and checkpoints only when a ref has moved (`shown` is the version they were last read for).
+fn refresh(repo: &RepoHandle, limit: u32, shown: Option<u64>) {
+    std::thread::scope(|s| {
+        s.spawn(|| repo.head_name().unwrap());
+        s.spawn(|| repo.status().unwrap());
+        s.spawn(|| repo.operation_state().unwrap());
+        s.spawn(|| repo.undo_label());
+        s.spawn(|| repo.stashes().unwrap());
+        s.spawn(|| repo.branches().unwrap());
+        s.spawn(|| repo.worktrees().unwrap());
+        s.spawn(|| repo.ai_enabled().unwrap());
+        if shown != Some(repo.refs_version().unwrap()) {
+            s.spawn(move || repo.log(0, limit, SCOPE).unwrap());
+            s.spawn(|| repo.tags().unwrap());
+            s.spawn(|| repo.checkpoints().unwrap());
+        }
+    });
+}
+
+/// The reads of a refresh one by one, then together.
+fn refreshes(path: &str, repo: &RepoHandle) -> Vec<Row> {
+    let open = || RepoHandle::open(path.into()).unwrap(); // a new handle has walked nothing yet
+    let shown = repo.refs_version().ok();
+    let name = |n: &str| format!("read: {n}");
+    vec![
         (name("head_name"), time(RUNS, || repo.head_name().unwrap())),
         (name("status"), time(RUNS, || repo.status().unwrap())),
-        (name("log"), time(RUNS, || repo.log(0, limit, SCOPE).unwrap())),
-        (name("tags"), time(RUNS, || repo.tags().unwrap())),
-        (name("stashes"), time(RUNS, || repo.stashes().unwrap())),
-        (name("undo_label"), time(RUNS, || repo.undo_label())),
-        (name("checkpoints"), time(RUNS, || repo.checkpoints().unwrap())),
-        (name("branches"), time(RUNS, || repo.branches().unwrap())),
         (name("operation_state"), time(RUNS, || repo.operation_state().unwrap())),
+        (name("undo_label"), time(RUNS, || repo.undo_label())),
+        (name("stashes"), time(RUNS, || repo.stashes().unwrap())),
+        (name("branches"), time(RUNS, || repo.branches().unwrap())),
         (name("worktrees"), time(RUNS, || repo.worktrees().unwrap())),
         (name("ai_enabled"), time(RUNS, || repo.ai_enabled().unwrap())),
-    ];
-    let sums = (0..RUNS).map(|i| rows.iter().map(|(_, t)| t[i]).sum()).collect();
-    rows.push((name("**total**"), sums));
-    rows
+        (name("refs_version"), time(RUNS, || repo.refs_version().unwrap())),
+        (name("tags"), time(RUNS, || repo.tags().unwrap())),
+        (name("checkpoints"), time(RUNS, || repo.checkpoints().unwrap())),
+        ("**refresh**, history changed, 500 rows".into(), time(RUNS, || refresh(&open(), 500, None))),
+        ("**refresh**, history changed, 5,000 rows".into(), time(RUNS, || refresh(&open(), 5_000, None))),
+        ("**refresh**, no ref moved".into(), time(RUNS, || refresh(repo, 500, shown))),
+    ]
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -61,10 +83,13 @@ fn main() {
 
     fs::write(dir.join(tracked), format!("{original}one more line\n")).unwrap();
     rows.push(("status, one file changed".into(), time(RUNS, || repo.status().unwrap())));
-    rows.push(("log first page (limit 500)".into(), time(RUNS, || repo.log(0, 500, SCOPE).unwrap())));
-    rows.push(("log 50,000 down (limit 500)".into(), time(RUNS, || repo.log(50_000, 500, SCOPE).unwrap())));
-    rows.extend(refresh(&repo, 500));
-    rows.extend(refresh(&repo, 5_000));
+    let new = || RepoHandle::open(path.clone()).unwrap();
+    rows.push(("log first page (limit 500), first time".into(), time(RUNS, || new().log(0, 500, SCOPE).unwrap())));
+    rows.push(("log first page, again".into(), time(RUNS, || repo.log(0, 500, SCOPE).unwrap())));
+    rows.push(("log 5,000 rows, again".into(), time(RUNS, || repo.log(0, 5_000, SCOPE).unwrap())));
+    rows.push(("log 50,000 down (limit 500), first time".into(), time(RUNS, || new().log(50_000, 500, SCOPE).unwrap())));
+    rows.push(("log 50,000 down, again".into(), time(RUNS, || repo.log(50_000, 500, SCOPE).unwrap())));
+    rows.extend(refreshes(&path, &repo));
     // The app asks for 1000 results.
     rows.push(("search_commits, common word (\"fix\")".into(), time(RUNS, || repo.search_commits("fix".into(), SCOPE, 1000).unwrap())));
     rows.push(("search_commits, no match".into(), time(RUNS, || repo.search_commits("qzxjkvw".into(), SCOPE, 1000).unwrap())));

@@ -45,6 +45,14 @@ import Testing
             git("commit", "-q", "-m", "add \(file)")
         }
 
+        /// `count` commits a minute apart, far faster than one by one.
+        func commits(_ count: Int) {
+            let script = (1...count).map { "commit refs/heads/main\ncommitter t <t@example.com> \(1_000_000_000 + $0 * 60) +0000\ndata 5\nc\(1000 + $0)\n" }
+            try! (script.joined() + "done\n").write(toFile: path + "/.git/import", atomically: true, encoding: .utf8)
+            git("-c", "alias.load=!git fast-import --quiet --done < .git/import", "load")
+            git("reset", "-q", "--hard")
+        }
+
         func write(_ file: String) {
             try! "\(file)\n".write(toFile: path + "/" + file, atomically: true, encoding: .utf8)
         }
@@ -164,6 +172,85 @@ import Testing
         model.refresh()
         #expect(await until { model.rows.count == 1 })
         #expect(model.log.count == 13 && model.log.first?.summary == "add 12.txt")
+    }
+
+    /// Hundreds of changes at once: the last state wins, whatever was asked for in between.
+    @Test func aFloodOfRefreshesEndsWithTheNewest() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "0.txt")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        for i in 1...20 {
+            a.write("new\(i).txt")
+            for _ in 0..<20 { model.refreshStatus() }
+            model.refresh()
+            model.refreshStatus()
+            if i == 10 { a.commit("1.txt") }
+            await Task.yield()
+        }
+        #expect(await until { model.log.count == 2 && model.rows.count == 20 })
+    }
+
+    /// What is only read when a ref has moved: the history, tags and checkpoints, here changed by others.
+    @Test func followsRefsChangedOutside() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "0.txt")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 1 })
+        a.git("tag", "v1")
+        #expect(await until { model.tags.map(\.name) == ["v1"] && model.log[0].refs.contains("v1") })
+        a.git("switch", "-q", "-c", "other")
+        #expect(await until { model.branch == "other" && model.log[0].refs.contains("other") })
+        a.commit("1.txt")
+        #expect(await until { model.log.count == 2 && model.log[0].isHead })
+        a.git("switch", "-q", "main")
+        #expect(await until { model.branch == "main" && model.log.count == 2 && model.log[1].isHead })
+        a.git("branch", "-q", "-D", "other")
+        #expect(await until { model.log.count == 1 && model.branches.count == 1 })
+        a.git("tag", "-d", "v1")
+        #expect(await until { model.tags.isEmpty && model.log[0].refs == ["main"] })
+        _ = try? model.repo?.createCheckpoint(label: "mine")
+        #expect(await until { model.checkpoints.map(\.label) == ["mine"] })
+        // Staged elsewhere: status alone follows.
+        a.write("2.txt")
+        a.git("add", "2.txt")
+        #expect(await until { model.rows.map(\.staged) == [true] })
+    }
+
+    @Test func pagesStayOneHistoryWhenItChanges() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "0.txt", branch: "start")
+        a.commits(1300)
+        a.git("switch", "-q", "main")
+        a.git("branch", "-q", "-D", "start")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 500 && model.branch == "main" })
+        model.loadMoreLog()
+        #expect(await until { model.log.count == 1000 })
+        // The next page is asked for before anything here knows about the new commit.
+        a.git("commit", "-q", "--allow-empty", "-m", "newest")
+        model.loadMoreLog()
+        #expect(await until { model.log.first?.summary == "newest" })
+        #expect(model.log.count >= 1000) // a reader far down stays there
+        #expect(await until { model.loadMoreLog(); return model.log.count == 1301 })
+        #expect(model.log == (try? RepoHandle.open(path: a.path).log(skip: 0, limit: 5000, scope: model.scope)))
+    }
+
+    @Test func aRepositoryThatIsReadableAgainShows() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "0.txt")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 1 })
+        let index = URL(fileURLWithPath: a.path + "/.git/index")
+        let good = try! Data(contentsOf: index)
+        try! Data("broken".utf8).write(to: index)
+        model.refresh()
+        #expect(await until { model.error != nil })
+        try! good.write(to: index) // seen as a change of the index alone
+        #expect(await until { model.error == nil && model.log.count == 1 })
     }
 
     @Test func draftsStayWithTheirRepository() async {
