@@ -26,7 +26,7 @@ fn current_head(dir: &Path) -> Result<Head, CoreError> {
 fn needs_head(cmd: &[String]) -> bool {
     matches!(
         cmd.iter().map(String::as_str).collect::<Vec<_>>()[..],
-        ["reset" | "read-tree" | "update-ref" | "switch", ..] | ["branch", "-D", ..] | ["checkout", "-m", ..]
+        ["reset" | "read-tree" | "update-ref" | "update-index" | "switch", ..] | ["branch", "-D", ..] | ["checkout", "-m", ..]
     )
 }
 
@@ -73,6 +73,11 @@ impl RepoHandle {
             let now = current_head(&dir)?;
             if now.branch != left.branch {
                 let name = left.branch.strip_prefix("refs/heads/").unwrap_or("the commit it was made on");
+                if !left.branch.is_empty() && git(&dir, &["show-ref", "--verify", "-q", &left.branch], &[]).is_err() {
+                    return Err(CoreError::Git {
+                        msg: format!("{} was done on {name}, which was renamed or deleted since. Undoing it needs that branch back.", entry.op),
+                    });
+                }
                 return Err(CoreError::Git { msg: format!("{} was done on {name}. Switch back to it to undo it.", entry.op) });
             }
             if now.commit != left.commit {

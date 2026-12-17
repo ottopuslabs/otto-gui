@@ -34,7 +34,7 @@ Everything it does, with the shortcuts, is in the [release notes](CHANGELOG.md).
 ## Install
 
 Download `Otto-<version>.dmg` from [Releases](https://github.com/ottopuslabs/otto-gui/releases) and drag
-Otto to Applications. With Homebrew (the tap opens soon):
+Otto to Applications. With Homebrew:
 
 ```sh
 brew install --cask ottopuslabs/tap/otto           # latest release

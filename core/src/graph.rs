@@ -11,6 +11,7 @@ pub struct Row {
 }
 
 /// Each slot holds the commit id that lane is waiting for.
+#[derive(Clone)]
 pub struct Lanes<K> {
     lanes: Vec<Option<K>>,
 }

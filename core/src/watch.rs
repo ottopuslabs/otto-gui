@@ -15,9 +15,9 @@ use crate::CoreError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ChangeEvent {
-    /// Files in the working tree changed: refresh status and the open diff.
+    /// Files in the working tree or the index changed: refresh status and the open diff.
     Worktree,
-    /// HEAD, refs or the index changed: refresh everything (branch, history, status).
+    /// HEAD, refs or anything else in .git changed: refresh everything (branch, history, status).
     Refs,
 }
 
@@ -66,19 +66,26 @@ pub fn start(repo: gix::ThreadSafeRepository, observer: std::sync::Arc<dyn RepoO
 
 /// Refs wins over Worktree; `None` when every path is noise (objects, lock files, ignored files).
 pub(crate) fn classify(repo: &gix::Repository, paths: &[PathBuf]) -> Option<ChangeEvent> {
-    // Canonicalize roots: FSEvents reports /private/var/... for /var/... on macOS.
-    let canon = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    let git_dirs = [canon(repo.git_dir()), canon(repo.common_dir())];
-    let workdir = repo.workdir().map(canon);
+    // Canonicalize roots: events may name /var/... where the repository is /private/var/... on macOS.
+    let git_dirs = [canonical(repo.git_dir()), canonical(repo.common_dir())];
+    let workdir = repo.workdir().map(canonical);
     let mut excludes = None;
     let mut worktree = false;
 
     for path in paths {
-        let path = canon(path);
+        let path = canonical(path);
         if let Some(rel) = git_dirs.iter().find_map(|g| path.strip_prefix(g).ok()) {
+            if rel == Path::new("index") {
+                worktree = true;
+                continue;
+            }
             // otto/ holds our own oplog and checkpoint index; the operations themselves emit real events.
-            let noise = ["objects", "logs", "otto"].iter().any(|d| rel.starts_with(d)) || rel.extension().is_some_and(|e| e == "lock");
-            if !noise {
+            // What another worktree has staged shows in its own window only.
+            let noise = ["objects", "logs", "otto"].iter().any(|d| rel.starts_with(d))
+                || rel.extension().is_some_and(|e| e == "lock")
+                || (rel.starts_with("worktrees") && rel.ends_with("index"));
+            // The list of stashes is a log: dropping an older one changes nothing else.
+            if !noise || rel == Path::new("logs/refs/stash") {
                 return Some(ChangeEvent::Refs);
             }
             continue;
@@ -94,6 +101,15 @@ pub(crate) fn classify(repo: &gix::Repository, paths: &[PathBuf]) -> Option<Chan
         worktree = !is_ignored(stack.as_mut(), rel);
     }
     worktree.then_some(ChangeEvent::Worktree)
+}
+
+/// Resolves symlinks like `canonicalize`, also for a path that is gone (a deleted file):
+/// its nearest existing parent is resolved instead, or the event would never match the repository.
+fn canonical(p: &Path) -> PathBuf {
+    p.canonicalize().unwrap_or_else(|_| match (p.parent(), p.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => p.to_path_buf(),
+    })
 }
 
 /// A path is ignored if it or any parent directory matches an exclude pattern (e.g. `/target`).

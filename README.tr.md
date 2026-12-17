@@ -34,7 +34,7 @@ Yapabildiklerinin tamamı, kısayollarıyla birlikte [sürüm notlarında](CHANG
 ## Kurulum
 
 [Releases](https://github.com/ottopuslabs/otto-gui/releases) sayfasından `Otto-<sürüm>.dmg` dosyasını
-indirip Otto'yu Applications klasörüne sürükle. Homebrew ile (tap yakında açılıyor):
+indirip Otto'yu Applications klasörüne sürükle. Homebrew ile:
 
 ```sh
 brew install --cask ottopuslabs/tap/otto           # son sürüm

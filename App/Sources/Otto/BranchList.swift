@@ -1,8 +1,9 @@
 import OttoCore
 import SwiftUI
 
-/// Sidebar: local branches, stashes, remote branches grouped by remote, tags. Click shows a branch's tip in the
-/// history, double-click checks it out, and dragging one branch onto a local branch merges or rebases.
+/// Sidebar: local branches, stashes, remote branches grouped by remote, tags; names with "/" in folders, and
+/// a field above to filter them all. Click shows a branch's tip in the history, double-click checks it out,
+/// and dragging one branch onto a local branch merges or rebases.
 struct BranchList: View {
     let model: RepoModel
     /// Asks the parent to show the New Branch sheet starting at the given ref (nil = HEAD).
@@ -10,44 +11,107 @@ struct BranchList: View {
     @AppStorage("showRemotes") private var showRemotes = true
     @AppStorage("showTags") private var showTags = false
     @AppStorage("showStashes") private var showStashes = true
-    @State private var collapsed: Set<String> = []
+    @State private var filter = ""
+    @FocusState private var filtering: Bool
+    @State private var closed: Set<String> = []
+    /// Closed while filtering, which opens everything: forgotten with the next filter.
+    @State private var closedInResults: Set<String> = []
+    @State private var cache = Cache()
     @State private var dropTarget: String?
     @State private var drop: (source: String, target: String)?
 
-    /// Sidebar filter from the toolbar search.
-    private func shown(_ name: String) -> Bool {
-        let q = model.query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty || name.localizedCaseInsensitiveContains(q)
+    /// The tree for the last input: the view is drawn again for much else (a drag, a folder, a fetch).
+    private final class Cache {
+        private var last = (input: BranchTree.Input(), tree: BranchTree(.init()))
+
+        func tree(_ input: BranchTree.Input) -> BranchTree {
+            if input != last.input { last = (input, BranchTree(input)) }
+            return last.tree
+        }
     }
 
+    /// The checked-out branch, to tell a checkout from opening another repository or reading this one.
+    private struct Head: Equatable {
+        let repo: String
+        let loaded: Bool
+        let name: String?
+    }
+
+    /// The toolbar's search, and the field here.
+    private var filters: [String] { [model.query, filter].map { $0.trimmingCharacters(in: .whitespaces) } }
+
     var body: some View {
-        // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
-        Section("Local") {
-            ForEach(model.branches.filter { !$0.remote && shown($0.name) }, id: \.name) { row($0) }
+        VStack(spacing: 0) {
+            // Above the list, to stay in sight while it scrolls.
+            if model.repo != nil { field }
+            List {
+                if model.repo != nil { sections }
+            }
+            .listStyle(.sidebar)
         }
-        let stashes = model.stashes.filter { shown($0.message) }
-        if !stashes.isEmpty {
-            Section("Stashes", isExpanded: $showStashes) { StashList(model: model, stashes: stashes) }
+        .onChange(of: model.path, initial: true) { _, path in
+            (filter, closed) = ("", ClosedFolders.load(path))
         }
-        let remote = model.branches.filter { $0.remote && shown($0.name) }
-        if !remote.isEmpty {
-            Section("Remotes", isExpanded: $showRemotes) {
-                let groups = Dictionary(grouping: remote) { $0.remoteName ?? "" }
-                ForEach(groups.keys.sorted(), id: \.self) { name in
-                    DisclosureGroup(isExpanded: Binding(get: { !collapsed.contains(name) },
-                                                        set: { if $0 { collapsed.remove(name) } else { collapsed.insert(name) } })) {
-                        ForEach(groups[name] ?? [], id: \.name) { row($0) }
-                    } label: {
-                        Text(name)
-                    }
-                }
+        .onChange(of: filters) { closedInResults = [] }
+        .onChange(of: Head(repo: model.path, loaded: !model.branches.isEmpty, name: model.branches.first(where: \.isHead)?.name)) { old, new in
+            guard old.repo == new.repo, old.loaded, let name = new.name else { return }
+            let hidden = closed.intersection(BranchTree.folders(of: name))
+            if !hidden.isEmpty { remember(closed.subtracting(hidden)) }
+        }
+    }
+
+    private var field: some View {
+        HStack(spacing: 6) {
+            TextField("Filter Branches", text: $filter, prompt: Text("Filter Branches").foregroundStyle(.tertiary))
+                .textFieldStyle(.plain)
+                .focused($filtering)
+                .onExitCommand { if filter.isEmpty { filtering = false } else { filter = "" } }
+            if !filter.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { filter = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Show all branches (Esc)")
             }
         }
-        let tags = model.tags.filter { shown($0.name) }
-        if !tags.isEmpty {
-            Section("Tags", isExpanded: $showTags) {
-                ForEach(tags, id: \.name) { tag in
-                    Label { Text(tag.name) } icon: { RefGlyph(kind: .tag) }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .frame(height: 28)
+        .background(Capsule().fill(Color(nsColor: .ottoPaper)).strokeBorder(Color(nsColor: .separatorColor)))
+        .help("Filter branches, stashes and tags by name (⌥⌘F)")
+        .background { Button("") { filtering = true }.keyboardShortcut("f", modifiers: [.command, .option]).hidden() }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
+    }
+
+    @ViewBuilder private var sections: some View {
+        let filters = filters
+        let tree = cache.tree(.init(branches: model.branches, tags: model.tags, filters: filters, closed: closedNow))
+        let stashes = model.stashes.filter { BranchTree.matches($0.message, filters) }
+        // Room for the folders' arrows, where there can be any.
+        let inset: CGFloat = model.branches.contains { $0.remote || $0.name.contains("/") } ? 9 : 0
+        // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
+        Section("Local") {
+            RefRows(rows: tree.local, inset: inset, toggle: toggle, targeted: { $0.name == dropTarget }) { row($0, $1) }
+            if !filters[1].isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
+                Text("No branches match").foregroundStyle(.secondary)
+            }
+        }
+        if !stashes.isEmpty {
+            Section("Stashes", isExpanded: isOpen("Stashes", $showStashes)) {
+                StashList(model: model, stashes: stashes).padding(.leading, inset)
+            }
+        }
+        if !tree.remote.isEmpty {
+            Section("Remotes", isExpanded: isOpen("Remotes", $showRemotes)) {
+                RefRows(rows: tree.remote, inset: inset, toggle: toggle) { row($0, $1) }
+            }
+        }
+        if !tree.tags.isEmpty {
+            Section("Tags", isExpanded: isOpen("Tags", $showTags)) {
+                RefRows(rows: tree.tags, inset: inset, toggle: toggle) { tag, label in
+                    Label { Text(label) } icon: { RefGlyph(kind: .tag) }
+                        .help(tag.name)
                         .contentShape(Rectangle())
                         .onTapGesture { model.reveal(tag.id) }
                         .draggable(tag.name)
@@ -60,11 +124,32 @@ struct BranchList: View {
         }
     }
 
-    private func row(_ b: BranchRow) -> some View {
-        let shown = b.remote ? String(b.name.dropFirst((b.remoteName?.count ?? -1) + 1)) : b.name
-        return HStack {
+    private var searching: Bool { filters.contains { !$0.isEmpty } }
+
+    /// Results are always in sight, until the user closes their folder.
+    private var closedNow: Set<String> { searching ? closedInResults : closed }
+
+    private func toggle(_ folder: String) {
+        let folders = closedNow.symmetricDifference([folder])
+        if searching { closedInResults = folders } else { remember(folders) }
+    }
+
+    /// A section's own state, except that the field here opens it as it does a folder.
+    private func isOpen(_ section: String, _ remembered: Binding<Bool>) -> Binding<Bool> {
+        guard !filters[1].isEmpty else { return remembered }
+        return Binding(get: { !closedInResults.contains(section) },
+                       set: { if $0 { closedInResults.remove(section) } else { closedInResults.insert(section) } })
+    }
+
+    private func remember(_ folders: Set<String>) {
+        closed = folders
+        ClosedFolders.save(folders, for: model.path)
+    }
+
+    private func row(_ b: BranchRow, _ label: String) -> some View {
+        HStack {
             Label {
-                Text(shown).fontWeight(b.isHead ? .semibold : .regular)
+                Text(label).fontWeight(b.isHead ? .semibold : .regular)
             } icon: {
                 RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
             }
@@ -81,7 +166,6 @@ struct BranchList: View {
             }
         }
         .contentShape(Rectangle())
-        .listRowBackground(dropTarget == b.name ? RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.25)) : nil)
         .simultaneousGesture(TapGesture(count: 2).onEnded { checkout(b) })
         .simultaneousGesture(TapGesture().onEnded { model.reveal(b.id) }) // show its tip in the history
         .draggable(b.name)
@@ -110,12 +194,23 @@ struct BranchList: View {
             }
             if !b.remote {
                 Divider()
-                Button("Delete", role: .destructive) { model.perform { try $0.deleteBranch(name: b.name, force: false) } }
+                Button("Rename…") { model.renaming = b }
+                Button("Delete", role: .destructive) { delete(b, force: false) }
                     .disabled(b.isHead)
-                Button("Force Delete (unmerged)", role: .destructive) { model.perform { try $0.deleteBranch(name: b.name, force: true) } }
+                Button("Force Delete (unmerged)", role: .destructive) { delete(b, force: true) }
                     .disabled(b.isHead)
+            } else if let remote = b.remoteName {
+                Divider()
+                Button("Delete on \(remote)…", role: .destructive) { model.deleting = (b, false) }
+                    .disabled(model.busy != nil)
             }
         }
+    }
+
+    /// Asks first when there is one on the remote to delete along with it.
+    private func delete(_ b: BranchRow, force: Bool) {
+        if model.published(b) != nil { model.deleting = (b, force) }
+        else { model.perform { try $0.deleteBranch(name: b.name, force: force) } }
     }
 
     private var dropTitle: String { drop.map { "\($0.source) → \($0.target)" } ?? "" }
@@ -139,6 +234,56 @@ struct BranchList: View {
     private func checkout(_ b: BranchRow) {
         guard !b.isHead else { return }
         model.perform { try $0.checkout(name: b.name, remote: b.remote) }
+    }
+}
+
+/// Branches or tags and their folders. Rows of their own with an arrow drawn here, not DisclosureGroups:
+/// the list loses track of which of those are open when a filter takes them away and brings them back.
+private struct RefRows<Ref, Content: View>: View {
+    let rows: [RefRow<Ref>]
+    /// How much further in than folders refs are.
+    let inset: CGFloat
+    /// Opens or closes the folder with the given id.
+    let toggle: (String) -> Void
+    /// Whether something is being dragged onto a ref.
+    var targeted: (Ref) -> Bool = { _ in false }
+    /// The row of a ref, under the given label.
+    @ViewBuilder let content: (Ref, String) -> Content
+
+    var body: some View {
+        ForEach(rows) { row in
+            HStack(spacing: 0) {
+                if let ref = row.ref { content(ref, row.label) } else { folder(row) }
+            }
+            .padding(.leading, 12 * CGFloat(row.depth) + (row.ref == nil ? -2 : inset))
+            // All of the row. With listRowBackground here the list looks at every row, not just those in sight.
+            .background {
+                if let ref = row.ref, targeted(ref) {
+                    RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.25)).padding(.horizontal, -16).padding(.vertical, -8)
+                }
+            }
+        }
+    }
+
+    private func folder(_ row: RefRow<Ref>) -> some View {
+        Button { withAnimation { toggle(row.id) } } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .rotationEffect(.degrees(row.open ? 90 : 0))
+                    .frame(width: 8)
+                // Closed, it stands in for what is inside.
+                Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
+                Spacer()
+                if !row.open {
+                    Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(row.open ? "Open" : "Closed")
     }
 }
 
@@ -189,6 +334,88 @@ struct NewBranchSheet: View {
                     dismiss()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+}
+
+/// A new name for a local branch, and for the one on the remote if asked to.
+struct RenameBranchSheet: View {
+    let model: RepoModel
+    let branch: BranchRow
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var remote = false
+
+    init(model: RepoModel, branch: BranchRow) {
+        (self.model, self.branch) = (model, branch)
+        _name = State(initialValue: branch.name)
+    }
+
+    var body: some View {
+        let new = name.trimmingCharacters(in: .whitespaces)
+        Form {
+            TextField("Name", text: $name)
+            if let upstream = model.published(branch) {
+                Toggle("Rename \(upstream.name) too", isOn: $remote)
+                if remote {
+                    Text("Pushes the new name, then deletes the old one for everybody who uses it. Open pull requests from it may be closed. ⌥⌘Z can't undo this.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 380)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Rename") {
+                    let work: @Sendable (RepoHandle) throws -> Void = { [branch, remote] in
+                        try $0.renameBranch(name: branch.name, newName: new, remote: remote)
+                    }
+                    if remote { model.sync("Renaming…", work) } else { model.perform(work) }
+                    dismiss()
+                }
+                .disabled(new.isEmpty || new == branch.name || (remote && model.busy != nil))
+            }
+        }
+    }
+}
+
+/// Before deleting anything on a remote: says what goes, and where.
+struct DeleteBranchDialog: ViewModifier {
+    let model: RepoModel
+
+    private var title: String {
+        guard let (b, _) = model.deleting else { return "" }
+        guard let remote = b.remoteName else { return "Delete \(b.name)?" }
+        return "Delete \(b.name.dropFirst(remote.count + 1)) on \(remote)?"
+    }
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(title, isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } })) {
+            if let (b, force) = model.deleting {
+                if let remote = b.remoteName {
+                    Button("Delete on \(remote)", role: .destructive) {
+                        model.sync("Deleting…") { try $0.deleteRemoteBranch(name: b.name) }
+                    }
+                } else if let upstream = model.published(b) {
+                    Button("Delete \(b.name) Only", role: .destructive) {
+                        model.perform { try $0.deleteBranch(name: b.name, force: force) }
+                    }
+                    Button("Delete \(b.name) and \(upstream.name)", role: .destructive) {
+                        model.sync("Deleting…") { try $0.deleteBranchAndUpstream(name: b.name, force: force) }
+                    }
+                    .disabled(model.busy != nil)
+                }
+            }
+        } message: {
+            if let (b, _) = model.deleting {
+                if let remote = b.remoteName {
+                    Text("It is deleted for everybody who uses \(remote). ⌥⌘Z can't undo this.")
+                } else if let upstream = model.published(b) {
+                    Text("\(upstream.name) is deleted for everybody who uses \(upstream.remoteName ?? "it"). ⌥⌘Z brings back \(b.name), but not \(upstream.name).")
+                }
             }
         }
     }

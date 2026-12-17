@@ -1,4 +1,5 @@
-//! Branches: list (with upstream and ahead/behind), checkout, create, delete. All undoable.
+//! Branches: list (with upstream and ahead/behind), checkout, create, rename, delete. All undoable,
+//! except on a remote: what is deleted there is gone for everybody.
 
 use std::path::Path;
 
@@ -45,6 +46,75 @@ fn local_exists(dir: &Path, name: &str) -> bool {
     git(dir, &["show-ref", "--verify", "-q", &format!("refs/heads/{name}")], &[]).is_ok()
 }
 
+/// The remotes, longest name first, so "origin/x" isn't taken for remote "origin" when a remote "origin/x" exists.
+fn remotes(dir: &Path) -> Result<Vec<String>, CoreError> {
+    let mut remotes: Vec<String> = git(dir, &["remote"], &[])?.lines().map(String::from).collect();
+    remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
+    Ok(remotes)
+}
+
+/// A branch on a remote, as of the last fetch.
+struct RemoteBranch {
+    remote: String,
+    branch: String,
+    id: String,
+}
+
+impl RemoteBranch {
+    /// From its short name, "origin/feat".
+    fn find(dir: &Path, name: &str) -> Result<Self, CoreError> {
+        let id = git(dir, &["rev-parse", "--verify", &format!("refs/remotes/{name}")], &[])?.trim().to_string();
+        remotes(dir)?
+            .into_iter()
+            .find_map(|remote| {
+                let branch = name.strip_prefix(&remote)?.strip_prefix('/')?.to_string();
+                Some(Self { remote, branch, id: id.clone() })
+            })
+            .ok_or_else(|| CoreError::Git { msg: format!("{name} is not a branch on a remote") })
+    }
+
+    /// The upstream of local branch `name`.
+    fn upstream_of(dir: &Path, name: &str) -> Result<Self, CoreError> {
+        let full = git(dir, &["for-each-ref", "--format=%(upstream)", &format!("refs/heads/{name}")], &[])?;
+        match full.trim().strip_prefix("refs/remotes/") {
+            Some(upstream) => Self::find(dir, upstream),
+            None => Err(CoreError::Git { msg: format!("{name} has no branch on a remote") }),
+        }
+    }
+
+    /// Pushes `id` to `branch`, or deletes it when `id` is empty, only if the remote still has it at
+    /// `expected` (empty: doesn't have it). The remote checks and changes it in one step.
+    fn push(&self, dir: &Path, id: &str, branch: &str, expected: &str, stale: &str) -> Result<(), CoreError> {
+        let to = format!("refs/heads/{branch}");
+        let lease = format!("--force-with-lease={to}:{expected}");
+        match git_write(dir, &["push", "--no-follow-tags", &lease, &self.remote, &format!("{id}:{to}")], None) {
+            Err(CoreError::Git { msg }) if msg.contains("(stale info)") => Err(CoreError::Git { msg: stale.into() }),
+            other => other.map(drop),
+        }
+    }
+
+    fn delete(&self, dir: &Path) -> Result<(), CoreError> {
+        let name = self.name();
+        let stale = format!("{name} was not deleted: it has changed on {} since the last fetch. Fetch to see what is new.", self.remote);
+        self.push(dir, "", &self.branch, &self.id, &stale)
+    }
+
+    fn name(&self) -> String {
+        format!("{}/{}", self.remote, self.branch)
+    }
+}
+
+/// `git branch -m`, which takes the upstream setting along. Returns the command that undoes it.
+fn rename(dir: &Path, from: &str, to: &str) -> Result<Vec<String>, CoreError> {
+    // On a case-insensitive disk "Feat" seems to exist already when renaming "feat", and only -M gets
+    // past that. It overwrites, so only when no other branch has the new name.
+    let same = from != to && from.to_lowercase() == to.to_lowercase() && local_exists(dir, to);
+    let taken = || git(dir, &["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"], &[]).map(|l| l.lines().any(|b| b == to));
+    let flag = if same && !taken()? { "-M" } else { "-m" };
+    git_write(dir, &["branch", flag, "--", from, to], None)?;
+    Ok(argv(&["branch", flag, "--", to, from]))
+}
+
 fn parse_track(track: &str) -> (u32, u32, bool) {
     let n = |word: &str| {
         track.split(", ").find_map(|p| p.strip_prefix(word)).and_then(|v| v.trim().parse().ok()).unwrap_or(0)
@@ -57,9 +127,7 @@ impl RepoHandle {
     /// Local branches, then remote branches, each sorted by name.
     pub fn branches(&self) -> Result<Vec<BranchRow>, CoreError> {
         let dir = self.workdir_path()?;
-        // Longest first, so "origin/x" isn't taken for remote "origin" when a remote "origin/x" exists.
-        let mut remotes: Vec<String> = git(&dir, &["remote"], &[])?.lines().map(String::from).collect();
-        remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
+        let remotes = remotes(&dir)?;
         let out = git(
             &dir,
             &[
@@ -159,6 +227,68 @@ impl RepoHandle {
             git_write(dir, &["branch", if force { "-D" } else { "-d" }, &name], None)?;
             Ok(vec![argv(&["branch", &name, &id])])
         })
+    }
+
+    /// Renames local branch `name`, checked out or not; its upstream setting goes along. With
+    /// `remote`, its upstream gets the new name too, which is not undoable (see push).
+    pub fn rename_branch(&self, name: String, new_name: String, remote: bool) -> Result<(), CoreError> {
+        let mut unfinished = None;
+        self.mutate(&format!("Rename {name} to {new_name}"), |dir| {
+            let old = if remote { Some(RemoteBranch::upstream_of(dir, &name)?) } else { None };
+            let undo = rename(dir, &name, &new_name)?;
+            let Some(old) = old else { return Ok(vec![undo]) };
+            // The commit the remote has, not ours: commits not pushed yet stay here, and ones not
+            // pulled yet aren't lost with the old name.
+            let stale = format!("{} already has a branch named {new_name}", old.remote);
+            if let Err(e) = old.push(dir, &old.id, &new_name, "", &stale) {
+                rename(dir, &new_name, &name)?;
+                return Err(e);
+            }
+            let moved = git_write(dir, &["config", &format!("branch.{new_name}.merge"), &format!("refs/heads/{new_name}")], None)
+                .and_then(|_| old.delete(dir));
+            match moved {
+                // On a case-insensitive disk "origin/feat" took "origin/Feat" along: put it back
+                // (the next fetch would too, so a failure doesn't matter).
+                Ok(()) => drop(git_write(dir, &["update-ref", &format!("refs/remotes/{}/{new_name}", old.remote), &old.id], None)),
+                Err(e) => {
+                    let place = &old.remote;
+                    unfinished = Some(format!("{name} is now {new_name}, here and on {place}, but {} is still there:\n\n{e}", old.name()));
+                }
+            }
+            Ok(vec![])
+        })?;
+        unfinished.map_or(Ok(()), |msg| Err(CoreError::Git { msg }))
+    }
+
+    /// Deletes a branch ("origin/feat") on its remote, unless it has changed there since the last
+    /// fetch. Not undoable (see push).
+    pub fn delete_remote_branch(&self, name: String) -> Result<(), CoreError> {
+        self.mutate(&format!("Delete {name}"), |dir| {
+            RemoteBranch::find(dir, &name)?.delete(dir)?;
+            Ok(vec![])
+        })
+    }
+
+    /// `delete_branch`, then its upstream on the remote. Undo brings back the local branch only.
+    pub fn delete_branch_and_upstream(&self, name: String, force: bool) -> Result<(), CoreError> {
+        let mut unfinished = None;
+        self.mutate(&format!("Delete Branch {name}"), |dir| {
+            let upstream = RemoteBranch::upstream_of(dir, &name)?;
+            let id = git(dir, &["rev-parse", "--verify", &format!("refs/heads/{name}")], &[])?.trim().to_string();
+            // `branch -d` is content when the upstream has the commits, but that goes as well.
+            let unmerged = |id: &String| git(dir, &["merge-base", "--is-ancestor", id, "HEAD"], &[]).is_err();
+            if !force && [&id, &upstream.id].into_iter().any(unmerged) {
+                let msg = format!("{name} is not fully merged into the current branch. Force Delete deletes it anyway.");
+                return Err(CoreError::Git { msg });
+            }
+            git_write(dir, &["branch", "-D", &name], None)?;
+            match upstream.delete(dir) {
+                Ok(()) => self.log_op(&format!("Delete {}", upstream.name()), vec![])?,
+                Err(e) => unfinished = Some(format!("{name} was deleted here, but not on {}:\n\n{e}", upstream.remote)),
+            }
+            Ok(vec![argv(&["branch", &name, &id])])
+        })?;
+        unfinished.map_or(Ok(()), |msg| Err(CoreError::Git { msg }))
     }
 }
 

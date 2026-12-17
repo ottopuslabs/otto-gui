@@ -129,10 +129,7 @@ struct Sidebar: View {
                 }
                 .padding(8) // in line with the panels beside it
             }
-            List {
-                if model.repo != nil { BranchList(model: model, newBranch: newBranch) }
-            }
-            .listStyle(.sidebar)
+            BranchList(model: model, newBranch: newBranch)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
