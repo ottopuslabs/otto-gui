@@ -4,9 +4,9 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## Unreleased
 
-## 0.1.0
+## 0.1.1
 
-The first release of Otto, a fast, native Git client for the Mac, made for working alongside AI coding agents.
+The first stable release of Otto (0.1.0 was out as a release candidate only), a fast, native Git client for the Mac, made for working alongside AI coding agents.
 
 ### Review changes
 

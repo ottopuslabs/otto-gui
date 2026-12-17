@@ -33,18 +33,16 @@ Yapabildiklerinin tamamı, kısayollarıyla birlikte [sürüm notlarında](CHANG
 
 ## Kurulum
 
-> **Otto yeni.** 0.1.0 sürümü hazırlanıyor. [Releases](https://github.com/ottopuslabs/otto-gui/releases)
-> sayfasında görünene kadar [kaynaktan derleyebilirsin](#kaynaktan-derleme).
+[Releases](https://github.com/ottopuslabs/otto-gui/releases) sayfasından `Otto-<sürüm>.dmg` dosyasını
+indirip Otto'yu Applications klasörüne sürükle. Homebrew ile (tap yakında açılıyor):
 
 ```sh
 brew install --cask ottopuslabs/tap/otto           # son sürüm
 brew install --cask ottopuslabs/tap/otto@beta      # release candidate'ler dahil en yeni derleme
-brew install --cask ottopuslabs/tap/otto@0.1.0     # belirli bir sürüm
+brew install --cask ottopuslabs/tap/otto@0.1.1     # belirli bir sürüm
 ```
 
-Ya da [Releases](https://github.com/ottopuslabs/otto-gui/releases) sayfasından `Otto-<sürüm>.dmg`
-dosyasını indirip Otto'yu Applications klasörüne sürükle. Her sürümün kendi release sayfası ve
-cask'i kalır, yani eski sürümler her zaman kurulabilir.
+Her sürümün kendi release sayfası ve cask'i kalır, yani eski sürümler her zaman kurulabilir.
 
 Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmış Claude Code ya da Codex CLI.
 
