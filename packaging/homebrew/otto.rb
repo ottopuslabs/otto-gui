@@ -9,17 +9,19 @@ cask "otto" do
   desc "Fast native Git client for working alongside AI coding agents"
   homepage "https://github.com/{{REPO}}"
 
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Otto.app"
-
   # unsigned-begin: removed by the release workflow when the build is notarized
-  postflight do
-    system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/Otto.app"]
-  end
 
-  caveats "This build is not notarized; the cask removed the quarantine flag so it opens."
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Otto.app"]
+  end
   # unsigned-end
 
   zap trash: "~/Library/Preferences/io.github.ottopuslabs.Otto.plist"
+  # unsigned-begin
+
+  caveats "This build is not notarized; the cask removed the quarantine flag so it opens."
+  # unsigned-end
 end
