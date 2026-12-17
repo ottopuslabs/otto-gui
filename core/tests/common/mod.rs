@@ -42,6 +42,14 @@ pub fn commit_file(dir: &Path, file: &str, content: &str, msg: &str) {
     git(dir, &["commit", "-q", "-m", msg]);
 }
 
+/// Feeds `git fast-import`: many commits without a process each.
+pub fn fast_import(dir: &Path, stream: &str) {
+    use std::{io::Write, process::Stdio};
+    let mut child = Command::new("git").args(["fast-import", "--quiet"]).current_dir(dir).stdin(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+    assert!(child.wait().unwrap().success(), "git fast-import failed");
+}
+
 /// A fake agent: a shell script that reads the prompt on stdin and prints `body`'s answer.
 #[cfg(unix)]
 pub fn fake_agent(name: &str, body: &str) -> otto_core::AgentKind {

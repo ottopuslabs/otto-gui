@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
 use gix::{
@@ -82,6 +82,8 @@ pub struct RepoHandle {
     pub(crate) write_lock: Mutex<()>,
     /// What log() last walked, for the next call with the same tips.
     history: Mutex<Option<History>>,
+    /// Bumped by every search and by `cancel_search`; a running search that sees a newer value stops.
+    pub(crate) search_generation: AtomicU64,
 }
 
 #[uniffi::export]
@@ -89,7 +91,8 @@ impl RepoHandle {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let repo = gix::ThreadSafeRepository::discover(&path).map_err(CoreError::git)?;
-        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), history: Mutex::new(None) }))
+        let (history, search_generation) = (Mutex::new(None), AtomicU64::new(0));
+        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), history, search_generation }))
     }
 
     pub fn workdir(&self) -> String {
@@ -218,19 +221,8 @@ impl RepoHandle {
         let head = r.head_id().ok().map(|id| id.detach());
         let commits = ref_commits(&r)?;
         let tips = tips_of(&commits, head, scope);
-        let shallow = shallow(&r);
         let mut refs = names_of(commits);
-        let rows = {
-            // Held during a walk, so that a second caller waits for it instead of doing the same.
-            let mut kept = self.history.lock().unwrap_or_else(|e| e.into_inner());
-            let mut history = match kept.take() {
-                Some(h) if h.tips == tips && h.shallow == shallow => h,
-                _ => History::new(&r, tips, shallow)?,
-            };
-            let rows = history.rows(skip as usize, limit as usize);
-            *kept = Some(history);
-            rows
-        };
+        let rows = self.with_history(&r, tips, |h| h.rows(skip as usize, limit as usize))?;
 
         let edges = |v: Vec<(u32, u32)>| v.into_iter().map(|(from, to)| Edge { from, to }).collect();
         rows.into_iter()
@@ -270,6 +262,22 @@ impl RepoHandle {
 /// The commits a shallow clone (`--depth`) ends at. They name parents that aren't in the repository.
 pub(crate) fn shallow(r: &gix::Repository) -> Vec<ObjectId> {
     r.shallow_commits().ok().flatten().map(|c| c.iter().copied().collect()).unwrap_or_default()
+}
+
+impl RepoHandle {
+    /// Runs `f` on the kept walk of `tips`, made first if there is none for them.
+    pub(crate) fn with_history<T>(&self, r: &gix::Repository, tips: Vec<ObjectId>, f: impl FnOnce(&mut History) -> T) -> Result<T, CoreError> {
+        let shallow = shallow(r);
+        // Held during a walk, so that a second caller waits for it instead of doing the same.
+        let mut kept = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        let mut history = match kept.take() {
+            Some(h) if h.tips == tips && h.shallow == shallow => h,
+            _ => History::new(r, tips, shallow)?,
+        };
+        let out = f(&mut history);
+        *kept = Some(history);
+        Ok(out)
+    }
 }
 
 /// Refs the history never shows: origin/HEAD repeats origin/main, refs/otto/ are Otto's own

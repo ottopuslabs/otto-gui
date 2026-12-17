@@ -167,7 +167,10 @@ fn a_shallow_clone_shows_what_it_has_and_the_rest_once_fetched() {
     let boundary = repo.log(1, 1, LogScope::All).unwrap().remove(0);
     assert!(boundary.bottom.is_empty(), "no lane into nowhere");
     assert_eq!(repo.commit_files(boundary.id).unwrap().len(), 1);
+    let found = |q: &str| repo.search_commits(q.into(), LogScope::All, 100).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>();
+    assert_eq!(found("c"), ["c4", "c3"], "search stops at the boundary too");
 
     git(&tmp, &["fetch", "-q", "--unshallow"]);
     assert_eq!(log(), ["c4", "c3", "c2", "c1", "c0"]);
+    assert_eq!(found("c"), log(), "and finds what was fetched");
 }

@@ -175,6 +175,7 @@ final class RepoModel {
     /// Forgets everything that belonged to the open repository. Work still running for it finds
     /// `isOpen` false and drops its answer.
     private func close() {
+        repo?.cancelSearch()
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
@@ -403,9 +404,10 @@ final class RepoModel {
         }
     }
 
-    /// Waits for a short typing pause, then searches off the main thread; newer queries win.
+    /// Waits for a short typing pause, then searches off the main thread; a newer query stops the older search.
     private func search() {
         searchTask?.cancel()
+        repo?.cancelSearch() // a walk already running stops; it would only compete for the CPU
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, let repo else { results = nil; return }
         let scope = scope

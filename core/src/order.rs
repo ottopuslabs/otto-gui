@@ -112,6 +112,11 @@ impl History {
         &self.parents[self.first_parent[n as usize] as usize..self.first_parent[n as usize + 1] as usize]
     }
 
+    /// Every commit, in order.
+    pub fn ids(&self) -> Vec<ObjectId> {
+        self.order.iter().map(|&n| self.ids[n as usize]).collect()
+    }
+
     /// Rows `skip..skip + limit` with their place in the graph.
     pub fn rows(&mut self, skip: usize, limit: usize) -> Vec<(ObjectId, Row)> {
         let end = skip.saturating_add(limit).min(self.order.len());
