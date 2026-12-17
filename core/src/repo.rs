@@ -177,13 +177,14 @@ impl RepoHandle {
             // side needs no limit: it never touches the tree, and a rename needs both of its paths).
             let paths: Vec<&str> =
                 rows.iter().filter(|r| !r.staged && r.kind != ChangeKind::Untracked).map(|r| r.path.as_str()).collect();
-            let limit = paths.iter().map(|p| p.len() + 1).sum::<usize>() < 100_000 && !paths.iter().any(|p| p.contains('\u{FFFD}'));
+            let limit = paths.iter().map(|p| p.len() + 1).sum::<usize>() < 100_000
+                && !paths.iter().any(|p| p.contains('\u{FFFD}'))
+                && !rows.iter().any(|r| !r.staged && r.kind == ChangeKind::Renamed);
             let numstat = |staged: bool| -> HashMap<String, (Option<u32>, Option<u32>)> {
                 let mut args = vec!["diff", "--numstat", "-z"];
                 if staged {
                     args.push("--cached");
                 } else if limit {
-                    args.insert(0, "--literal-pathspecs");
                     args.push("--");
                     args.extend(&paths);
                 }
