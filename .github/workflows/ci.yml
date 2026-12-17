@@ -17,3 +17,4 @@ jobs:
       - run: cargo test
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: ./scripts/package.sh   # universal app + unsigned DMG, keeps packaging working
+      - run: swift test --package-path App # tests of the app; needs the xcframework package.sh built, no linker flags
