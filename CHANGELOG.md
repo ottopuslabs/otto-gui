@@ -2,10 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
-## Unreleased
+## 0.2.0
 
 ### New
 
+- Branches with a "/" in their name sit in folders in the sidebar: `feature/login` under `feature`, for local branches, remotes and tags. Which folders are closed is remembered per repository, and a checkout opens the folders around the branch ([#12](https://github.com/ottopuslabs/otto-gui/issues/12))
+- A field above the branches filters branches, stashes and tags by name (⌥⌘F) ([#12](https://github.com/ottopuslabs/otto-gui/issues/12))
 - Rename a branch from its right-click menu, on the remote too if you want (⌥⌘Z undoes a local rename) ([#11](https://github.com/ottopuslabs/otto-gui/issues/11))
 - Delete branches on the remote, alone or together with the local one ([#11](https://github.com/ottopuslabs/otto-gui/issues/11))
 
@@ -14,6 +16,7 @@ User-visible changes per version. The release workflow uses the matching section
 - The history of a large repository opens about four times faster the first time, and the next pages no longer start over ([#2](https://github.com/ottopuslabs/otto-gui/issues/2))
 - A refresh reads everything at once, and only what can have changed; hundreds of changes in a row, from an agent or a rebase, no longer pile up ([#3](https://github.com/ottopuslabs/otto-gui/issues/3))
 - The changed files and their line counts show sooner after a click on Stage ([#5](https://github.com/ottopuslabs/otto-gui/issues/5))
+- Searching commits is about two to four times faster and stops as soon as you type on ([#4](https://github.com/ottopuslabs/otto-gui/issues/4))
 
 ### Fixed
 
