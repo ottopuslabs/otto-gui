@@ -82,7 +82,15 @@ impl RepoHandle {
             } else {
                 args.extend([path.as_str(), branch.as_str()]);
             }
-            git_write(dir, &args, None)?;
+            // git creates the branch before it checks the folder, so a refused add would leave
+            // it behind and make the retry fail with "branch already exists".
+            let is_new = create && git(dir, &["rev-parse", "-q", "--verify", &format!("refs/heads/{branch}")], &[1])?.trim().is_empty();
+            if let Err(e) = git_write(dir, &args, None) {
+                if is_new {
+                    let _ = git_write(dir, &["branch", "-D", &branch], None);
+                }
+                return Err(e);
+            }
             let mut undo = vec![argv(&["worktree", "remove", &path])];
             if create {
                 undo.push(argv(&["branch", "-D", &branch]));
