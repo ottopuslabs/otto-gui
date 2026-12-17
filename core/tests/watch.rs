@@ -1,0 +1,115 @@
+//! Live refresh in the cases the main watch test doesn't reach: linked worktrees and git's own noise.
+
+mod common;
+
+use std::{
+    fs,
+    sync::{Arc, Mutex, mpsc},
+    time::Duration,
+};
+
+use common::*;
+use otto_core::{ChangeEvent, RepoHandle, RepoObserver};
+
+struct Tx(Mutex<mpsc::Sender<ChangeEvent>>);
+impl RepoObserver for Tx {
+    fn on_change(&self, event: ChangeEvent) {
+        let _ = self.0.lock().unwrap().send(event);
+    }
+}
+
+/// Starts watching `repo` and waits until the start-up noise has passed.
+fn watched(repo: &RepoHandle) -> mpsc::Receiver<ChangeEvent> {
+    let (tx, rx) = mpsc::channel();
+    repo.watch(Arc::new(Tx(Mutex::new(tx)))).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    while rx.try_recv().is_ok() {}
+    rx
+}
+
+fn events(rx: &mpsc::Receiver<ChangeEvent>) -> Vec<ChangeEvent> {
+    std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(2)).ok()).collect()
+}
+
+#[test]
+fn a_window_on_a_linked_worktree_sees_its_own_files_and_commits() {
+    let tmp = fresh_repo("watch-linked");
+    commit_file(&tmp, "a.txt", "a", "init");
+    let linked = tmp.with_extension("linked");
+    let _ = fs::remove_dir_all(&linked);
+    git(&tmp, &["worktree", "add", "-q", "-b", "agent", linked.to_str().unwrap()]);
+
+    let repo = RepoHandle::open(linked.display().to_string()).unwrap();
+    let rx = watched(&repo);
+    fs::write(linked.join("new.txt"), "x").unwrap();
+    assert_eq!(rx.recv_timeout(Duration::from_secs(3)), Ok(ChangeEvent::Worktree));
+    while rx.try_recv().is_ok() {}
+
+    // This worktree's HEAD and index live in .git/worktrees/<name>, outside its folder.
+    git(&linked, &["add", "new.txt"]);
+    git(&linked, &["commit", "-q", "-m", "in linked"]);
+    assert!(events(&rx).contains(&ChangeEvent::Refs));
+    fs::remove_dir_all(&tmp).unwrap();
+    fs::remove_dir_all(&linked).unwrap();
+}
+
+#[test]
+fn a_commit_made_in_another_worktree_refreshes_the_main_window() {
+    let tmp = fresh_repo("watch-other");
+    commit_file(&tmp, "a.txt", "a", "init");
+    let linked = tmp.with_extension("other");
+    let _ = fs::remove_dir_all(&linked);
+    git(&tmp, &["worktree", "add", "-q", "-b", "agent", linked.to_str().unwrap()]);
+
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let rx = watched(&repo);
+    // Branch refs are shared by all worktrees, so the branch list in this window is now stale.
+    commit_file(&linked, "b.txt", "b", "agent work");
+    assert!(events(&rx).contains(&ChangeEvent::Refs));
+    fs::remove_dir_all(&tmp).unwrap();
+    fs::remove_dir_all(&linked).unwrap();
+}
+
+#[test]
+fn git_bookkeeping_does_not_cause_refreshes_but_real_changes_in_git_do() {
+    let tmp = fresh_repo("watch-noise");
+    commit_file(&tmp, "a.txt", "a", "init");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let rx = watched(&repo);
+
+    // Lock files, loose objects and Otto's own undo log change all the time during any operation.
+    fs::write(tmp.join(".git/index.lock"), "").unwrap();
+    fs::write(tmp.join(".git/refs/heads/main.lock"), "").unwrap();
+    fs::create_dir_all(tmp.join(".git/objects/ab")).unwrap();
+    fs::write(tmp.join(".git/objects/ab/cdef"), "x").unwrap();
+    fs::create_dir_all(tmp.join(".git/otto")).unwrap();
+    fs::write(tmp.join(".git/otto/oplog.json"), "[]").unwrap();
+    assert_eq!(events(&rx), vec![], "noise must not refresh the UI");
+
+    git(&tmp, &["tag", "v1"]);
+    assert!(events(&rx).contains(&ChangeEvent::Refs), "a new tag is a ref change");
+    git(&tmp, &["tag", "-d", "v1"]);
+    assert!(events(&rx).contains(&ChangeEvent::Refs), "so is a deleted one");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn deleting_a_tracked_file_and_working_in_a_subfolder_both_report_worktree_changes() {
+    let tmp = fresh_repo("watch-files");
+    fs::create_dir_all(tmp.join("src/deep")).unwrap();
+    commit_file(&tmp, "src/deep/x.rs", "x", "init");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let rx = watched(&repo);
+
+    fs::write(tmp.join("src/deep/x.rs"), "changed").unwrap();
+    assert_eq!(events(&rx), vec![ChangeEvent::Worktree]);
+    fs::remove_file(tmp.join("src/deep/x.rs")).unwrap();
+    assert_eq!(events(&rx), vec![ChangeEvent::Worktree]);
+
+    // Replacing the observer: only the new one hears about later changes.
+    let rx2 = watched(&repo);
+    fs::write(tmp.join("later.txt"), "y").unwrap();
+    assert_eq!(rx2.recv_timeout(Duration::from_secs(3)), Ok(ChangeEvent::Worktree));
+    assert!(events(&rx).is_empty());
+    fs::remove_dir_all(&tmp).unwrap();
+}
