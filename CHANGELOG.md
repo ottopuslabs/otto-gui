@@ -2,6 +2,29 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.3.0
+
+### New
+
+- Otto speaks Turkish: the app follows the language chosen in macOS, with English as the base. Git's own words (commit, branch, merge, stash…) stay as they are ([#23](https://github.com/ottopuslabs/otto-gui/issues/23))
+- Select several files with ⇧-click, ⌘-click or ⌘A, then stage, unstage, stash or discard them together with Space, ⌫ or the right-click menu ([#14](https://github.com/ottopuslabs/otto-gui/issues/14))
+- Collapse a merged branch in the history to a single line, as in JetBrains IDEs: click its line or arrow to open it again, or use View ▸ Collapse Linear Branches and Expand All. Kept per repository ([#20](https://github.com/ottopuslabs/otto-gui/issues/20))
+- Otto tells you when a new version is out: a quiet notice in the toolbar with What's New, the update command for Homebrew or the download page, and Skip This Version. Otto ▸ Check for Updates… asks at any time; Settings turns the daily check off ([#13](https://github.com/ottopuslabs/otto-gui/issues/13))
+
+### Better
+
+- "Uncommitted changes" sits on the checked-out branch and names it, even when other branches have newer commits ([#16](https://github.com/ottopuslabs/otto-gui/issues/16))
+- The commit graph stays in its column: many parallel branches are drawn closer together instead of running over the commit messages, and the column is as wide as the rows on screen need ([#17](https://github.com/ottopuslabs/otto-gui/issues/17), [#20](https://github.com/ottopuslabs/otto-gui/issues/20))
+- Smoother in large repositories: typing a search, stepping through files and holding ↓ in the history redraw only what changed ([#15](https://github.com/ottopuslabs/otto-gui/issues/15))
+- The branch list fades out above the profile button instead of running under it ([#18](https://github.com/ottopuslabs/otto-gui/issues/18))
+- With the sidebar hidden, the repository button in the toolbar shows the repository's name ([#21](https://github.com/ottopuslabs/otto-gui/issues/21))
+- The install steps explain how to open Otto the first time, until releases are notarized ([#22](https://github.com/ottopuslabs/otto-gui/issues/22))
+
+### Fixed
+
+- The AI commit message fills in Summary and Description again, and says why when it can't ([#19](https://github.com/ottopuslabs/otto-gui/issues/19))
+- Stepping through two commits whose first file looked alike no longer kept the earlier diff on screen ([#15](https://github.com/ottopuslabs/otto-gui/issues/15))
+
 ## 0.2.0
 
 ### New
