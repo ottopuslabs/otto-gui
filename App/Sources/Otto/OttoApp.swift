@@ -116,6 +116,9 @@ final class RepoModel {
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
     var drafts: [String: (summary: String, details: String)] = [:]
+    /// Repositories an agent is writing a commit message for. Here, not in the commit box: that view
+    /// is recreated when the layout turns or a commit is looked at, and would lose the answer.
+    var writing: Set<String> = []
     /// Name of the running network operation, if any.
     var busy: String?
     /// The operation that just finished, shown briefly in the toolbar.
@@ -511,6 +514,26 @@ final class RepoModel {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// Has `agent` (the preferred one if nil) write a message for what is staged, into this
+    /// repository's draft. Every way it can't says so in an alert.
+    func suggestMessage(with agent: AgentKind? = nil) {
+        let asked = path
+        guard let repo, !writing.contains(asked) else { return }
+        if let why = aiBlocker { alert = why; return }
+        guard let agent = agent ?? preferredAgent else { return }
+        writing.insert(asked)
+        Task.detached {
+            let result = Result { try repo.suggestCommitMessage(agent: agent) }
+            await MainActor.run {
+                self.writing.remove(asked) // the user may have moved on: the draft is kept for that repository
+                switch result {
+                case let .success(text): self.drafts[asked] = splitMessage(text)
+                case let .failure(e): self.alert = e.message
                 }
             }
         }

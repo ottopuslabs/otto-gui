@@ -7,7 +7,6 @@ struct CommitBox: View {
     @State private var summary = ""
     @State private var details = ""
     @State private var amend = false
-    @State private var generating = false
     @FocusState private var editing: Bool
 
     private var staged: Int { model.rows.filter(\.staged).count }
@@ -84,6 +83,12 @@ struct CommitBox: View {
         // This view goes away with every look at a commit, and serves every repository in the window.
         .onAppear { restoreDraft() }
         .onDisappear { keepDraft(of: model.path) }
+        // The draft lives in the model so an answer from an agent survives this view being recreated:
+        // typing goes there at once, and what arrives there (a suggestion) is shown.
+        .onChange(of: summary) { _, _ in keepDraft(of: model.path) }
+        .onChange(of: details) { _, _ in keepDraft(of: model.path) }
+        .onChange(of: model.drafts[model.path]?.summary) { _, _ in adoptDraft() }
+        .onChange(of: model.drafts[model.path]?.details) { _, _ in adoptDraft() }
         .onChange(of: model.path) { old, _ in
             keepDraft(of: old)
             restoreDraft()
@@ -93,6 +98,11 @@ struct CommitBox: View {
     private func keepDraft(of repo: String) {
         // While amending, the text is the last commit's, not a draft.
         if !amend { model.drafts[repo] = (summary, details) }
+    }
+
+    private func adoptDraft() {
+        guard !amend, let d = model.drafts[model.path], (d.summary, d.details) != (summary, details) else { return }
+        (summary, details) = d
     }
 
     private func restoreDraft() {
@@ -106,10 +116,8 @@ struct CommitBox: View {
             .strokeBorder(Color(nsColor: .separatorColor))
     }
 
-    private var agent: AgentKind? { model.preferredAgent }
-
     @ViewBuilder private var suggestButton: some View {
-        if generating {
+        if model.writing.contains(model.path) {
             ProgressView().controlSize(.small).help("Writing a commit message…")
         } else {
             Menu {
@@ -122,30 +130,18 @@ struct CommitBox: View {
             } label: {
                 Image(systemName: "sparkles")
             } primaryAction: {
-                if let agent { suggest(agent) }
+                suggest(nil)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .keyboardShortcut("g", modifiers: [.command, .option])
-            .help(model.aiBlocker ?? "Suggest a message for the staged changes with \(agent?.name ?? "AI") (⌥⌘G)")
-            .disabled(model.aiBlocker != nil || !hasStaged)
+            .help(model.aiBlocker ?? "Suggest a message for the staged changes with \(model.preferredAgent?.name ?? "AI") (⌥⌘G)")
+            // Not on the Menu: a shortcut there doesn't reach its primary action.
+            .background { Button("") { suggest(nil) }.keyboardShortcut("g", modifiers: [.command, .option]).hidden() }
         }
     }
 
-    private func suggest(_ agent: AgentKind) {
-        guard let repo = model.repo else { return }
-        let asked = model.path
-        generating = true
-        Task.detached {
-            let result = Result { try repo.suggestCommitMessage(agent: agent) }
-            await MainActor.run {
-                generating = false
-                switch result {
-                case let .success(text) where asked == model.path: (summary, details) = splitMessage(text)
-                case let .success(text): model.drafts[asked] = splitMessage(text) // the user moved on to another repository
-                case let .failure(error): model.alert = error.message
-                }
-            }
-        }
+    /// Never silent: nothing staged or AI unavailable is said in an alert.
+    private func suggest(_ agent: AgentKind?) {
+        if !hasStaged { model.alert = "Stage some changes first, then ask for a message." } else { model.suggestMessage(with: agent) }
     }
 }
