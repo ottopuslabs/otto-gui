@@ -5,7 +5,8 @@ import SwiftUI
 /// Below the history: the working tree (files, commit box, diff) or the selected commit (header, files, diff).
 struct DetailPane: View {
     @Bindable var model: RepoModel
-    @State private var confirmDiscard: ChangeRow?
+    /// The unstaged files a discard is asked for, and how many staged ones in the selection it leaves alone.
+    @State private var confirmDiscard: (rows: [ChangeRow], skipped: Int) = ([], 0)
     /// Beside the history: the files sit above the diff, with the message next to them.
     var wide = false
     @AppStorage("filesWidth") private var filesWidth = 320.0
@@ -20,29 +21,32 @@ struct DetailPane: View {
                 inner {
                     if model.history == .uncommitted {
                         // Picking a file means reading its diff: the history makes room (see RepoModel.reading).
-                        List(selection: Binding(get: { model.selected }, set: { model.selected = $0; model.reading = true })) {
+                        List(selection: Binding(get: { model.marked }, set: { model.select($0); model.reading = true })) {
                             section("Unstaged", model.rows.filter { !$0.staged })
                             section("Staged", model.rows.filter(\.staged))
                         }
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 96) // the commit box never squeezes the files away
                         .onKeyPress(keys: [.upArrow, .downArrow], action: arrow)
-                        // Space stages / unstages the selected file, ⌫ discards it (after asking).
+                        // Space stages / unstages the selected files, ⌫ discards them (after asking).
                         .onKeyPress(.space) {
-                            guard let row = model.selected else { return .ignored }
-                            model.toggleStage(row)
+                            let rows = model.targets(for: nil)
+                            guard !rows.isEmpty else { return .ignored }
+                            model.toggleStage(rows)
                             return .handled
                         }
                         .onKeyPress(.delete) {
-                            guard let row = model.selected, !row.staged else { return .ignored }
-                            confirmDiscard = row
+                            guard model.targets(for: nil).contains(where: { !$0.staged }) else { return .ignored }
+                            askDiscard(model.targets(for: nil))
                             return .handled
                         }
-                        .confirmationDialog("Discard changes to \(confirmDiscard?.path ?? "")?",
-                                            isPresented: Binding(get: { confirmDiscard != nil }, set: { if !$0 { confirmDiscard = nil } })) {
-                            Button("Discard", role: .destructive) { if let row = confirmDiscard { model.discard([row]) } }
+                        .confirmationDialog(confirmDiscard.rows.count == 1 ? "Discard changes to \(confirmDiscard.rows[0].path)?"
+                                                                           : "Discard changes to \(confirmDiscard.rows.count) files?",
+                                            isPresented: Binding(get: { !confirmDiscard.rows.isEmpty }, set: { if !$0 { confirmDiscard = ([], 0) } })) {
+                            Button("Discard", role: .destructive) { model.discard(confirmDiscard.rows) }
                         } message: {
-                            Text("A checkpoint is taken first, and ⌥⌘Z brings the changes back.")
+                            Text((confirmDiscard.skipped > 0 ? "The \(confirmDiscard.skipped) staged files in the selection are left as they are. " : "")
+                                 + "A checkpoint is taken first, and ⌥⌘Z brings the changes back.")
                         }
                         Divider()
                         CommitBox(model: model)
@@ -161,6 +165,12 @@ struct DetailPane: View {
         }
     }
 
+    private func askDiscard(_ rows: [ChangeRow]) {
+        let unstaged = rows.filter { !$0.staged }
+        guard !unstaged.isEmpty else { return }
+        confirmDiscard = (unstaged, rows.count - unstaged.count)
+    }
+
     @ViewBuilder private func section(_ title: String, _ rows: [ChangeRow]) -> some View {
         if !rows.isEmpty {
             let staged = rows[0].staged
@@ -168,14 +178,20 @@ struct DetailPane: View {
                 ForEach(rows, id: \.self) { row in
                     FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed,
                             action: (staged ? "Unstage" : "Stage", staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
-                        .tag(row)
+                        .tag(RepoModel.Pick(row))
                         .contextMenu {
-                            Button(staged ? "Unstage" : "Stage") { model.toggleStage(row) }
-                            Button("Stash This File…") { model.stashing = [row.path] }
-                                .disabled(row.kind == .conflicted)
-                            if !staged {
+                            // On a picked file the menu is for the whole selection, else for this file only.
+                            let all = model.targets(for: row)
+                            let n = all.count
+                            let sides = Set(all.map(\.staged))
+                            let verb = sides == [true] ? "Unstage" : sides == [false] ? "Stage" : "Move"
+                            Button(n == 1 ? verb : "\(verb) \(n) Files") { model.toggleStage(all) }
+                            Button(n == 1 ? "Stash This File…" : "Stash \(n) Files…") { model.stash(all) }
+                                .disabled(all.contains { $0.kind == .conflicted })
+                            if sides.contains(false) {
                                 Divider()
-                                Button("Discard Changes…", role: .destructive) { confirmDiscard = row }
+                                let m = all.filter { !$0.staged }.count
+                                Button(m == 1 ? "Discard Changes…" : "Discard \(m) Files…", role: .destructive) { askDiscard(all) }
                             }
                         }
                         .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleStage(row) })

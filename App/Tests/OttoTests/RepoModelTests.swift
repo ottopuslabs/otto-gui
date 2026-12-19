@@ -267,4 +267,75 @@ import Testing
         #expect(model.drafts[model.path]?.summary == "summary a" && model.drafts[model.path]?.details == "details a")
         #expect(model.drafts[b.path]?.summary == "summary b")
     }
+
+    // MARK: multi-select in Uncommitted changes
+
+    /// A repository with a.txt, b.txt, c.txt committed, then all three changed; open and listed.
+    func changed() async -> (RepoModel, Repo, Folder) {
+        let folder = Folder()
+        let r = folder.repo("m", file: "a.txt")
+        r.commit("b.txt"); r.commit("c.txt")
+        for f in ["a.txt", "b.txt", "c.txt"] { try! "changed \(f)\n".write(toFile: r.path + "/" + f, atomically: true, encoding: .utf8) }
+        let model = RepoModel()
+        #expect(model.open(r.path, remember: false) == nil)
+        #expect(await until { model.rows.count == 3 })
+        return (model, r, folder)
+    }
+
+    func pick(_ model: RepoModel, _ paths: [String], staged: Bool) -> Set<RepoModel.Pick> {
+        Set(model.rows.filter { paths.contains($0.path) && $0.staged == staged }.map(RepoModel.Pick.init))
+    }
+
+    @Test func aSelectionStagesAndFollowsToTheOtherSide() async {
+        let (model, _, folder) = await changed(); _ = folder
+        model.select(pick(model, ["a.txt", "b.txt"], staged: false))
+        #expect(model.marked.count == 2)
+        model.toggleStage(model.targets(for: nil))
+        #expect(await until { model.rows.filter(\.staged).count == 2 })
+        #expect(model.marked == pick(model, ["a.txt", "b.txt"], staged: true))
+        #expect(model.selected?.staged == true)
+        #expect(model.rows.filter { !$0.staged }.map(\.path) == ["c.txt"])
+    }
+
+    @Test func aRightClickOutsideTheSelectionActsOnThatFileOnly() async {
+        let (model, _, folder) = await changed(); _ = folder
+        model.select(pick(model, ["a.txt", "b.txt"], staged: false))
+        let c = model.rows.first { $0.path == "c.txt" }!
+        #expect(model.targets(for: c) == [c])
+        let a = model.rows.first { $0.path == "a.txt" }!
+        #expect(Set(model.targets(for: a).map(\.path)) == ["a.txt", "b.txt"])
+    }
+
+    @Test func aMixedSelectionSwapsSidesAndDiscardsOnlyTheUnstaged() async {
+        let (model, r, folder) = await changed(); _ = folder
+        model.stageAll(model.rows.filter { $0.path == "a.txt" }, staged: false)
+        #expect(await until { model.rows.contains { $0.path == "a.txt" && $0.staged } })
+        model.select(pick(model, ["a.txt"], staged: true).union(pick(model, ["b.txt"], staged: false)))
+        let rows = model.targets(for: nil)
+        #expect(rows.count == 2)
+        model.toggleStage(rows)
+        #expect(await until { model.rows.contains { $0.path == "b.txt" && $0.staged } && model.rows.contains { $0.path == "a.txt" && !$0.staged } })
+        #expect(model.marked == pick(model, ["b.txt"], staged: true).union(pick(model, ["a.txt"], staged: false)))
+        // Discard: the staged b.txt stays.
+        model.discard(model.targets(for: nil).filter { !$0.staged })
+        #expect(await until { !model.rows.contains { $0.path == "a.txt" } })
+        #expect(model.rows.contains { $0.path == "b.txt" && $0.staged })
+        #expect((try? String(contentsOfFile: r.path + "/a.txt", encoding: .utf8)) == "a.txt\n")
+    }
+
+    @Test func discardingASelectionAndTheSelectionSurvivingARefresh() async {
+        let (model, r, folder) = await changed(); _ = folder
+        model.select(pick(model, ["a.txt", "c.txt"], staged: false))
+        let shown = model.selected
+        model.refresh()
+        #expect(await until(2) { false } == false) // let the refresh land
+        #expect(model.marked == pick(model, ["a.txt", "c.txt"], staged: false))
+        #expect(model.selected == shown)
+        // A file that went away drops out of the selection.
+        model.discard(model.targets(for: nil).filter { $0.path == "c.txt" })
+        #expect(await until { model.rows.count == 2 })
+        #expect(model.marked == pick(model, ["a.txt"], staged: false))
+        #expect(model.selected?.path == "a.txt")
+        _ = r
+    }
 }

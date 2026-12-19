@@ -59,7 +59,19 @@ final class RepoModel {
     var branch = ""
     var rows: [ChangeRow] = []
     var log: [LogRow] = []
-    var selected: ChangeRow? { didSet { if selected != oldValue { loadDiff() } } }
+    /// The file whose diff is shown (the one clicked last); `marked` is everything picked in the list.
+    var selected: ChangeRow? {
+        didSet {
+            if let s = selected, !marked.contains(Pick(s)) { marked = [Pick(s)] } // ↑/↓ and refreshes land on one file
+            if selected != oldValue { loadDiff() }
+        }
+    }
+    /// By path and side: the rows are made again on every refresh, their line counts change.
+    struct Pick: Hashable {
+        let path: String, staged: Bool
+        init(_ row: ChangeRow) { (path, staged) = (row.path, row.staged) }
+    }
+    var marked: Set<Pick> = []
     var history: HistorySelection = .uncommitted { didSet { if history != oldValue { loadCommit() } } }
     var commit: CommitDetail?
     var commitFiles: [FileChange] = []
@@ -178,6 +190,7 @@ final class RepoModel {
         repo?.cancelSearch()
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
+        marked = []
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
@@ -348,14 +361,56 @@ final class RepoModel {
     private func reselect(in rows: [ChangeRow]) {
         let conflicted = Set(rows.filter { $0.kind == .conflicted }.map(\.path))
         proposals = proposals.filter { conflicted.contains($0.key) } // resolved: its answers are used up
+        // Staged files follow to the other side; files that went away drop out.
+        marked = Set(marked.compactMap { p in
+            rows.first { Pick($0) == p }.map(Pick.init) ?? rows.first { $0.path == p.path }.map(Pick.init)
+        })
         guard let s = selected else { selected = rows.first; return } // show something right away
         if rows.contains(s) { loadDiff(); return }
         // Same file and side with new line counts, else the file on the other side.
         selected = rows.first { $0.path == s.path && $0.staged == s.staged } ?? rows.first { $0.path == s.path }
+            ?? listed.first { marked.contains(Pick($0)) } // gone: another picked file takes the diff
     }
 
     func toggleStage(_ row: ChangeRow) {
         perform { row.staged ? try $0.unstage(paths: [row.path]) : try $0.stage(paths: [row.path]) }
+    }
+
+    /// The list as shown: unstaged, then staged.
+    var listed: [ChangeRow] { rows.filter { !$0.staged } + rows.filter(\.staged) }
+
+    /// The list's selection changed: the diff follows the file clicked last (the new one at the far end of a range).
+    func select(_ picks: Set<Pick>) {
+        let rows = listed
+        let added = rows.indices.filter { picks.contains(Pick(rows[$0])) && !marked.contains(Pick(rows[$0])) }
+        marked = picks
+        if let last = added.last, let first = added.first {
+            let old = selected.flatMap { s in rows.firstIndex(of: s) }
+            selected = rows[old.map { last > $0 ? last : first } ?? last]
+        } else if let s = selected, picks.contains(Pick(s)) {
+            return
+        } else {
+            selected = rows.last { picks.contains(Pick($0)) }
+        }
+    }
+
+    /// What a menu or key acts on: the whole selection when `row` is part of it, else `row` alone.
+    func targets(for row: ChangeRow?) -> [ChangeRow] {
+        guard let row else { return listed.filter { marked.contains(Pick($0)) } }
+        return marked.contains(Pick(row)) ? listed.filter { marked.contains(Pick($0)) } : [row]
+    }
+
+    /// Each file goes to the other side.
+    func toggleStage(_ rows: [ChangeRow]) {
+        let (staged, unstaged) = (rows.filter(\.staged).map(\.path), rows.filter { !$0.staged }.map(\.path))
+        perform {
+            if !unstaged.isEmpty { try $0.stage(paths: unstaged) }
+            if !staged.isEmpty { try $0.unstage(paths: staged) }
+        }
+    }
+
+    func stash(_ rows: [ChangeRow]) {
+        stashing = Array(Set(rows.map(\.path))).sorted()
     }
 
     func stageAll(_ rows: [ChangeRow], staged: Bool) {
