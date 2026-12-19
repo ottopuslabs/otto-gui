@@ -180,6 +180,7 @@ struct Sidebar: View {
         let selected = model.scope == scope
         return Button { model.scope = scope } label: {
             Text(title)
+                .lineLimit(1) // longer in some languages
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .frame(height: 30)
