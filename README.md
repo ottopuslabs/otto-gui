@@ -33,14 +33,16 @@ Everything it does, with the shortcuts, is in the [release notes](CHANGELOG.md).
 
 ## Install
 
-Download `Otto-<version>.dmg` from [Releases](https://github.com/ottopuslabs/otto-gui/releases) and drag
-Otto to Applications. With Homebrew:
+With [Homebrew](https://brew.sh), the recommended way: Otto opens on the first launch without a warning.
 
 ```sh
 brew install --cask ottopuslabs/tap/otto           # latest release
 brew install --cask ottopuslabs/tap/otto@beta      # newest build, release candidates included
 brew install --cask ottopuslabs/tap/otto@0.1.1     # one specific version
 ```
+
+Or download `Otto-<version>.dmg` from [Releases](https://github.com/ottopuslabs/otto-gui/releases) and drag
+Otto to Applications; see **First launch** below.
 
 Otto checks GitHub for a newer release once a day: one request for the public release list, with only
 `User-Agent: Otto/<version>`. Turn it off in Settings ▸ Check for updates automatically.
