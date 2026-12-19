@@ -109,7 +109,14 @@ struct RepositoryCommands: Commands {
             .disabled(model?.repo == nil)
         }
         CommandGroup(after: .sidebar) {
-            Divider()
+            // A section brings its own separators.
+            Section("History") {
+                ForEach(LogScope.choices, id: \.key) { choice in
+                    Toggle(choice.scope.title, isOn: model?.scopeItem(choice.scope) ?? .constant(false))
+                        .keyboardShortcut(choice.key, modifiers: [.command, .option])
+                        .disabled(model?.repo == nil)
+                }
+            }
             // Merged branches as one line each, like a JetBrains IDE's Git log.
             Button("Collapse Linear Branches") { model?.setFolds(all: true) }
                 .disabled(model?.repo == nil || model?.foldAll == true && model?.foldToggled.isEmpty == true)

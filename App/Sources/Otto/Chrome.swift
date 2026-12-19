@@ -122,7 +122,7 @@ struct Controls: ToolbarContent {
     }
 }
 
-/// History scopes, branches and tags, and the git profile at the bottom.
+/// The repository, its branches and tags, and the git profile at the bottom.
 struct Sidebar: View {
     @Bindable var model: RepoModel
     let newBranch: (String?) -> Void
@@ -133,15 +133,9 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             // Above the list, not in it: the list indents its rows differently with and without remotes.
             if model.repo != nil {
-                VStack(alignment: .leading, spacing: 2) {
-                    RepoMenu(model: model).padding(.bottom, 6)
-                    Text("History").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
-                        .padding(.leading, 6).padding(.bottom, 2)
-                    scope("All Branches", .all)
-                    scope("Local Branches", .local)
-                    scope("Current Branch", .current)
-                }
-                .padding(8) // in line with the panels beside it
+                // The history's scope is in the View menu and over the history's graph (ScopeMenu).
+                RepoMenu(model: model).padding(.bottom, 6)
+                    .padding(8) // in line with the panels beside it
             }
             BranchList(model: model, newBranch: newBranch)
                 .mask { fade(above: profileHeight) } // names fade out before they reach the profile button
@@ -173,22 +167,6 @@ struct Sidebar: View {
     private struct ProfileHeight: PreferenceKey {
         static let defaultValue: CGFloat = 0
         static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-    }
-
-    /// A history scope. Drawn here, not by the list's selection, to be a capsule like the toolbar's groups.
-    private func scope(_ title: LocalizedStringKey, _ scope: LogScope) -> some View {
-        let selected = model.scope == scope
-        return Button { model.scope = scope } label: {
-            Text(title)
-                .lineLimit(1) // longer in some languages
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(Color.primary.opacity(selected ? 0.16 : 0), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

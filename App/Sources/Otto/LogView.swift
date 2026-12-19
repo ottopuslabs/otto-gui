@@ -586,3 +586,26 @@ final class MonoRowView: NSTableRowView {
         NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 1), xRadius: 5, yRadius: 5).fill()
     }
 }
+
+/// Which branches the history shows, over its graph: quiet, an outline until it leaves out some branches.
+/// Also in the View menu, with ⌥⌘1–3.
+struct ScopeMenu: View {
+    let model: RepoModel
+
+    var body: some View {
+        Menu {
+            Section("History") {
+                ForEach(LogScope.choices, id: \.key) { Toggle($0.scope.title, isOn: model.scopeItem($0.scope)) }
+            }
+        } label: {
+            Image(systemName: model.scope == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(.secondary)
+        .padding(.leading, 8)
+        .help(String(localized: "Branches in the history: \(model.scope.title) (⌥⌘1, ⌥⌘2, ⌥⌘3)"))
+        .accessibilityLabel(Text("History"))
+    }
+}
