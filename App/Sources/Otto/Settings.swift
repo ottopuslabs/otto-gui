@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("windowLayout") private var layout = WindowLayout.stacked
     @AppStorage("diffLayout") private var diffLayout = "auto"
     @AppStorage(Editor.key) private var editor = ""
+    @AppStorage(Updater.autoKey) private var autoUpdate = true
     @State private var found: [AgentKind]?
 
     var body: some View {
@@ -50,6 +51,11 @@ struct SettingsView: View {
                     Toggle("Shrink the history while reading a diff", isOn: $autoHistory)
                         .disabled(layout == .columns) // it keeps its own column there
                     Text("Picking a file or typing a commit message gives the code the room; clicking the history brings it back.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Updates") {
+                    Toggle("Check for updates automatically", isOn: $autoUpdate)
+                    Text("Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Performance") {

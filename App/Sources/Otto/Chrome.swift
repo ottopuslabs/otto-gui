@@ -30,7 +30,7 @@ struct Controls: ToolbarContent {
             ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).padding(.trailing, 6) }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
-        if model.busy != nil || model.notice != nil {
+        if model.busy != nil || model.notice != nil || Updater.shared.offer != nil {
             ToolbarItem(placement: .principal) { status.padding(.horizontal, 10) }
         }
         if #available(macOS 26, *) { ToolbarSpacer(.flexible) } // the rest goes to the right edge
@@ -105,6 +105,19 @@ struct Controls: ToolbarContent {
                 }
             }
             .font(.callout)
+        } else if let release = Updater.shared.offer {
+            // Quiet: below a busy state or a notice, and only a menu.
+            Menu {
+                Button("What's New") { NSWorkspace.shared.open(release.url) }
+                Button(Updater.shared.homebrew ? "Update: Copy “\(Updater.command)”" : "Update: Open Download Page") {
+                    if Updater.shared.update() { model.announce("Copied \(Updater.command)") }
+                }
+                Divider()
+                Button("Skip This Version") { Updater.shared.skip() }
+            } label: {
+                Label("Otto \(release.tag.trimmingPrefix("v")) is available", systemImage: "arrow.down.circle")
+            }
+            .menuIndicator(.hidden).font(.callout)
         }
     }
 }

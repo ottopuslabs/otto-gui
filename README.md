@@ -42,6 +42,9 @@ brew install --cask ottopuslabs/tap/otto@beta      # newest build, release candi
 brew install --cask ottopuslabs/tap/otto@0.1.1     # one specific version
 ```
 
+Otto checks GitHub for a newer release once a day: one request for the public release list, with only
+`User-Agent: Otto/<version>`. Turn it off in Settings ▸ Check for updates automatically.
+
 Every version keeps its own release page and cask, so older versions stay installable.
 
 Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
