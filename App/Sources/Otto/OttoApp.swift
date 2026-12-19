@@ -19,8 +19,17 @@ struct OttoApp: App {
         WindowGroup(for: String.self) { $path in RepoView(path: path) }
             .windowToolbarStyle(.unified(showsTitle: false)) // the toolbar names the repository itself
             .defaultSize(width: 1280, height: 840)
-            .commands { RepositoryCommands() }
+            .commands { RepositoryCommands(); UpdateCommands() }
         Settings { SettingsView() }
+    }
+}
+
+/// App menu ▸ Check for Updates…, right under About.
+struct UpdateCommands: Commands {
+    var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Task { await Updater.shared.checkNow() } }
+        }
     }
 }
 
@@ -594,6 +603,7 @@ struct RepoView: View {
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(fullScreen: $fullScreen) }
         .tint(.ottoAccent)
+        .task { Updater.shared.start() } // idempotent: the first window starts the daily check
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
             Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
