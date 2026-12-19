@@ -90,11 +90,18 @@ struct RepoMenu: View {
         .help("\(Repositories.short(model.path))\nSwitch repository or add one (⌘O)")
     }
 
-    /// The same menu as a toolbar button.
+    /// The same menu as a toolbar button, drawn like the branch menu beside it: icon and full name.
     var compact: some View {
-        Menu(Repositories.name(model.path)) { items }
-            .id(model.path)
-            .help("Switch repository or add one (⌘O)")
+        Menu { items } label: {
+            // A plain String label in the toolbar shrinks to one letter; the frame keeps the name room.
+            HStack(spacing: 6) {
+                RepoIcon(name: Repositories.name(model.path), size: 18)
+                Text(Repositories.name(model.path)).lineLimit(1).truncationMode(.middle)
+            }
+            .frame(minWidth: 90, maxWidth: 220, alignment: .leading)
+        }
+        .id(model.path)
+        .help("\(Repositories.short(model.path))\nSwitch repository or add one (⌘O)")
     }
 
     @ViewBuilder private var items: some View {
