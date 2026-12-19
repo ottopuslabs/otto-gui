@@ -65,7 +65,7 @@ struct DetailPane: View {
                     }
                 }
                 // Stepping through changes walks down the files: keep the one shown in sight.
-                .onChange(of: model.selected) { if let row = model.selected { list.scrollTo(row) } }
+                .onChange(of: model.selected) { if let row = model.selected { list.scrollTo(RepoModel.Pick(row)) } }
                 .onChange(of: model.commitFile) { if let file = model.commitFile { list.scrollTo(file) } }
             }
             .frame(width: wide ? nil : filesWidth, height: wide ? filesHeight : nil)
@@ -175,10 +175,11 @@ struct DetailPane: View {
         if !rows.isEmpty {
             let staged = rows[0].staged
             Section {
-                ForEach(rows, id: \.self) { row in
+                // Identified by what the selection holds: with any other id the list builds every row,
+                // in sight or not, on each change to find its tag (80 ms per click with 600 files).
+                ForEach(rows, id: \.pick) { row in
                     FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed,
                             action: (staged ? "Unstage" : "Stage", staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
-                        .tag(RepoModel.Pick(row))
                         .contextMenu {
                             // On a picked file the menu is for the whole selection, else for this file only.
                             let all = model.targets(for: row)

@@ -33,6 +33,10 @@ struct UpdateCommands: Commands {
     }
 }
 
+extension ChangeRow {
+    var pick: RepoModel.Pick { .init(self) }
+}
+
 /// What the window shows: the working tree, a commit from the history, or a stash from the sidebar.
 enum HistorySelection: Hashable {
     case uncommitted
