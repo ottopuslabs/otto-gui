@@ -118,6 +118,10 @@ final class RepoModel {
             if scope != oldValue { refresh(); search() }
         }
     }
+    /// `scope` as a menu's checkable item: the View menu's and the history's.
+    func scopeItem(_ scope: LogScope) -> Binding<Bool> {
+        Binding(get: { self.scope == scope }, set: { if $0 { self.scope = scope } })
+    }
     /// Toolbar search: filters the sidebar and replaces the history with matching commits.
     var query = "" { didSet { if query != oldValue { reading = false; search() } } }
     /// True while the user works below the history (file list, diff, commit box): the history then
@@ -819,6 +823,15 @@ struct RepoView: View {
     }
 
     private func history(compact: Bool = false, twoLine: Bool = false) -> some View {
+        // The scope's menu sits in the header's empty graph cell; two-line rows have no header, so a strip of its own.
+        VStack(alignment: .leading, spacing: 0) {
+            if twoLine { ScopeMenu(model: model).frame(height: 24).padding(.top, 4) }
+            log(compact: compact, twoLine: twoLine)
+                .overlay(alignment: .topLeading) { if !twoLine { ScopeMenu(model: model).frame(height: 28) } }
+        }
+    }
+
+    private func log(compact: Bool, twoLine: Bool) -> some View {
         LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
                 compact: compact, twoLine: twoLine, loadMore: model.results == nil ? model.loadMoreLog : {},
                 onFocus: { model.reading = false }, branch: model.branch,
@@ -863,6 +876,17 @@ extension LogScope {
 
     var stored: String {
         switch self { case .all: "all"; case .local: "local"; case .current: "current" }
+    }
+
+    /// The scopes in menus, with their key (⌥⌘ and the digit).
+    static var choices: [(scope: LogScope, key: KeyEquivalent)] { [(.all, "1"), (.local, "2"), (.current, "3")] }
+
+    var title: String {
+        switch self {
+        case .all: String(localized: "All Branches")
+        case .local: String(localized: "Local Branches")
+        case .current: String(localized: "Current Branch")
+        }
     }
 }
 
