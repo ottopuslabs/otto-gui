@@ -108,5 +108,13 @@ struct RepositoryCommands: Commands {
             Button("Edit .ottoignore…") { model?.editOttoignore() }
             .disabled(model?.repo == nil)
         }
+        CommandGroup(after: .sidebar) {
+            Divider()
+            // Merged branches as one line each, like a JetBrains IDE's Git log.
+            Button("Collapse Linear Branches") { model?.setFolds(all: true) }
+                .disabled(model?.repo == nil || model?.foldAll == true && model?.foldToggled.isEmpty == true)
+            Button("Expand All") { model?.setFolds(all: false) }
+                .disabled(model?.repo == nil || model?.foldAll == false && model?.foldToggled.isEmpty == true)
+        }
     }
 }

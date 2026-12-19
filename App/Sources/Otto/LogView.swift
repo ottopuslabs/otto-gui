@@ -10,6 +10,8 @@ enum CommitAction {
     case cherryPick([String])
     case reset(String, ResetMode)
     case newBranch(String)
+    /// Folds (true) or unfolds a merged branch, named by its first commit.
+    case fold(String, Bool)
 }
 
 /// Commit history with graph. NSTableView: SwiftUI Table pads cells, which breaks graph lines between rows.
@@ -26,6 +28,8 @@ struct LogView: NSViewRepresentable {
     var onFocus: () -> Void = {}
     /// The branch commits are cherry-picked onto / reset; shown in the menu.
     var branch = ""
+    /// No branch is checked out; the working tree's row says so.
+    var detached = false
     /// Which refs are tags and remote branches; the rest are local branches.
     var tags: Set<String> = []
     var remotes: Set<String> = []
@@ -46,6 +50,7 @@ struct LogView: NSViewRepresentable {
         table.allowsMultipleSelection = true // ⌘/⇧-click commits to cherry-pick them together
         table.target = context.coordinator
         table.doubleAction = #selector(Coordinator.doubleClick)
+        table.action = #selector(Coordinator.click)
         let menu = NSMenu()
         menu.delegate = context.coordinator
         table.menu = menu
@@ -56,6 +61,7 @@ struct LogView: NSViewRepresentable {
             col.width = width
             col.resizingMask = id == "summary" ? [.autoresizingMask, .userResizingMask] : .userResizingMask // only the summary stretches
             col.isHidden = twoLine && id != "graph" && id != "summary"
+            if id == "graph" { col.minWidth = 16 }
             table.addTableColumn(col)
         }
         context.coordinator.twoLine = twoLine
@@ -76,9 +82,13 @@ struct LogView: NSViewRepresentable {
         if twoLine {
             scroll.automaticallyAdjustsContentInsets = false
             scroll.contentInsets = NSEdgeInsets(top: 6, left: 0, bottom: 6, right: 0) // no header above the first row
-            scroll.contentView.postsFrameChangedNotifications = true
-            NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.fit),
-                                                   name: NSView.frameDidChangeNotification, object: scroll.contentView)
+        }
+        // The graph column follows the lanes of the rows on screen.
+        scroll.contentView.postsFrameChangedNotifications = true
+        scroll.contentView.postsBoundsChangedNotifications = true
+        for name in [NSView.frameDidChangeNotification, NSView.boundsDidChangeNotification] {
+            NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.resized),
+                                                   name: name, object: scroll.contentView)
         }
         return scroll
     }
@@ -88,8 +98,8 @@ struct LogView: NSViewRepresentable {
         c.loadMore = loadMore
         c.select = select
         c.act = act
-        let branchChanged = twoLine && c.branch != branch // shown under "Uncommitted changes"
-        c.branch = branch
+        let branchChanged = c.branch != branch || c.detached != detached // named by "Uncommitted changes"
+        (c.branch, c.detached) = (branch, detached)
         guard let table = c.table else { return }
         (table as? FocusTable)?.onFocus = onFocus
         if c.compact != compact {
@@ -103,10 +113,8 @@ struct LogView: NSViewRepresentable {
             (c.tags, c.remotes) = (tags, remotes)
             c.rows = rows
             c.uncommitted = uncommitted
-            let lanes = rows.map { r in ([r.col] + r.top.map(\.from) + r.bottom.map(\.to)).max() ?? 0 }.max() ?? 0
-            table.tableColumns.first?.width = CGFloat(lanes + 1) * GraphCell.laneWidth + 8
-            if twoLine { c.fit() }
             table.reloadData()
+            c.fitGraph()
         }
         // Follow the model's selection (sidebar click, parent link, ⌘1/⌘2) without echoing it back.
         let index: Int? = switch selection {
@@ -129,6 +137,8 @@ struct LogView: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
         static let rowHeight: CGFloat = 24
+        /// The graph column widens for at most this many lanes; past it lanes squeeze closer.
+        static let maxLanes = 10
         var rows: [LogRow] = []
         var uncommitted = 0
         var loadMore: () -> Void = {}
@@ -138,9 +148,57 @@ struct LogView: NSViewRepresentable {
         var twoLine = false
         var act: (CommitAction) -> Void = { _ in }
         var branch = ""
+        var detached = false
         var tags: Set<String> = []
         var remotes: Set<String> = []
         weak var table: NSTableView?
+        /// Lanes the graph column was last fitted to, and a width the user dragged it out to.
+        private var fittedLanes = 0
+        private var visibleLanes = 1
+        private var widened: CGFloat?
+        /// Room per lane: narrower than GraphCell.laneWidth when the lanes on screen don't fit.
+        private var spacing = GraphCell.laneWidth
+
+        /// Lanes rows touch: each node and both ends of every edge.
+        static func lanes(_ rows: some Sequence<LogRow>) -> Int {
+            rows.map { r in Int(([r.col] + (r.top + r.bottom).flatMap { [$0.from, $0.to] }).max() ?? 0) + 1 }.max() ?? 1
+        }
+
+        static func graphWidth(lanes: Int) -> CGFloat { CGFloat(min(max(lanes, 1), maxLanes)) * GraphCell.laneWidth + 8 }
+
+        /// Sizes the graph column for the rows on screen: wider at once, narrower only by two lanes or
+        /// more, so scrolling doesn't make it jump. A width the user dragged it out to stays.
+        func fitGraph() {
+            guard let table, let column = table.tableColumns.first else { return }
+            let visible = table.rows(in: table.visibleRect)
+            // Table row n is rows[n - 1]; row 0 is the working tree, whose line rows[0] carries.
+            let shown = rows[min(rows.count, max(0, visible.location - 1))..<min(rows.count, max(0, NSMaxRange(visible) - 1))]
+            visibleLanes = Self.lanes(shown)
+            if visibleLanes > fittedLanes || visibleLanes < fittedLanes - 1 {
+                fittedLanes = visibleLanes
+                column.width = max(Self.graphWidth(lanes: visibleLanes), widened ?? 0)
+                if twoLine { fit() }
+            }
+            squeeze()
+        }
+
+        /// Lanes closer together when those on screen don't fit the column; those that still don't fade out.
+        private func squeeze() {
+            guard let table, let column = table.tableColumns.first else { return }
+            let squeezed = min(GraphCell.laneWidth, max(5, (column.width - 8) / CGFloat(visibleLanes)))
+            if squeezed != spacing {
+                let visible = table.rows(in: table.visibleRect)
+                spacing = squeezed
+                for row in visible.location..<NSMaxRange(visible) {
+                    (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? GraphCell)?.spacing = squeezed
+                }
+            }
+        }
+
+        @objc func resized() {
+            if twoLine { fit() }
+            fitGraph()
+        }
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count + 1 }
 
@@ -163,6 +221,20 @@ struct LogView: NSViewRepresentable {
             guard let table, row > 0 else { return [] }
             let rowsHit = table.selectedRowIndexes.contains(row) ? table.selectedRowIndexes : [row]
             return rowsHit.filter { $0 > 0 }.map { rows[$0 - 1].id }
+        }
+
+        /// A click on a folded branch's line unfolds it.
+        @objc func click() {
+            guard let table, table.clickedRow > 0, table.clickedColumn == 0, let event = NSApp.currentEvent else { return }
+            let x = table.convert(event.locationInWindow, from: nil).x - table.rect(ofColumn: 0).minX
+            let lane = UInt32(max(0, ((x - 4) / spacing).rounded(.down)))
+            let r = rows[table.clickedRow - 1]
+            for e in r.top + r.bottom {
+                if case let .folded(branch) = e.kind, e.from == lane || e.to == lane {
+                    act(.fold(branch, false))
+                    return
+                }
+            }
         }
 
         @objc func doubleClick() {
@@ -201,6 +273,15 @@ struct LogView: NSViewRepresentable {
                 copy.representedObject = row.id
                 menu.addItem(copy)
             }
+            // Fold the branch this commit is on, or unfold the ones this merge's lines stand for.
+            let folded = Set((row.top + row.bottom).compactMap { e -> String? in
+                if case let .folded(branch) = e.kind, e.from == row.col || e.to == row.col { branch } else { nil }
+            })
+            if row.fold != nil || !folded.isEmpty { menu.addItem(.separator()) }
+            if let branch = row.fold { menu.addItem(item("Collapse Merged Branch", .fold(branch, true))) }
+            for branch in folded.sorted() {
+                menu.addItem(item(folded.count == 1 ? "Expand Merged Branch" : "Expand Merged Branch \(branch.prefix(8))", .fold(branch, false)))
+            }
         }
 
         @objc private func run(_ sender: NSMenuItem) {
@@ -220,6 +301,11 @@ struct LogView: NSViewRepresentable {
 
         /// How many chips fit depends on the width.
         func tableViewColumnDidResize(_ notification: Notification) {
+            if let table, table.headerView?.resizedColumn == 0, let column = table.tableColumns.first {
+                // Dragged by hand: wider than the lanes need stays so; the lanes squeeze into narrower.
+                widened = column.width > Self.graphWidth(lanes: fittedLanes) ? column.width : nil
+                squeeze()
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self, let table = self.table else { return }
                 let visible = table.rows(in: table.visibleRect)
@@ -240,6 +326,7 @@ struct LogView: NSViewRepresentable {
             case "graph":
                 let cell = tableView.makeView(withIdentifier: .init("graph"), owner: nil) as? GraphCell ?? GraphCell()
                 cell.identifier = .init("graph")
+                cell.spacing = spacing
                 cell.row = r
                 return cell
             case "summary":
@@ -273,21 +360,30 @@ struct LogView: NSViewRepresentable {
             case "graph":
                 let cell = tableView.makeView(withIdentifier: .init("graph"), owner: nil) as? GraphCell ?? GraphCell()
                 cell.identifier = .init("graph")
+                cell.spacing = spacing
                 cell.row = nil
-                cell.workingTreeLane = rows.first?.isHead == true ? rows[0].col : 0
-                cell.linksDown = rows.first?.isHead == true
+                // The core gives the first row the working tree's line down to HEAD, wherever HEAD is.
+                let line = rows.first?.top.first { $0.kind == .uncommitted }
+                cell.workingTreeLane = line?.from ?? 0
+                cell.linksDown = line != nil
                 return cell
             case "summary":
-                let title = uncommitted == 0 ? "No local changes" : "Uncommitted changes (\(uncommitted))"
-                let s = NSMutableAttributedString(string: title, attributes: [
-                    .font: NSFont.systemFont(ofSize: 0, weight: uncommitted == 0 ? .regular : .semibold),
-                    .foregroundColor: uncommitted == 0 ? NSColor.secondaryLabelColor : NSColor.labelColor,
-                ])
-                if twoLine { s.append(subtitle(branch.isEmpty ? "Working tree" : "Working tree on \(branch)")) }
+                let s = Self.workingTree(changes: uncommitted, branch: branch, detached: detached)
+                if twoLine { s.append(subtitle("Working tree")) }
                 return text(tableView, "summary", s)
             default:
                 return text(tableView, column?.identifier.rawValue ?? "", .init(string: ""))
             }
+        }
+
+        /// The working tree's row: what is uncommitted and on which branch.
+        static func workingTree(changes: Int, branch: String, detached: Bool) -> NSMutableAttributedString {
+            let on = detached ? " on detached HEAD" : branch.isEmpty ? "" : " on \(branch)"
+            let title = changes == 0 ? "No local changes\(on)" : "Uncommitted changes\(on) (\(changes))"
+            return NSMutableAttributedString(string: title, attributes: [
+                .font: NSFont.systemFont(ofSize: 0, weight: changes == 0 ? .regular : .semibold),
+                .foregroundColor: changes == 0 ? NSColor.secondaryLabelColor : NSColor.labelColor,
+            ])
         }
 
         private func summary(_ r: LogRow) -> NSMutableAttributedString {
@@ -361,39 +457,62 @@ struct LogView: NSViewRepresentable {
 }
 
 /// Draws one row of the commit graph from LogRow's col/top/bottom edges (see core/src/graph.rs).
+/// Nothing is drawn outside the cell: lanes past its width fade out at the edge.
 final class GraphCell: NSView {
     static let laneWidth: CGFloat = 14
     var row: LogRow? { didSet { needsDisplay = true } }
+    /// Room per lane, squeezed when the lanes don't fit the column.
+    var spacing = laneWidth { didSet { if spacing != oldValue { needsDisplay = true } } }
     /// Drawn instead of a commit when `row` is nil: the working tree, above HEAD.
     var workingTreeLane: UInt32 = 0
     var linksDown = false
 
     override var isFlipped: Bool { true }
 
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func x(_ lane: UInt32) -> CGFloat { CGFloat(lane) * spacing + spacing / 2 + 4 }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.clip(to: bounds)
         let h = bounds.height, mid = h / 2
-        func x(_ lane: UInt32) -> CGFloat { CGFloat(lane) * Self.laneWidth + Self.laneWidth / 2 + 4 }
         func color(_ lane: UInt32) -> CGColor { NSColor.lane(lane).cgColor }
-        guard let row else {
-            let cx = x(workingTreeLane)
+        func dashed(_ from: CGPoint, _ to: CGPoint) {
             ctx.setStrokeColor(NSColor.secondaryLabelColor.cgColor)
             ctx.setLineWidth(1.5)
-            if linksDown {
-                ctx.setLineDash(phase: 0, lengths: [2, 2])
-                ctx.move(to: CGPoint(x: cx, y: mid + 4))
-                ctx.addLine(to: CGPoint(x: cx, y: h))
-                ctx.strokePath()
-                ctx.setLineDash(phase: 0, lengths: [])
-            }
+            ctx.setLineDash(phase: 0, lengths: [2, 2])
+            ctx.move(to: from)
+            ctx.addLine(to: to)
+            ctx.strokePath()
+            ctx.setLineDash(phase: 0, lengths: [])
+        }
+        guard let row else {
+            let cx = x(workingTreeLane)
+            if linksDown { dashed(CGPoint(x: cx, y: mid + 4), CGPoint(x: cx, y: h)) }
+            ctx.setStrokeColor(NSColor.secondaryLabelColor.cgColor)
+            ctx.setLineWidth(1.5)
             ctx.strokeEllipse(in: CGRect(x: cx - 4, y: mid - 4, width: 8, height: 8))
             return
         }
 
+        let edges = row.top.map { ($0, CGFloat(0), mid, $0.from) } + row.bottom.map { ($0, mid, h, $0.to) }
+        let widest = edges.map { max($0.0.from, $0.0.to) }.max().map { max($0, row.col) } ?? row.col
+        let cut = x(widest) + 5 > bounds.width
+        if cut { ctx.beginTransparencyLayer(auxiliaryInfo: nil) }
         ctx.setLineWidth(2)
         ctx.setLineCap(.round)
-        for (e, y0, y1, lane) in row.top.map({ ($0, CGFloat(0), mid, $0.from) })
-            + row.bottom.map({ ($0, mid, h, $0.to) }) {
+        for (e, y0, y1, lane) in edges {
+            if e.kind == .uncommitted { // the working tree's line down to HEAD
+                dashed(CGPoint(x: x(e.from), y: y0), CGPoint(x: x(e.to), y: e.to == row.col && y1 == mid ? mid - 5 : y1))
+                continue
+            }
+            ctx.setLineWidth(2)
             ctx.setStrokeColor(color(lane))
             ctx.move(to: CGPoint(x: x(e.from), y: y0))
             // Vertical lanes stay straight; lane changes curve.
@@ -401,9 +520,23 @@ final class GraphCell: NSView {
                          control1: CGPoint(x: x(e.from), y: (y0 + y1) / 2),
                          control2: CGPoint(x: x(e.to), y: (y0 + y1) / 2))
             ctx.strokePath()
+            // A folded branch: an arrow where its line leaves the merge and where it arrives.
+            if case .folded = e.kind {
+                if y0 == mid, e.from == row.col { arrow(ctx, at: CGPoint(x: x(e.to), y: h - 5), down: true) }
+                if y1 == mid, e.to == row.col { arrow(ctx, at: CGPoint(x: x(e.from), y: 5), down: false) }
+            }
         }
+        if cut { // lanes go on past the column: fade them out at its edge
+            ctx.setBlendMode(.destinationOut)
+            let fade = CGGradient(colorsSpace: nil, colors: [NSColor.black.withAlphaComponent(0).cgColor, NSColor.black.cgColor] as CFArray,
+                                  locations: [0, 1])!
+            ctx.drawLinearGradient(fade, start: CGPoint(x: bounds.width - 12, y: 0), end: CGPoint(x: bounds.width, y: 0), options: [])
+            ctx.endTransparencyLayer()
+            ctx.setBlendMode(.normal)
+        }
+        // The commit itself is never cut: past the edge it stays at the edge, as a marker.
         let r: CGFloat = row.isHead ? 5 : 4
-        let node = CGRect(x: x(row.col) - r, y: mid - r, width: r * 2, height: r * 2)
+        let node = CGRect(x: min(x(row.col), bounds.width - r - 1) - r, y: mid - r, width: r * 2, height: r * 2)
         ctx.setFillColor(color(row.col))
         ctx.fillEllipse(in: node)
         if row.isHead {
@@ -411,6 +544,16 @@ final class GraphCell: NSView {
             ctx.setLineWidth(1.5)
             ctx.strokeEllipse(in: node.insetBy(dx: 1.5, dy: 1.5))
         }
+    }
+
+    /// A small chevron on a folded branch's line; clicking the line unfolds it.
+    private func arrow(_ ctx: CGContext, at p: CGPoint, down: Bool) {
+        let d: CGFloat = down ? 1 : -1, w = min(4, spacing / 2)
+        ctx.setLineWidth(1.5)
+        ctx.move(to: CGPoint(x: p.x - w, y: p.y - 2 * d))
+        ctx.addLine(to: CGPoint(x: p.x, y: p.y + 2 * d))
+        ctx.addLine(to: CGPoint(x: p.x + w, y: p.y - 2 * d))
+        ctx.strokePath()
     }
 }
 
