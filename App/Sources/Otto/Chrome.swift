@@ -114,6 +114,7 @@ struct Sidebar: View {
     @Bindable var model: RepoModel
     let newBranch: (String?) -> Void
     @State private var profile = false
+    @State private var profileHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -130,12 +131,35 @@ struct Sidebar: View {
                 .padding(8) // in line with the panels beside it
             }
             BranchList(model: model, newBranch: newBranch)
+                .mask { fade(above: profileHeight) } // names fade out before they reach the profile button
         }
+        .onPreferenceChange(ProfileHeight.self) { profileHeight = $0 }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ProfileButton(model: model) { profile = true }
                 .padding(8)
+                .background(GeometryReader { Color.clear.preference(key: ProfileHeight.self, value: $0.size.height) })
         }
         .sheet(isPresented: $profile) { ProfileSheet(model: model) }
+    }
+
+    /// Opaque down to 24 pt above the button, then clear: the list fades instead of running under it.
+    private func fade(above height: CGFloat) -> some View {
+        GeometryReader { g in
+            let total = max(g.size.height, 1)
+            let end = max(0, 1 - height / total)
+            let start = max(0, end - 24 / total)
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: start),
+                .init(color: .clear, location: end),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    private struct ProfileHeight: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
     }
 
     /// A history scope. Drawn here, not by the list's selection, to be a capsule like the toolbar's groups.
