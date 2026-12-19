@@ -91,7 +91,7 @@ struct PerfBench {
         var text = ""
         for ch in "Fix the stutter in large repositories" {
             text.append(ch)
-            model.drafts[model.path] = (text, "")
+            model.drafts[model.path] = (text, ""); model.suggested += 1 // as an agent answer: the box adopts it
             try? await Task.sleep(for: .milliseconds(30))
         }
         try? await Task.sleep(for: .milliseconds(300))
@@ -127,7 +127,7 @@ struct PerfBench {
             switch what {
             case "history": model.history = .commit(commits[i % 100])
             case "files": model.selected = listed[i % 100]
-            default: model.drafts[model.path] = (String(repeating: "x", count: i % 60), "")
+            default: model.drafts[model.path] = (String(repeating: "x", count: i % 60), ""); model.suggested += 1
             }
             try? await Task.sleep(for: .milliseconds(30))
         }
