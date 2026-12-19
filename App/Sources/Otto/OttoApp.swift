@@ -715,13 +715,12 @@ struct RepoView: View {
                              back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
                              sidebarHidden: sidebar == .detailOnly)
                 }
-                .searchable(text: $model.query, isPresented: $searching, placement: .toolbar,
-                            prompt: "Commits, branches, authors")
+                .modifier(Search(model: model, searching: $searching))
         }
         // In full screen the toolbar is a window of its own, grey unless told otherwise.
         .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .ottoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
         .toolbarBackground(fullScreen ? .visible : .hidden, for: .windowToolbar)
-        .onChange(of: model.query) { focusDetail = false } // results show in the history
+        .background { QueryChange(model: model) { focusDetail = false } } // results show in the history
     }
 
     private func act(_ action: CommitAction) {
@@ -804,6 +803,25 @@ struct RepoView: View {
     @ViewBuilder private var banner: some View {
         if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
     }
+}
+
+/// The toolbar's search field. A modifier of its own: where `searchable` is applied, the text is read,
+/// and in RepoView's body every keystroke would draw the whole window again (50 ms in a large repository).
+private struct Search: ViewModifier {
+    @Bindable var model: RepoModel
+    @Binding var searching: Bool
+
+    func body(content: Content) -> some View {
+        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, branches, authors")
+    }
+}
+
+/// Calls `action` when the search text changes. A view of its own: read in RepoView's body, the text
+/// would draw the whole window again on every keystroke.
+private struct QueryChange: View {
+    let model: RepoModel
+    let action: () -> Void
+    var body: some View { Color.clear.onChange(of: model.query) { action() } }
 }
 
 /// How the window is arranged (Settings ▸ General).
