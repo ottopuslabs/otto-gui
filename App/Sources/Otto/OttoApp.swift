@@ -402,7 +402,9 @@ final class RepoModel {
 
     /// Each file goes to the other side.
     func toggleStage(_ rows: [ChangeRow]) {
-        let (staged, unstaged) = (rows.filter(\.staged).map(\.path), rows.filter { !$0.staged }.map(\.path))
+        let unstaged = rows.filter { !$0.staged }.map(\.path)
+        // A partly staged file picked on both sides gets staged in full, not toggled twice.
+        let staged = rows.filter { $0.staged && !unstaged.contains($0.path) }.map(\.path)
         perform {
             if !unstaged.isEmpty { try $0.stage(paths: unstaged) }
             if !staged.isEmpty { try $0.unstage(paths: staged) }
