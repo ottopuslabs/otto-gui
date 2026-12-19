@@ -46,9 +46,18 @@ Every version keeps its own release page and cask, so older versions stay instal
 
 Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex CLI, signed in.
 
-> **Unsigned builds.** Until releases are notarized with a Developer ID, macOS blocks the app on
-> first launch. The Homebrew cask clears the quarantine flag for you. With the DMG, open it once,
-> then choose **System Settings → Privacy & Security → Open Anyway**.
+> **First launch.** Releases are not notarized by Apple yet, so macOS stops the first launch with
+> "Apple could not verify “Otto” is free of malware". Homebrew avoids this: the cask clears the
+> quarantine flag for you. With the DMG:
+>
+> 1. Open Otto once and choose **Done** in the warning.
+> 2. Open **System Settings → Privacy & Security**, scroll to **Security**, and choose **Open Anyway**
+>    next to "“Otto” was blocked". Confirm with your password or Touch ID.
+> 3. Open Otto again and choose **Open**. macOS remembers this until you replace the app with a new download.
+>
+> Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Otto.app`
+>
+> Notarization is tracked in [#22](https://github.com/ottopuslabs/otto-gui/issues/22).
 
 ## AI and privacy
 
