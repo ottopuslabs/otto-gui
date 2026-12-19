@@ -226,7 +226,7 @@ struct DiffTable: NSViewRepresentable {
                     biggest = max(biggest, l.oldLine ?? 0, l.newLine ?? 0)
                 }
             }
-            if diff.truncated { items.append(.note("Diff truncated: the file has too many changed lines to show.")) }
+            if diff.truncated { items.append(.note(String(localized: "Diff truncated: the file has too many changed lines to show."))) }
             changes = []
             for (row, item) in items.enumerated() where isChange(item) {
                 if let last = changes.last, last.upperBound == row { changes[changes.count - 1] = last.lowerBound..<(row + 1) }
@@ -403,7 +403,7 @@ struct DiffTable: NSViewRepresentable {
         private static func title(_ hunk: Hunk) -> String {
             let numbers = hunk.lines.compactMap(\.newLine)
             let lines = numbers.isEmpty ? hunk.lines.compactMap(\.oldLine) : numbers // a deleted file has old lines only
-            let place = lines.first.map { $0 == lines.last! ? "Line \($0)" : "Lines \($0)–\(lines.last!)" } ?? ""
+            let place = lines.first.map { $0 == lines.last! ? String(localized: "Line \($0)") : String(localized: "Lines \($0)–\(lines.last!)") } ?? ""
             let context = hunk.header.components(separatedBy: "@@").dropFirst(2).joined(separator: "@@").trimmingCharacters(in: .whitespaces)
             return context.isEmpty ? place : "\(place)   \(context)"
         }
@@ -412,10 +412,23 @@ struct DiffTable: NSViewRepresentable {
             guard let diff else { return }
             let hunk = diff.hunks[h]
             let lines = picked[h].map { Array($0).sorted() }
-            let noun = lines.map { $0.count == 1 ? "1 Line" : "\($0.count) Lines" } ?? "Hunk"
             view.configure(title: Self.title(hunk), buttons: actions.map { action in
-                let verb = switch action { case .stage: "Stage"; case .unstage: "Unstage"; case .discard: "Discard" }
-                return ("\(verb) \(noun)", { [weak self] in self?.onHunk(hunk, lines, action) })
+                // One string per verb and noun: the order of words differs between languages.
+                let title: String
+                if let n = lines?.count {
+                    switch action {
+                    case .stage: title = String(localized: "Stage \(n) Lines")
+                    case .unstage: title = String(localized: "Unstage \(n) Lines")
+                    case .discard: title = String(localized: "Discard \(n) Lines")
+                    }
+                } else {
+                    switch action {
+                    case .stage: title = String(localized: "Stage Hunk")
+                    case .unstage: title = String(localized: "Unstage Hunk")
+                    case .discard: title = String(localized: "Discard Hunk")
+                    }
+                }
+                return (title, { [weak self] in self?.onHunk(hunk, lines, action) })
             })
         }
     }

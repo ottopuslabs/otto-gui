@@ -153,8 +153,8 @@ final class RepoModel {
 
     /// Why AI buttons are disabled, or nil when they work.
     var aiBlocker: String? {
-        if !aiEnabled { return "AI is off for this repository (Repository ▸ Allow AI in This Repository)" }
-        if agents.isEmpty { return "Install Claude Code or the Codex CLI to use AI" }
+        if !aiEnabled { return String(localized: "AI is off for this repository (Repository ▸ Allow AI in This Repository)") }
+        if agents.isEmpty { return String(localized: "Install Claude Code or the Codex CLI to use AI") }
         return nil
     }
     /// Repository can't be read at all: replaces the content.
@@ -352,16 +352,15 @@ final class RepoModel {
     }
 
     /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
-    func sync(_ label: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+    func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
         guard busy == nil, let repo else { return }
-        busy = label
+        busy = String(localized: label)
         Task.detached {
             let result = Result { try work(repo) }
             if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
             let ok = (try? result.get()) != nil
             await MainActor.run {
-                // "Fetching…" → "Fetched", "Pulling…" → "Pulled", "Pushing…" → "Pushed".
-                if ok { self.announce(String(label.dropLast("ing…".count)) + "ed") }
+                if ok { self.announce(String(localized: done)) }
                 self.busy = nil
                 self.refresh()
             }

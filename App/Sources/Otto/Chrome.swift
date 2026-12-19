@@ -35,20 +35,20 @@ struct Controls: ToolbarContent {
         }
         if #available(macOS 26, *) { ToolbarSpacer(.flexible) } // the rest goes to the right edge
         ToolbarItemGroup(placement: .primaryAction) {
-            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…") { try $0.fetch() } }
+            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { model.sync("Fetching…", done: "Fetched") { try $0.fetch() } }
                 .help("Fetch all remotes (⇧⌘F)")
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model.repo == nil || model.busy != nil)
-            Button("Pull", systemImage: "arrow.down") { model.sync("Pulling…") { try $0.pull() } }
+            Button("Pull", systemImage: "arrow.down") { model.sync("Pulling…", done: "Pulled") { try $0.pull() } }
                 .help("Pull the current branch (⇧⌘L)")
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .disabled(model.repo == nil || model.busy != nil)
             Menu {
-                Button("Force Push (with lease)") { model.sync("Pushing…") { try $0.push(force: true) } }
+                Button("Force Push (with lease)") { model.sync("Pushing…", done: "Pushed") { try $0.push(force: true) } }
             } label: {
                 Label("Push", systemImage: "arrow.up")
             } primaryAction: {
-                model.sync("Pushing…") { try $0.push(force: false) }
+                model.sync("Pushing…", done: "Pushed") { try $0.push(force: false) }
             }
             .menuIndicator(.hidden)
             .help("Push the current branch (⇧⌘P)")
@@ -59,7 +59,7 @@ struct Controls: ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])
-                .help(model.undoLabel.map { "Undo \($0) (⌥⌘Z)" } ?? "Nothing to undo")
+                .help(model.undoLabel.map { String(localized: "Undo \($0) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
                 .disabled(model.undoLabel == nil)
             Button("Stash", systemImage: "tray.and.arrow.down") { model.stashing = [] }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
@@ -67,7 +67,7 @@ struct Controls: ToolbarContent {
                 .disabled(model.rows.isEmpty || model.operation != nil)
             Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
                 Button("Create Checkpoint") {
-                    let label = "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))"
+                    let label = String(localized: "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))")
                     model.perform { _ = try $0.createCheckpoint(label: label) }
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
@@ -109,8 +109,8 @@ struct Controls: ToolbarContent {
             // Quiet: below a busy state or a notice, and only a menu.
             Menu {
                 Button("What's New") { NSWorkspace.shared.open(release.url) }
-                Button(Updater.shared.homebrew ? "Update: Copy “\(Updater.shared.command)”" : "Update: Open Download Page") {
-                    if Updater.shared.update() { model.announce("Copied \(Updater.shared.command)") }
+                Button(Updater.shared.homebrew ? String(localized: "Update: Copy “\(Updater.shared.command)”") : String(localized: "Update: Open Download Page")) {
+                    if Updater.shared.update() { model.announce(String(localized: "Copied \(Updater.shared.command)")) }
                 }
                 Divider()
                 Button("Skip This Version") { Updater.shared.skip() }
@@ -176,7 +176,7 @@ struct Sidebar: View {
     }
 
     /// A history scope. Drawn here, not by the list's selection, to be a capsule like the toolbar's groups.
-    private func scope(_ title: String, _ scope: LogScope) -> some View {
+    private func scope(_ title: LocalizedStringKey, _ scope: LogScope) -> some View {
         let selected = model.scope == scope
         return Button { model.scope = scope } label: {
             Text(title)
@@ -202,10 +202,10 @@ struct ProfileButton: View {
             HStack(spacing: 9) {
                 Avatar(name: model.identity?.name ?? "", size: 30)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.identity.map { $0.name.isEmpty ? "Set your name" : $0.name } ?? "Profile")
+                    Text(model.identity.map { $0.name.isEmpty ? String(localized: "Set your name") : $0.name } ?? String(localized: "Profile"))
                         .fontWeight(.medium)
                         .lineLimit(1)
-                    Text(model.identity?.email ?? "Git identity and settings")
+                    Text(model.identity?.email ?? String(localized: "Git identity and settings"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -267,8 +267,8 @@ struct ProfileSheet: View {
                 HStack(spacing: 12) {
                     Avatar(name: name, size: 44)
                     VStack(alignment: .leading) {
-                        Text(name.isEmpty ? "No name yet" : name).font(.title3.weight(.semibold))
-                        Text(email.isEmpty ? "No email yet" : email).foregroundStyle(.secondary)
+                        Text(name.isEmpty ? String(localized: "No name yet") : name).font(.title3.weight(.semibold))
+                        Text(email.isEmpty ? String(localized: "No email yet") : email).foregroundStyle(.secondary)
                     }
                 }
                 TextField("Name", text: $name, prompt: Text("Ada Lovelace"))
@@ -317,7 +317,7 @@ struct ProfileSheet: View {
                 Toggle("Allow AI", isOn: Binding(get: { model.aiEnabled },
                                                  set: { on in model.perform { try $0.setAiEnabled(enabled: on) } }))
                 EditorPicker(title: "Open files in",
-                             fallback: "App setting (\(appEditor.isEmpty ? "automatic" : Editor.name(appEditor)))",
+                             fallback: appEditor.isEmpty ? String(localized: "App setting (automatic)") : String(localized: "App setting (\(Editor.name(appEditor)))"),
                              app: Binding(get: { editor }, set: { app in
                                  editor = app
                                  model.perform { try $0.setEditor(app: app) }

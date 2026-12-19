@@ -13,7 +13,7 @@ struct WorktreeMenu: View {
 
     private func title(_ w: WorktreeRow) -> String {
         let name = URL(fileURLWithPath: w.path).lastPathComponent
-        let branch = w.isMain ? "main worktree" : (w.branch ?? "detached \(w.head.prefix(8))")
+        let branch = w.isMain ? String(localized: "main worktree") : (w.branch ?? String(localized: "detached \(String(w.head.prefix(8)))"))
         return "\(name) — \(branch)"
     }
 

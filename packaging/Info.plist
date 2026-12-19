@@ -4,6 +4,13 @@
 <dict>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.ottopuslabs.Otto</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>tr</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>Otto</string>
 	<key>CFBundleDisplayName</key>

@@ -1,0 +1,3889 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "  %@": {
+      "shouldTranslate": false
+    },
+    "%@\nSwitch repository or add one (⌘O)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@\nRepo değiştir veya ekle (⌘O)"
+          }
+        }
+      }
+    },
+    "%@ (checked out)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (checkout’ta)"
+          }
+        }
+      }
+    },
+    "%@ <%@>": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ <%2$@>"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%@ and %lld more": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ve %lld dosya daha"
+          }
+        }
+      }
+    },
+    "%@ is deleted for everybody who uses %@. ⌥⌘Z brings back %@, but not %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@ kullanan herkes için silinir. ⌥⌘Z %@ branch’ini geri getirir, %@ branch’ini getirmez."
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@, %2$@"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "%lld": {
+      "shouldTranslate": false
+    },
+    "%lld conflicts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld conflict"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld conflicts"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld conflict"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld conflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files with conflicts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file with conflicts"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files with conflicts"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyada conflict var"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyada conflict var"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld left": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kaldı"
+          }
+        }
+      }
+    },
+    "+ Add Repository…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ Repo Ekle…"
+          }
+        }
+      }
+    },
+    "+%lld": {
+      "shouldTranslate": false
+    },
+    "+%u": {
+      "shouldTranslate": false
+    },
+    ".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .ottoignore.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc ve repo’nun .ottoignore dosyasındaki her desen."
+          }
+        }
+      }
+    },
+    "A checkpoint is taken first, and ⌥⌘Z brings the changes back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce bir checkpoint alınır, ⌥⌘Z değişiklikleri geri getirir."
+          }
+        }
+      }
+    },
+    "A repository can use another one: click your name at the bottom of the sidebar.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir repo başka bir editör kullanabilir: kenar çubuğunun altındaki adına tıkla."
+          }
+        }
+      }
+    },
+    "AI agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI ajanı"
+          }
+        }
+      }
+    },
+    "AI couldn't resolve this one: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI bunu çözemedi: %@"
+          }
+        }
+      }
+    },
+    "AI is off for this repository (Repository ▸ Allow AI in This Repository)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repo için AI kapalı (Repo ▸ Bu Repoda AI’ya İzin Ver)"
+          }
+        }
+      }
+    },
+    "AI: high confidence": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI: yüksek güven"
+          }
+        }
+      }
+    },
+    "AI: low confidence, review carefully": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI: düşük güven, dikkatle incele"
+          }
+        }
+      }
+    },
+    "AI: medium confidence": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI: orta güven"
+          }
+        }
+      }
+    },
+    "Abort": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durdur"
+          }
+        }
+      }
+    },
+    "Above files and diff": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyaların ve diff’in üstünde"
+          }
+        }
+      }
+    },
+    "Ada Lovelace": {
+      "shouldTranslate": false
+    },
+    "Add Remote": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote Ekle"
+          }
+        }
+      }
+    },
+    "Add Repository…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo Ekle…"
+          }
+        }
+      }
+    },
+    "Add a repository": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo ekle"
+          }
+        }
+      }
+    },
+    "Add a repository to start.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlamak için bir repo ekle."
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres"
+          }
+        }
+      }
+    },
+    "After editing the file yourself: stage it (refused while markers remain)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyayı kendin düzenledikten sonra: stage’le (işaretler duruyorsa reddedilir)"
+          }
+        }
+      }
+    },
+    "All Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Branch’ler"
+          }
+        }
+      }
+    },
+    "All conflicts resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm conflict’ler çözüldü"
+          }
+        }
+      }
+    },
+    "Allow AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI’ya izin ver"
+          }
+        }
+      }
+    },
+    "Allow AI in This Repository": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Repoda AI’ya İzin Ver"
+          }
+        }
+      }
+    },
+    "Amend Last Commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son Commit’i Düzelt"
+          }
+        }
+      }
+    },
+    "Amend last commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son commit’i düzelt"
+          }
+        }
+      }
+    },
+    "App Settings…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Ayarları…"
+          }
+        }
+      }
+    },
+    "App setting (%@)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama ayarı (%@)"
+          }
+        }
+      }
+    },
+    "App setting (automatic)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama ayarı (otomatik)"
+          }
+        }
+      }
+    },
+    "Apply": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygula"
+          }
+        }
+      }
+    },
+    "Apply This Change to Working Tree": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Değişikliği Çalışma Dizinine Uygula"
+          }
+        }
+      }
+    },
+    "Ask %@ for a proposal per conflict; you review before anything is staged": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ her conflict için öneri hazırlasın; stage’lenmeden önce sen incelersin"
+          }
+        }
+      }
+    },
+    "Asking %@…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ile hazırlanıyor…"
+          }
+        }
+      }
+    },
+    "Author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazar"
+          }
+        }
+      }
+    },
+    "Automatic (by file type)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik (dosya türüne göre)"
+          }
+        }
+      }
+    },
+    "Automatic (split when there is room)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik (yer varsa split)"
+          }
+        }
+      }
+    },
+    "Back to History": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmişe Dön"
+          }
+        }
+      }
+    },
+    "Back to the history (Esc)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmişe dön (Esc)"
+          }
+        }
+      }
+    },
+    "Base (common ancestor)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base (ortak ata)"
+          }
+        }
+      }
+    },
+    "Beside files and diff": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyaların ve diff’in yanında"
+          }
+        }
+      }
+    },
+    "Binary file": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkili dosya"
+          }
+        }
+      }
+    },
+    "Both steps can be undone with ⌥⌘Z.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her iki adım da ⌥⌘Z ile geri alınabilir."
+          }
+        }
+      }
+    },
+    "Both, %@ first": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkisi de, önce %@"
+          }
+        }
+      }
+    },
+    "Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch"
+          }
+        }
+      }
+    },
+    "Bring the changes back and keep the stash": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri geri getir, stash’i tut"
+          }
+        }
+      }
+    },
+    "Bring the changes back and remove the stash": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri geri getir, stash’i sil"
+          }
+        }
+      }
+    },
+    "Can't read repository": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo okunamıyor"
+          }
+        }
+      }
+    },
+    "Can't show conflicts": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict’ler gösterilemiyor"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İptal"
+          }
+        }
+      }
+    },
+    "Change…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değiştir…"
+          }
+        }
+      }
+    },
+    "Characters left in a 72-character summary": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "72 karakterlik özette kalan karakter"
+          }
+        }
+      }
+    },
+    "Check for Updates…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncellemeleri Denetle…"
+          }
+        }
+      }
+    },
+    "Check for updates automatically": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncellemeleri otomatik denetle"
+          }
+        }
+      }
+    },
+    "Checkout": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout"
+          }
+        }
+      }
+    },
+    "Checkpoint %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint %@"
+          }
+        }
+      }
+    },
+    "Checkpoints": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint’ler"
+          }
+        }
+      }
+    },
+    "Cherry-pick %lld Commits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cherry-pick %lld Commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cherry-pick %lld Commits"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Commit’i Cherry-pick’le"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Commit’i Cherry-pick’le"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Cherry-pick %lld Commits onto %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry-pick %1$#@n@ onto %2$@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Commit"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Commits"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ üzerine %1$#@n@ cherry-pick’le"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg commit’i"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg commit’i"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Cherry-pick Commit": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’i Cherry-pick’le"
+          }
+        }
+      }
+    },
+    "Cherry-pick Commit onto %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’i %@ Üzerine Cherry-pick’le"
+          }
+        }
+      }
+    },
+    "Cherry-pick in progress": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry-pick sürüyor"
+          }
+        }
+      }
+    },
+    "Choose": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seç"
+          }
+        }
+      }
+    },
+    "Choose a Folder…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör Seç…"
+          }
+        }
+      }
+    },
+    "Claude Code": {
+      "shouldTranslate": false
+    },
+    "Clear": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizle"
+          }
+        }
+      }
+    },
+    "Clone": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clone"
+          }
+        }
+      }
+    },
+    "Clone Here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buraya Clone’la"
+          }
+        }
+      }
+    },
+    "Cloning…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clone’lanıyor…"
+          }
+        }
+      }
+    },
+    "Codex": {
+      "shouldTranslate": false
+    },
+    "Collapsed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daraltılmış"
+          }
+        }
+      }
+    },
+    "Commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit"
+          }
+        }
+      }
+    },
+    "Commit %lld Files": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Commit %lld File"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Commit %lld Files"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı commit’le"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı commit’le"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Commit %lld Files to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit %#@n@ to %@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg File"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Files"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@ %@ branch’ine commit’le"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg dosyayı"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg dosyayı"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları."
+          }
+        }
+      }
+    },
+    "Commits after it and uncommitted changes leave the working tree. A checkpoint is taken first, and ⌥⌘Z brings everything back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ondan sonraki commit’ler ve commit’lenmemiş değişiklikler çalışma dizininden kalkar. Önce bir checkpoint alınır, ⌥⌘Z her şeyi geri getirir."
+          }
+        }
+      }
+    },
+    "Commits ahead of / behind %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ile arasındaki ileri / geri commit sayısı"
+          }
+        }
+      }
+    },
+    "Commits ahead of / behind upstream": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upstream ile arasındaki ileri / geri commit sayısı"
+          }
+        }
+      }
+    },
+    "Commits in every repository use this name and email (global git config).": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm repolardaki commit’ler bu ad ve e-postayı kullanır (global git config)."
+          }
+        }
+      }
+    },
+    "Commits in this repository use this name and email; other repositories keep the global one.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repodaki commit’ler bu ad ve e-postayı kullanır; diğer repolar global olanı korur."
+          }
+        }
+      }
+    },
+    "Commits, branches, authors": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit, branch, yazar"
+          }
+        }
+      }
+    },
+    "Conflict %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict %lld"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devam"
+          }
+        }
+      }
+    },
+    "Copied %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kopyalandı"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopyala"
+          }
+        }
+      }
+    },
+    "Copy Commit ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit ID’yi Kopyala"
+          }
+        }
+      }
+    },
+    "Copy Path": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yolu Kopyala"
+          }
+        }
+      }
+    },
+    "Copy Update Command": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncelleme Komutunu Kopyala"
+          }
+        }
+      }
+    },
+    "Copy the full commit id": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit id’sinin tamamını kopyala"
+          }
+        }
+      }
+    },
+    "Couldn't check for updates.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncellemeler denetlenemedi."
+          }
+        }
+      }
+    },
+    "Create": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oluştur"
+          }
+        }
+      }
+    },
+    "Create Checkpoint": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint Oluştur"
+          }
+        }
+      }
+    },
+    "Create Repository in “%@”": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” İçinde Repo Oluştur"
+          }
+        }
+      }
+    },
+    "Create a new branch from HEAD": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HEAD’den yeni branch oluştur"
+          }
+        }
+      }
+    },
+    "Creating one here leaves your files as they are; they show up as changes to commit.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burada oluşturmak dosyalarına dokunmaz; commit’lenecek değişiklik olarak görünürler."
+          }
+        }
+      }
+    },
+    "Current Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mevcut Branch"
+          }
+        }
+      }
+    },
+    "Current branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mevcut branch"
+          }
+        }
+      }
+    },
+    "Date": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarih"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sil"
+          }
+        }
+      }
+    },
+    "Delete %@ Only": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca %@ Branch’ini Sil"
+          }
+        }
+      }
+    },
+    "Delete %@ and %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ve %@ Branch’lerini Sil"
+          }
+        }
+      }
+    },
+    "Delete %@ on %@?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ üzerindeki %1$@ silinsin mi?"
+          }
+        }
+      }
+    },
+    "Delete %@?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ silinsin mi?"
+          }
+        }
+      }
+    },
+    "Delete on %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Üzerinde Sil"
+          }
+        }
+      }
+    },
+    "Delete on %@…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Üzerinde Sil…"
+          }
+        }
+      }
+    },
+    "Delete the stash (⌥⌘Z puts it back)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’i sil (⌥⌘Z geri koyar)"
+          }
+        }
+      }
+    },
+    "Deleted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silindi"
+          }
+        }
+      }
+    },
+    "Deleting…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siliniyor…"
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açıklama"
+          }
+        }
+      }
+    },
+    "Diff": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diff"
+          }
+        }
+      }
+    },
+    "Diff truncated: the file has too many changed lines to show.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diff kısaltıldı: dosyada gösterilemeyecek kadar çok değişen satır var."
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Al"
+          }
+        }
+      }
+    },
+    "Discard %lld Files…": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Discard %lld File…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Discard %lld Files…"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dosyadaki Değişiklikleri Geri Al…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dosyadaki Değişiklikleri Geri Al…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Discard %lld Lines": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Discard %lld Line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Discard %lld Lines"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Satırı Geri Al"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Satırı Geri Al"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Discard All Changes (Hard)…": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Değişiklikleri Geri Al (Hard)…"
+          }
+        }
+      }
+    },
+    "Discard Changes…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri Geri Al…"
+          }
+        }
+      }
+    },
+    "Discard Hunk": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hunk’ı Geri Al"
+          }
+        }
+      }
+    },
+    "Discard all changes and reset %@ to %@?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm değişiklikler geri alınıp %@ branch’i %@ commit’ine sıfırlansın mı?"
+          }
+        }
+      }
+    },
+    "Discard changes to %@?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosyasındaki değişiklikler geri alınsın mı?"
+          }
+        }
+      }
+    },
+    "Discard changes to %lld files?": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Discard changes to %lld file?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Discard changes to %lld files?"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyadaki değişiklikler geri alınsın mı?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyadaki değişiklikler geri alınsın mı?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İndir"
+          }
+        }
+      }
+    },
+    "Edit .ottoignore…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".ottoignore’u Düzenle…"
+          }
+        }
+      }
+    },
+    "Editor": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editör"
+          }
+        }
+      }
+    },
+    "Email": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-posta"
+          }
+        }
+      }
+    },
+    "Exit Full Screen": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tam Ekrandan Çık"
+          }
+        }
+      }
+    },
+    "Exit full screen (⌃⌘F)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tam ekrandan çık (⌃⌘F)"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genişletilmiş"
+          }
+        }
+      }
+    },
+    "Fetch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch"
+          }
+        }
+      }
+    },
+    "Fetch all remotes (⇧⌘F)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm remote’ları fetch’le (⇧⌘F)"
+          }
+        }
+      }
+    },
+    "Fetched": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch edildi"
+          }
+        }
+      }
+    },
+    "Fetching…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch ediliyor…"
+          }
+        }
+      }
+    },
+    "Filter Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch Filtrele"
+          }
+        }
+      }
+    },
+    "Filter branches, stashes and tags by name (⌥⌘F)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch, stash ve tag’leri ada göre filtrele (⌥⌘F)"
+          }
+        }
+      }
+    },
+    "Force Delete (unmerged)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zorla Sil (merge edilmemiş)"
+          }
+        }
+      }
+    },
+    "Force Push (with lease)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force Push (lease ile)"
+          }
+        }
+      }
+    },
+    "Force Remove (discards its changes)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zorla Kaldır (değişikliklerini atar)"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genel"
+          }
+        }
+      }
+    },
+    "Git": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git"
+          }
+        }
+      }
+    },
+    "Git identity": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git kimliği"
+          }
+        }
+      }
+    },
+    "Git identity and settings": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git kimliği ve ayarlar"
+          }
+        }
+      }
+    },
+    "Git name and email, remotes and settings": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git adı ve e-postası, remote’lar ve ayarlar"
+          }
+        }
+      }
+    },
+    "GitHub didn't answer. Check the connection and try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub yanıt vermedi. Bağlantını kontrol edip tekrar dene."
+          }
+        }
+      }
+    },
+    "History": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmiş"
+          }
+        }
+      }
+    },
+    "Install Claude Code or the Codex CLI to use AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI kullanmak için Claude Code veya Codex CLI kur"
+          }
+        }
+      }
+    },
+    "Installed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulu"
+          }
+        }
+      }
+    },
+    "It is deleted for everybody who uses %@. ⌥⌘Z can't undo this.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kullanan herkes için silinir. ⌥⌘Z bunu geri alamaz."
+          }
+        }
+      }
+    },
+    "It lies in the repository %@. Creating one here leaves your files as they are; they show up as changes to commit.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu klasör %@ reposunun içinde. Burada oluşturmak dosyalarına dokunmaz; commit’lenecek değişiklik olarak görünürler."
+          }
+        }
+      }
+    },
+    "Keep Changes Staged (Soft)": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri Stage’de Tut (Soft)"
+          }
+        }
+      }
+    },
+    "Keep Changes Unstaged (Mixed)": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri Stage’siz Tut (Mixed)"
+          }
+        }
+      }
+    },
+    "Keep large histories fast": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Büyük geçmişleri hızlı tut"
+          }
+        }
+      }
+    },
+    "Later": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonra"
+          }
+        }
+      }
+    },
+    "Layout": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerleşim"
+          }
+        }
+      }
+    },
+    "Like a cherry-pick of this file only; conflicts are left as markers": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca bu dosya için cherry-pick gibi; conflict’ler işaret olarak bırakılır"
+          }
+        }
+      }
+    },
+    "Line %u": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satır %u"
+          }
+        }
+      }
+    },
+    "Lines %u–%u": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satır %u–%u"
+          }
+        }
+      }
+    },
+    "Local": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel"
+          }
+        }
+      }
+    },
+    "Local Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel Branch’ler"
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konum"
+          }
+        }
+      }
+    },
+    "Mark Resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çözüldü Say"
+          }
+        }
+      }
+    },
+    "Merge %@ into %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ini %@ içine merge’le"
+          }
+        }
+      }
+    },
+    "Merge in progress": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge sürüyor"
+          }
+        }
+      }
+    },
+    "Message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taşı"
+          }
+        }
+      }
+    },
+    "Move %lld Files": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Move %lld File"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Move %lld Files"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı taşı"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı taşı"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ad"
+          }
+        }
+      }
+    },
+    "New Branch Here…": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buradan Yeni Branch…"
+          }
+        }
+      }
+    },
+    "New Branch from %@…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Üzerinden Yeni Branch…"
+          }
+        }
+      }
+    },
+    "New Branch…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni Branch…"
+          }
+        }
+      }
+    },
+    "New Worktree…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni Worktree…"
+          }
+        }
+      }
+    },
+    "Next Change": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki Değişiklik"
+          }
+        }
+      }
+    },
+    "Next change, then the next file (F7, ⌥⌘↓)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki değişiklik, sonra sonraki dosya (F7, ⌥⌘↓)"
+          }
+        }
+      }
+    },
+    "No branches match": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleşen branch yok"
+          }
+        }
+      }
+    },
+    "No email yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz e-posta yok"
+          }
+        }
+      }
+    },
+    "No file changes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosya değişikliği yok"
+          }
+        }
+      }
+    },
+    "No local changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel değişiklik yok"
+          }
+        }
+      }
+    },
+    "No name yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz ad yok"
+          }
+        }
+      }
+    },
+    "No textual changes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metin değişikliği yok"
+          }
+        }
+      }
+    },
+    "Nothing": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey"
+          }
+        }
+      }
+    },
+    "Nothing to undo": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri alınacak bir şey yok"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamam"
+          }
+        }
+      }
+    },
+    "On this Mac": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’te"
+          }
+        }
+      }
+    },
+    "Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto günde bir kez GitHub’dan son sürümü sorar. Başka bir şey gönderilmez. Otto ▸ Güncellemeleri Denetle… her durumda çalışır."
+          }
+        }
+      }
+    },
+    "One column, or old and new side by side": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tek sütun ya da eski ve yeni yan yana"
+          }
+        }
+      }
+    },
+    "Only for this repository": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca bu repo için"
+          }
+        }
+      }
+    },
+    "Only the first %lld lines are shown": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca ilk %lld satır gösteriliyor"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aç"
+          }
+        }
+      }
+    },
+    "Open files in": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyaları şununla aç"
+          }
+        }
+      }
+    },
+    "Open in Editor": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editörde Aç"
+          }
+        }
+      }
+    },
+    "Open in New Window": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni Pencerede Aç"
+          }
+        }
+      }
+    },
+    "Open in a new window": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni pencerede aç"
+          }
+        }
+      }
+    },
+    "Open in your editor (Settings ▸ Editor, or per repository in your profile)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editörde aç (Ayarlar ▸ Editör veya profilinden repo başına)"
+          }
+        }
+      }
+    },
+    "Open “%@”": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” Aç"
+          }
+        }
+      }
+    },
+    "Other…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer…"
+          }
+        }
+      }
+    },
+    "Otto %@ is available": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto %@ hazır"
+          }
+        }
+      }
+    },
+    "Otto %@ is available.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto %@ hazır."
+          }
+        }
+      }
+    },
+    "Otto is running without an app bundle, so it has no version to compare.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto uygulama paketi olmadan çalışıyor; karşılaştıracak bir sürümü yok."
+          }
+        }
+      }
+    },
+    "Otto is up to date.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto güncel."
+          }
+        }
+      }
+    },
+    "Otto runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto, zaten kullandığın CLI’ı kendi hesabınla çalıştırır. API anahtarı gerekmez, token okunmaz."
+          }
+        }
+      }
+    },
+    "Otto switches to %@ first. Each step can be undone with ⌥⌘Z.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto önce %@ branch’ine geçer. Her adım ⌥⌘Z ile geri alınabilir."
+          }
+        }
+      }
+    },
+    "Otto switches to %@ first. You have uncommitted changes: git refuses to switch if they would be overwritten. Each step can be undone with ⌥⌘Z.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto önce %@ branch’ine geçer. Commit’lenmemiş değişikliklerin var: ezilecekse git geçişi reddeder. Her adım ⌥⌘Z ile geri alınabilir."
+          }
+        }
+      }
+    },
+    "Parent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent"
+          }
+        }
+      }
+    },
+    "Parents": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent’lar"
+          }
+        }
+      }
+    },
+    "Performance": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performans"
+          }
+        }
+      }
+    },
+    "Picking a file or typing a commit message gives the code the room; clicking the history brings it back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosya seçmek veya commit mesajı yazmak koda yer açar; geçmişe tıklamak geri getirir."
+          }
+        }
+      }
+    },
+    "Pop": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pop"
+          }
+        }
+      }
+    },
+    "Prepare AI proposals for every conflicted file; review each file, then Resolve File": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict’li her dosya için AI önerisi hazırla; her dosyayı incele, sonra Dosyayı Çöz"
+          }
+        }
+      }
+    },
+    "Previous Change": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki Değişiklik"
+          }
+        }
+      }
+    },
+    "Previous change, then the file before (⇧F7, ⌥⌘↑)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki değişiklik, sonra önceki dosya (⇧F7, ⌥⌘↑)"
+          }
+        }
+      }
+    },
+    "Privacy": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gizlilik"
+          }
+        }
+      }
+    },
+    "Profile": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil"
+          }
+        }
+      }
+    },
+    "Pull": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull"
+          }
+        }
+      }
+    },
+    "Pull the current branch (⇧⌘L)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mevcut branch’i pull’la (⇧⌘L)"
+          }
+        }
+      }
+    },
+    "Pulled": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull edildi"
+          }
+        }
+      }
+    },
+    "Pulling…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull ediliyor…"
+          }
+        }
+      }
+    },
+    "Push": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push"
+          }
+        }
+      }
+    },
+    "Push the current branch (⇧⌘P)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mevcut branch’i push’la (⇧⌘P)"
+          }
+        }
+      }
+    },
+    "Pushed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push edildi"
+          }
+        }
+      }
+    },
+    "Pushes the new name, then deletes the old one for everybody who uses it. Open pull requests from it may be closed. ⌥⌘Z can't undo this.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni adı push’lar, sonra eskisini onu kullanan herkes için siler. Ondan açılan pull request’ler kapanabilir. ⌥⌘Z bunu geri alamaz."
+          }
+        }
+      }
+    },
+    "Pushing…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push ediliyor…"
+          }
+        }
+      }
+    },
+    "Rebase %@ onto %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ini %@ üzerine rebase’le"
+          }
+        }
+      }
+    },
+    "Rebase in progress": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase sürüyor"
+          }
+        }
+      }
+    },
+    "Remotes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote’lar"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldır"
+          }
+        }
+      }
+    },
+    "Remove %@ (⌥⌘Z adds it back)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ remote’unu kaldır (⌥⌘Z geri ekler)"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Adlandır"
+          }
+        }
+      }
+    },
+    "Rename %@ too": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ remote’unu da yeniden adlandır"
+          }
+        }
+      }
+    },
+    "Renamed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden adlandırıldı"
+          }
+        }
+      }
+    },
+    "Rename…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Adlandır…"
+          }
+        }
+      }
+    },
+    "Renaming…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden adlandırılıyor…"
+          }
+        }
+      }
+    },
+    "Replace the last commit; its message is filled in": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son commit’in yerini alır; mesajı hazır gelir"
+          }
+        }
+      }
+    },
+    "Repository": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo"
+          }
+        }
+      }
+    },
+    "Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İstekler boş bir klasörde çalışır. Claude Code’a araç verilmez, başka bir şey okuyamaz. Codex dosyaları değiştiremez ama salt okunur sandbox’ı yine de okuyabilir."
+          }
+        }
+      }
+    },
+    "Reset %@ to Here": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Branch’ini Buraya Sıfırla"
+          }
+        }
+      }
+    },
+    "Reset and Discard": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıfırla ve Geri Al"
+          }
+        }
+      }
+    },
+    "Reset to Here": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buraya Sıfırla"
+          }
+        }
+      }
+    },
+    "Resolve All with %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü %@ ile Çöz"
+          }
+        }
+      }
+    },
+    "Resolve File": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyayı Çöz"
+          }
+        }
+      }
+    },
+    "Resolve with %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ile Çöz"
+          }
+        }
+      }
+    },
+    "Resolve with AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI ile Çöz"
+          }
+        }
+      }
+    },
+    "Restore File as of This Commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyayı Bu Commit’teki Haline Döndür"
+          }
+        }
+      }
+    },
+    "Restore working tree to…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışma dizinini şuna döndür…"
+          }
+        }
+      }
+    },
+    "Result": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç"
+          }
+        }
+      }
+    },
+    "Reveal in Finder": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder’da Göster"
+          }
+        }
+      }
+    },
+    "Revert in progress": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert sürüyor"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydet"
+          }
+        }
+      }
+    },
+    "Select a file": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir dosya seç"
+          }
+        }
+      }
+    },
+    "Set all changes aside for later (⇧⌘S)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm değişiklikleri sonrası için kenara ayır (⇧⌘S)"
+          }
+        }
+      }
+    },
+    "Set your name": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adını belirle"
+          }
+        }
+      }
+    },
+    "Sets %@ aside. Find it under Stashes in the sidebar.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosyasını kenara ayırır. Kenar çubuğunda Stash’ler altında bulursun."
+          }
+        }
+      }
+    },
+    "Sets all changes aside, staged and new files included. Find them under Stashes in the sidebar.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm değişiklikleri, stage’lenmiş ve yeni dosyalar dahil, kenara ayırır. Kenar çubuğunda Stash’ler altında bulursun."
+          }
+        }
+      }
+    },
+    "Show Full Change": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişikliğin Tamamını Göster"
+          }
+        }
+      }
+    },
+    "Show all branches (Esc)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm branch’leri göster (Esc)"
+          }
+        }
+      }
+    },
+    "Shrink the history while reading a diff": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diff okurken geçmişi küçült"
+          }
+        }
+      }
+    },
+    "Skip This Version": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Sürümü Atla"
+          }
+        }
+      }
+    },
+    "Snapshot the working tree before letting an agent loose (⇧⌘K)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajanı salmadan önce çalışma dizininin anlık görüntüsünü al (⇧⌘K)"
+          }
+        }
+      }
+    },
+    "Split": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split"
+          }
+        }
+      }
+    },
+    "Stage": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage’le"
+          }
+        }
+      }
+    },
+    "Stage %lld Files": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stage %lld File"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stage %lld Files"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı stage’le"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı stage’le"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Stage %lld Lines": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stage %lld Line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stage %lld Lines"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Satırı Stage’le"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Satırı Stage’le"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Stage All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Stage’le"
+          }
+        }
+      }
+    },
+    "Stage Hunk": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hunk’ı Stage’le"
+          }
+        }
+      }
+    },
+    "Stage some changes first, then ask for a message.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce bazı değişiklikleri stage’le, sonra mesaj iste."
+          }
+        }
+      }
+    },
+    "Staged": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage’lenmiş"
+          }
+        }
+      }
+    },
+    "Starts at %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlangıç: %@"
+          }
+        }
+      }
+    },
+    "Stash": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash"
+          }
+        }
+      }
+    },
+    "Stash %lld Files…": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stash %lld File…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stash %lld Files…"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dosyayı Stash’le…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dosyayı Stash’le…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Stash This File…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Dosyayı Stash’le…"
+          }
+        }
+      }
+    },
+    "Stashed %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’lendi: %@"
+          }
+        }
+      }
+    },
+    "Stashed %@ on %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’lendi: %@, %@ üzerinde"
+          }
+        }
+      }
+    },
+    "Stashes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’ler"
+          }
+        }
+      }
+    },
+    "Suggest a message for the staged changes with %@ (⌥⌘G)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage’lenmiş değişiklikler için %@ ile mesaj öner (⌥⌘G)"
+          }
+        }
+      }
+    },
+    "Suggest with %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ile Öner"
+          }
+        }
+      }
+    },
+    "Summary": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özet"
+          }
+        }
+      }
+    },
+    "Switch to": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geç"
+          }
+        }
+      }
+    },
+    "Switch to the new branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni branch’e geç"
+          }
+        }
+      }
+    },
+    "Tags": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag’ler"
+          }
+        }
+      }
+    },
+    "Take %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al: %@"
+          }
+        }
+      }
+    },
+    "The %lld staged files in the selection are left as they are. A checkpoint is taken first, and ⌥⌘Z brings the changes back.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld staged file in the selection is left as it is. A checkpoint is taken first, and ⌥⌘Z brings the changes back."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld staged files in the selection are left as they are. A checkpoint is taken first, and ⌥⌘Z brings the changes back."
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Seçimdeki %lld stage’lenmiş dosyaya dokunulmaz. Önce bir checkpoint alınır, ⌥⌘Z değişiklikleri geri getirir."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Seçimdeki %lld stage’lenmiş dosyaya dokunulmaz. Önce bir checkpoint alınır, ⌥⌘Z değişiklikleri geri getirir."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The upstream branch was deleted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upstream branch silindi"
+          }
+        }
+      }
+    },
+    "This repository": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repo"
+          }
+        }
+      }
+    },
+    "Turn AI off for a repository: Repository ▸ Allow AI in This Repository.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI’yı bir repo için kapat: Repo ▸ Bu Repoda AI’ya İzin Ver."
+          }
+        }
+      }
+    },
+    "URL": {
+      "shouldTranslate": false
+    },
+    "Uncommitted changes (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenmemiş değişiklikler (%lld)"
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Al"
+          }
+        }
+      }
+    },
+    "Undo %@ (⌥⌘Z)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ işlemini geri al (⌥⌘Z)"
+          }
+        }
+      }
+    },
+    "Unified": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified"
+          }
+        }
+      }
+    },
+    "Unstage": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage’den Çıkar"
+          }
+        }
+      }
+    },
+    "Unstage %lld Files": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Unstage %lld File"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Unstage %lld Files"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı stage’den çıkar"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyayı stage’den çıkar"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Unstage %lld Lines": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Unstage %lld Line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Unstage %lld Lines"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Satırı Stage’den Çıkar"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Satırı Stage’den Çıkar"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Unstage All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Stage’den Çıkar"
+          }
+        }
+      }
+    },
+    "Unstage Hunk": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hunk’ı Stage’den Çıkar"
+          }
+        }
+      }
+    },
+    "Unstaged": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage’lenmemiş"
+          }
+        }
+      }
+    },
+    "Update: Copy “%@”": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncelle: “%@” Kopyala"
+          }
+        }
+      }
+    },
+    "Update: Open Download Page": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncelle: İndirme Sayfasını Aç"
+          }
+        }
+      }
+    },
+    "Updates": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncellemeler"
+          }
+        }
+      }
+    },
+    "Updates aren't checked in a development build.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geliştirme sürümünde güncellemeler denetlenmez."
+          }
+        }
+      }
+    },
+    "Use": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullan"
+          }
+        }
+      }
+    },
+    "Use %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullan: %@"
+          }
+        }
+      }
+    },
+    "Use AI Proposal": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Önerisini Kullan"
+          }
+        }
+      }
+    },
+    "Use our whole version of the file": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyanın bizim sürümünün tamamını kullan"
+          }
+        }
+      }
+    },
+    "Use their whole version of the file": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyanın onların sürümünün tamamını kullan"
+          }
+        }
+      }
+    },
+    "Welcome to Otto": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto’ya hoş geldin"
+          }
+        }
+      }
+    },
+    "What is never sent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiç gönderilmeyenler"
+          }
+        }
+      }
+    },
+    "What is sent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönderilenler"
+          }
+        }
+      }
+    },
+    "What's New": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yenilikler"
+          }
+        }
+      }
+    },
+    "Working tree": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışma dizini"
+          }
+        }
+      }
+    },
+    "Working tree clean": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışma dizini temiz"
+          }
+        }
+      }
+    },
+    "Working tree on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde çalışma dizini"
+          }
+        }
+      }
+    },
+    "Worktrees": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree’ler"
+          }
+        }
+      }
+    },
+    "Worktrees: one checkout per parallel task, e.g. one per agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree’ler: paralel görev başına bir checkout, örn. ajan başına bir tane"
+          }
+        }
+      }
+    },
+    "Wrap long lines": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzun satırları kaydır"
+          }
+        }
+      }
+    },
+    "Writes git's commit-graph in the background when it is missing or a day old.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eksik ya da bir günlükse git’in commit-graph’ını arka planda yazar."
+          }
+        }
+      }
+    },
+    "Writing a commit message…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit mesajı yazılıyor…"
+          }
+        }
+      }
+    },
+    "You have %@, the newest version.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sürümünü kullanıyorsun, en yenisi bu."
+          }
+        }
+      }
+    },
+    "You have %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sürümünü kullanıyorsun."
+          }
+        }
+      }
+    },
+    "ada@example.com": {
+      "shouldTranslate": false
+    },
+    "agent/fix-login": {
+      "shouldTranslate": false
+    },
+    "detached %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "detached %@"
+          }
+        }
+      }
+    },
+    "feature/my-change": {
+      "shouldTranslate": false
+    },
+    "gone": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "silindi"
+          }
+        }
+      }
+    },
+    "into %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içine"
+          }
+        }
+      }
+    },
+    "main worktree": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ana worktree"
+          }
+        }
+      }
+    },
+    "none found": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bulunamadı"
+          }
+        }
+      }
+    },
+    "or drop one here. Without a repository in it, Otto can create one.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ya da buraya bırak. İçinde repo yoksa Otto bir tane oluşturabilir."
+          }
+        }
+      }
+    },
+    "origin": {
+      "shouldTranslate": false
+    },
+    "ours": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bizimki"
+          }
+        }
+      }
+    },
+    "the remote": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "remote"
+          }
+        }
+      }
+    },
+    "theirs": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "onlarınki"
+          }
+        }
+      }
+    },
+    "truncated": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kısaltıldı"
+          }
+        }
+      }
+    },
+    "“%@” has no Git repository of its own": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” klasörünün kendi Git reposu yok"
+          }
+        }
+      }
+    },
+    "−%lld": {
+      "shouldTranslate": false
+    },
+    "−%u": {
+      "shouldTranslate": false
+    },
+    "⌘↩": {
+      "shouldTranslate": false
+    },
+    "⌥⌘Z undoes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥⌘Z geri alır"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
