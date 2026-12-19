@@ -134,18 +134,18 @@ final class Updater {
     /// App menu ▸ Check for Updates…: always answers.
     func checkNow() async {
         guard let current else {
-            return alert("Updates aren't checked in a development build.", "Otto is running without an app bundle, so it has no version to compare.")
+            return alert(String(localized: "Updates aren't checked in a development build."), String(localized: "Otto is running without an app bundle, so it has no version to compare."))
         }
         do {
             if let release = try await fetch(skipped: nil) {
                 UserDefaults.standard.removeObject(forKey: Self.skipKey) // asked for it, so it is wanted
                 remember(release)
                 let a = NSAlert()
-                a.messageText = "Otto \(release.tag.trimmingPrefix("v")) is available."
-                a.informativeText = "You have \(current.text)."
-                a.addButton(withTitle: homebrew ? "Copy Update Command" : "Download")
-                a.addButton(withTitle: "What's New")
-                a.addButton(withTitle: "Later")
+                a.messageText = String(localized: "Otto \(String(release.tag.trimmingPrefix("v"))) is available.")
+                a.informativeText = String(localized: "You have \(current.text).")
+                a.addButton(withTitle: homebrew ? String(localized: "Copy Update Command") : String(localized: "Download"))
+                a.addButton(withTitle: String(localized: "What's New"))
+                a.addButton(withTitle: String(localized: "Later"))
                 switch a.runModal() {
                 case .alertFirstButtonReturn: update()
                 case .alertSecondButtonReturn: NSWorkspace.shared.open(release.url)
@@ -153,10 +153,10 @@ final class Updater {
                 }
             } else {
                 remember(nil)
-                alert("Otto is up to date.", "You have \(current.text), the newest version.")
+                alert(String(localized: "Otto is up to date."), String(localized: "You have \(current.text), the newest version."))
             }
         } catch {
-            alert("Couldn't check for updates.", "GitHub didn't answer. Check the connection and try again.")
+            alert(String(localized: "Couldn't check for updates."), String(localized: "GitHub didn't answer. Check the connection and try again."))
         }
     }
 

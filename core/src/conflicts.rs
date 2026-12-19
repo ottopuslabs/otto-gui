@@ -191,13 +191,13 @@ fn is_unmerged(dir: &Path, path: &str) -> Result<Vec<u8>, CoreError> {
     let mut stages: Vec<u8> = listed.lines().filter_map(|l| l.split_whitespace().nth(2)?.parse().ok()).collect();
     stages.dedup();
     if stages.is_empty() {
-        return Err(CoreError::Git { msg: format!("{path} has no conflict to resolve") });
+        return Err(CoreError::coded("no_conflict", &[path], format!("{path} has no conflict to resolve")));
     }
     Ok(stages)
 }
 
 fn in_progress(git_dir: &Path) -> Result<OperationKind, CoreError> {
-    operation(git_dir).ok_or_else(|| CoreError::Git { msg: "No merge or rebase in progress".into() })
+    operation(git_dir).ok_or_else(|| CoreError::coded("no_operation", &[], "No merge or rebase in progress"))
 }
 
 #[uniffi::export]
@@ -221,7 +221,7 @@ impl RepoHandle {
     /// keeps every other byte, and marks the file resolved. Undo brings the conflict back.
     pub fn resolve_regions(&self, path: String, resolutions: Vec<String>) -> Result<(), CoreError> {
         if resolutions.iter().any(|r| has_markers(r)) {
-            return Err(CoreError::Git { msg: "A resolution still contains conflict markers".into() });
+            return Err(CoreError::coded("resolution_markers", &[], "A resolution still contains conflict markers"));
         }
         let kind = operation(&self.git_dir_path());
         self.mutate(&format!("Resolve {path}"), |dir| {
@@ -262,7 +262,7 @@ impl RepoHandle {
             if dir.join(&path).exists() {
                 let text = std::fs::read_to_string(dir.join(&path)).unwrap_or_default();
                 if has_markers(&text) {
-                    return Err(CoreError::Git { msg: format!("{path} still has conflict markers") });
+                    return Err(CoreError::coded("still_markers", &[&path], format!("{path} still has conflict markers")));
                 }
             }
             git_write(dir, &["add", "-A", "--", &path], None)?;
@@ -300,7 +300,7 @@ impl RepoHandle {
         let kind = in_progress(&git_dir)?;
         self.mutate(&format!("Continue {}", verb(kind)), |dir| {
             if !conflicted(dir)?.is_empty() {
-                return Err(CoreError::Git { msg: "Resolve all conflicts first".into() });
+                return Err(CoreError::coded("resolve_all_first", &[], "Resolve all conflicts first"));
             }
             let before = match kind {
                 // The branch tip before the rebase started: undo goes all the way back.
@@ -346,7 +346,7 @@ pub(crate) fn conflicts_are_fine(dir: &Path, result: Result<String, CoreError>) 
 /// conflicts_are_fine() would take for its own.
 pub(crate) fn none_in_progress(git_dir: &Path) -> Result<(), CoreError> {
     match operation(git_dir) {
-        Some(kind) => Err(CoreError::Git { msg: format!("Finish or abort the {} in progress first", verb(kind)) }),
+        Some(kind) => Err(CoreError::coded("finish_first", &[verb(kind)], format!("Finish or abort the {} in progress first", verb(kind)))),
         None => Ok(()),
     }
 }

@@ -40,13 +40,14 @@ struct DetailPane: View {
                             askDiscard(model.targets(for: nil))
                             return .handled
                         }
-                        .confirmationDialog(confirmDiscard.rows.count == 1 ? "Discard changes to \(confirmDiscard.rows[0].path)?"
-                                                                           : "Discard changes to \(confirmDiscard.rows.count) files?",
+                        .confirmationDialog(confirmDiscard.rows.count == 1 ? String(localized: "Discard changes to \(confirmDiscard.rows[0].path)?")
+                                                                           : String(localized: "Discard changes to \(confirmDiscard.rows.count) files?"),
                                             isPresented: Binding(get: { !confirmDiscard.rows.isEmpty }, set: { if !$0 { confirmDiscard = ([], 0) } })) {
                             Button("Discard", role: .destructive) { model.discard(confirmDiscard.rows) }
                         } message: {
-                            Text((confirmDiscard.skipped > 0 ? "The \(confirmDiscard.skipped) staged files in the selection are left as they are. " : "")
-                                 + "A checkpoint is taken first, and ⌥⌘Z brings the changes back.")
+                            Text(confirmDiscard.skipped > 0
+                                 ? "The \(confirmDiscard.skipped) staged files in the selection are left as they are. A checkpoint is taken first, and ⌥⌘Z brings the changes back."
+                                 : "A checkpoint is taken first, and ⌥⌘Z brings the changes back.")
                         }
                         Divider()
                         CommitBox(model: model)
@@ -171,27 +172,29 @@ struct DetailPane: View {
         confirmDiscard = (unstaged, rows.count - unstaged.count)
     }
 
-    @ViewBuilder private func section(_ title: String, _ rows: [ChangeRow]) -> some View {
+    @ViewBuilder private func section(_ title: LocalizedStringKey, _ rows: [ChangeRow]) -> some View {
         if !rows.isEmpty {
             let staged = rows[0].staged
             Section {
                 ForEach(rows, id: \.self) { row in
                     FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed,
-                            action: (staged ? "Unstage" : "Stage", staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
+                            action: (staged ? String(localized: "Unstage") : String(localized: "Stage"), staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
                         .tag(RepoModel.Pick(row))
                         .contextMenu {
                             // On a picked file the menu is for the whole selection, else for this file only.
                             let all = model.targets(for: row)
                             let n = all.count
                             let sides = Set(all.map(\.staged))
-                            let verb = sides == [true] ? "Unstage" : sides == [false] ? "Stage" : "Move"
-                            Button(n == 1 ? verb : "\(verb) \(n) Files") { model.toggleStage(all) }
-                            Button(n == 1 ? "Stash This File…" : "Stash \(n) Files…") { model.stash(all) }
+                            let toggle = sides == [true] ? (n == 1 ? String(localized: "Unstage") : String(localized: "Unstage \(n) Files"))
+                                : sides == [false] ? (n == 1 ? String(localized: "Stage") : String(localized: "Stage \(n) Files"))
+                                : (n == 1 ? String(localized: "Move") : String(localized: "Move \(n) Files"))
+                            Button(toggle) { model.toggleStage(all) }
+                            Button(n == 1 ? String(localized: "Stash This File…") : String(localized: "Stash \(n) Files…")) { model.stash(all) }
                                 .disabled(all.contains { $0.kind == .conflicted })
                             if sides.contains(false) {
                                 Divider()
                                 let m = all.filter { !$0.staged }.count
-                                Button(m == 1 ? "Discard Changes…" : "Discard \(m) Files…", role: .destructive) { askDiscard(all) }
+                                Button(m == 1 ? String(localized: "Discard Changes…") : String(localized: "Discard \(m) Files…"), role: .destructive) { askDiscard(all) }
                             }
                         }
                         .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleStage(row) })
@@ -201,7 +204,7 @@ struct DetailPane: View {
                     Text(title)
                     Text("\(rows.count)").foregroundStyle(.secondary)
                     Spacer()
-                    Button(staged ? "Unstage All" : "Stage All") { model.stageAll(rows, staged: staged) }
+                    Button(staged ? String(localized: "Unstage All") : String(localized: "Stage All")) { model.stageAll(rows, staged: staged) }
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                 }
@@ -218,7 +221,7 @@ struct FileRow: View {
     let added: UInt32?
     let removed: UInt32?
     /// Shown instead of the line counts while the pointer is over the row: (title, symbol, run).
-    var action: (String, String, () -> Void)?
+    var action: (String, String, () -> Void)? // title is already localized
     @State private var hovering = false
 
     var body: some View {
@@ -301,7 +304,7 @@ struct CommitHeader: View {
                     }
                     if !commit.parents.isEmpty {
                         GridRow {
-                            Text(commit.parents.count > 1 ? "Parents" : "Parent").foregroundStyle(.secondary)
+                            Text(commit.parents.count > 1 ? String(localized: "Parents") : String(localized: "Parent")).foregroundStyle(.secondary)
                             HStack(spacing: 6) {
                                 ForEach(commit.parents, id: \.self) { p in
                                     Button(String(p.prefix(8))) { model.reveal(p) }

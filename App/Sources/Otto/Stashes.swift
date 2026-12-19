@@ -54,8 +54,9 @@ struct StashHeader: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(stash.message).font(.headline).textSelection(.enabled)
-                Text("Stashed \(Date(timeIntervalSince1970: TimeInterval(stash.time)).formatted(.relative(presentation: .named)))"
-                    + (stash.branch.isEmpty ? "" : " on \(stash.branch)"))
+                Text(stash.branch.isEmpty
+                     ? "Stashed \(Date(timeIntervalSince1970: TimeInterval(stash.time)).formatted(.relative(presentation: .named)))"
+                     : "Stashed \(Date(timeIntervalSince1970: TimeInterval(stash.time)).formatted(.relative(presentation: .named))) on \(stash.branch)")
                     .font(.callout).foregroundStyle(.secondary)
             }
             HStack { StashActions(model: model, id: stash.id) }
@@ -77,16 +78,16 @@ struct StashSheet: View {
     /// would be the last commit's subject, the same for every stash made on it.
     private var what: String {
         let files = paths.isEmpty ? Set(model.rows.map(\.path)).sorted() : paths
-        guard let first = files.first else { return "Nothing" }
+        guard let first = files.first else { return String(localized: "Nothing") }
         let name = URL(fileURLWithPath: first).lastPathComponent
-        return files.count == 1 ? name : "\(name) and \(files.count - 1) more"
+        return files.count == 1 ? name : String(localized: "\(name) and \(files.count - 1) more")
     }
 
     var body: some View {
         Form {
             TextField("Message", text: $message, prompt: Text(what))
-            Text(paths.isEmpty ? "Sets all changes aside, staged and new files included. Find them under Stashes in the sidebar."
-                              : "Sets \(what) aside. Find it under Stashes in the sidebar.")
+            Text(paths.isEmpty ? String(localized: "Sets all changes aside, staged and new files included. Find them under Stashes in the sidebar.")
+                              : String(localized: "Sets \(what) aside. Find it under Stashes in the sidebar."))
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)

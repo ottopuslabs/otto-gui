@@ -67,7 +67,7 @@ impl RepoHandle {
         let git_dir = self.git_dir_path();
         let entry = oplog::last(&git_dir)
             .filter(|e| !e.undo.is_empty())
-            .ok_or_else(|| CoreError::Git { msg: "Nothing to undo".into() })?;
+            .ok_or_else(|| CoreError::coded("nothing_to_undo", &[], "Nothing to undo"))?;
         let dir = self.workdir_path()?;
         if let Some(left) = entry.head.as_ref().filter(|_| entry.undo.iter().any(|c| needs_head(c))) {
             let now = current_head(&dir)?;

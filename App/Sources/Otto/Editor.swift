@@ -36,14 +36,14 @@ enum Editor {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Choose"
+        panel.prompt = String(localized: "Choose")
         return panel.runModal() == .OK ? panel.url?.path : nil
     }
 }
 
 /// Installed editors, plus "Other…" for any app.
 struct EditorPicker: View {
-    let title: String
+    let title: LocalizedStringKey
     /// What the empty choice means here.
     let fallback: String
     @Binding var app: String

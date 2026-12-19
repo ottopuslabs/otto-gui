@@ -153,7 +153,7 @@ struct BranchList: View {
             } icon: {
                 RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
             }
-            .help(b.isHead ? "\(b.name) (checked out)" : b.name)
+            .help(b.isHead ? String(localized: "\(b.name) (checked out)") : b.name)
             Spacer()
             if b.gone {
                 Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
@@ -162,7 +162,7 @@ struct BranchList: View {
                     .font(.caption.monospacedDigit())
                     .padding(.horizontal, 5)
                     .background(.quaternary, in: Capsule())
-                    .help("Commits ahead of / behind \(b.upstream ?? "upstream")")
+                    .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
             }
         }
         .contentShape(Rectangle())
@@ -216,9 +216,10 @@ struct BranchList: View {
     private var dropTitle: String { drop.map { "\($0.source) → \($0.target)" } ?? "" }
 
     private var dropMessage: String {
-        guard let drop, drop.target != model.branch else { return "Both steps can be undone with ⌥⌘Z." }
-        let dirty = model.rows.isEmpty ? "" : " You have uncommitted changes: git refuses to switch if they would be overwritten."
-        return "Otto switches to \(drop.target) first.\(dirty) Each step can be undone with ⌥⌘Z."
+        guard let drop, drop.target != model.branch else { return String(localized: "Both steps can be undone with ⌥⌘Z.") }
+        return model.rows.isEmpty
+            ? String(localized: "Otto switches to \(drop.target) first. Each step can be undone with ⌥⌘Z.")
+            : String(localized: "Otto switches to \(drop.target) first. You have uncommitted changes: git refuses to switch if they would be overwritten. Each step can be undone with ⌥⌘Z.")
     }
 
     /// Switches to `target` when it isn't checked out, then runs `work` (merge or rebase) there.
@@ -283,7 +284,7 @@ private struct RefRows<Ref, Content: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(row.open ? "Open" : "Closed")
+        .accessibilityValue(row.open ? Text("Expanded") : Text("Collapsed"))
     }
 }
 
@@ -303,7 +304,7 @@ struct BranchMenu: View {
             }
             Button("New Branch…", action: newBranch)
         } label: {
-            Label(model.branch.isEmpty ? "Branch" : model.branch, systemImage: "arrow.triangle.branch")
+            Label(model.branch.isEmpty ? String(localized: "Branch") : model.branch, systemImage: "arrow.triangle.branch")
                 .labelStyle(.titleAndIcon)
         }
         .help("Current branch")
@@ -373,7 +374,7 @@ struct RenameBranchSheet: View {
                     let work: @Sendable (RepoHandle) throws -> Void = { [branch, remote] in
                         try $0.renameBranch(name: branch.name, newName: new, remote: remote)
                     }
-                    if remote { model.sync("Renaming…", work) } else { model.perform(work) }
+                    if remote { model.sync("Renaming…", done: "Renamed", work) } else { model.perform(work) }
                     dismiss()
                 }
                 .disabled(new.isEmpty || new == branch.name || (remote && model.busy != nil))
@@ -388,8 +389,8 @@ struct DeleteBranchDialog: ViewModifier {
 
     private var title: String {
         guard let (b, _) = model.deleting else { return "" }
-        guard let remote = b.remoteName else { return "Delete \(b.name)?" }
-        return "Delete \(b.name.dropFirst(remote.count + 1)) on \(remote)?"
+        guard let remote = b.remoteName else { return String(localized: "Delete \(b.name)?") }
+        return String(localized: "Delete \(String(b.name.dropFirst(remote.count + 1))) on \(remote)?")
     }
 
     func body(content: Content) -> some View {
@@ -397,14 +398,14 @@ struct DeleteBranchDialog: ViewModifier {
             if let (b, force) = model.deleting {
                 if let remote = b.remoteName {
                     Button("Delete on \(remote)", role: .destructive) {
-                        model.sync("Deleting…") { try $0.deleteRemoteBranch(name: b.name) }
+                        model.sync("Deleting…", done: "Deleted") { try $0.deleteRemoteBranch(name: b.name) }
                     }
                 } else if let upstream = model.published(b) {
                     Button("Delete \(b.name) Only", role: .destructive) {
                         model.perform { try $0.deleteBranch(name: b.name, force: force) }
                     }
                     Button("Delete \(b.name) and \(upstream.name)", role: .destructive) {
-                        model.sync("Deleting…") { try $0.deleteBranchAndUpstream(name: b.name, force: force) }
+                        model.sync("Deleting…", done: "Deleted") { try $0.deleteBranchAndUpstream(name: b.name, force: force) }
                     }
                     .disabled(model.busy != nil)
                 }
@@ -414,7 +415,7 @@ struct DeleteBranchDialog: ViewModifier {
                 if let remote = b.remoteName {
                     Text("It is deleted for everybody who uses \(remote). ⌥⌘Z can't undo this.")
                 } else if let upstream = model.published(b) {
-                    Text("\(upstream.name) is deleted for everybody who uses \(upstream.remoteName ?? "it"). ⌥⌘Z brings back \(b.name), but not \(upstream.name).")
+                    Text("\(upstream.name) is deleted for everybody who uses \(upstream.remoteName ?? String(localized: "the remote")). ⌥⌘Z brings back \(b.name), but not \(upstream.name).")
                 }
             }
         }

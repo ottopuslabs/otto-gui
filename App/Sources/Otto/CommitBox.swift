@@ -18,9 +18,8 @@ struct CommitBox: View {
     }
     private var canCommit: Bool { amend || (hasStaged && !summary.trimmingCharacters(in: .whitespaces).isEmpty) }
     private var title: String {
-        if amend { return "Amend Last Commit" }
-        let files = staged == 1 ? "1 File" : "\(staged) Files"
-        return model.branch.isEmpty ? "Commit \(files)" : "Commit \(files) to \(model.branch)"
+        if amend { return String(localized: "Amend Last Commit") }
+        return model.branch.isEmpty ? String(localized: "Commit \(staged) Files") : String(localized: "Commit \(staged) Files to \(model.branch)")
     }
 
     var body: some View {
@@ -134,7 +133,7 @@ struct CommitBox: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help(model.aiBlocker ?? "Suggest a message for the staged changes with \(model.preferredAgent?.name ?? "AI") (⌥⌘G)")
+            .help(model.aiBlocker ?? String(localized: "Suggest a message for the staged changes with \(model.preferredAgent?.name ?? "AI") (⌥⌘G)"))
             // Not on the Menu: a shortcut there doesn't reach its primary action.
             .background { Button("") { suggest(nil) }.keyboardShortcut("g", modifiers: [.command, .option]).hidden() }
         }
@@ -142,6 +141,6 @@ struct CommitBox: View {
 
     /// Never silent: nothing staged or AI unavailable is said in an alert.
     private func suggest(_ agent: AgentKind?) {
-        if !hasStaged { model.alert = "Stage some changes first, then ask for a message." } else { model.suggestMessage(with: agent) }
+        if !hasStaged { model.alert = String(localized: "Stage some changes first, then ask for a message.") } else { model.suggestMessage(with: agent) }
     }
 }

@@ -209,13 +209,13 @@ struct AddRepository: View {
             }
             Button("Create Repository in “\(plain?.lastPathComponent ?? "")”") { if let plain { create(in: plain) } }
         } message: {
-            Text((outer.map { "It lies in the repository \(Repositories.short($0)). " } ?? "")
-                + "Creating one here leaves your files as they are; they show up as changes to commit.")
+            Text(outer.map { "It lies in the repository \(Repositories.short($0)). Creating one here leaves your files as they are; they show up as changes to commit." }
+                ?? "Creating one here leaves your files as they are; they show up as changes to commit.")
         }
     }
 
     private var folder: some View {
-        Button { if let url = Self.choose("Open") { add(url) } } label: {
+        Button { if let url = Self.choose(String(localized: "Open")) { add(url) } } label: {
             HStack(spacing: 14) {
                 Image(systemName: "folder.badge.plus").font(.system(size: 26, weight: .light))
                 VStack(alignment: .leading, spacing: 2) {
@@ -253,7 +253,7 @@ struct AddRepository: View {
             }
             HStack(spacing: 4) {
                 Text("into \(Repositories.short(parent))").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Button("Change…") { if let url = Self.choose("Clone Here") { parent = url.path } }
+                Button("Change…") { if let url = Self.choose(String(localized: "Clone Here")) { parent = url.path } }
                     .buttonStyle(.link)
             }
             .font(.callout)

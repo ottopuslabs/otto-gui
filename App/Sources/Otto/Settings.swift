@@ -23,7 +23,7 @@ struct SettingsView: View {
                     }
                     LabeledContent("Installed") {
                         if let found {
-                            Text(found.isEmpty ? "none found" : found.map(\.name).joined(separator: ", "))
+                            Text(found.isEmpty ? String(localized: "none found") : found.map(\.name).joined(separator: ", "))
                                 .foregroundStyle(found.isEmpty ? .orange : .secondary)
                         } else {
                             ProgressView().controlSize(.small)
@@ -33,7 +33,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Editor") {
-                    EditorPicker(title: "Open files in", fallback: "Automatic (by file type)", app: $editor)
+                    EditorPicker(title: "Open files in", fallback: String(localized: "Automatic (by file type)"), app: $editor)
                     Text("A repository can use another one: click your name at the bottom of the sidebar.")
                         .font(.caption).foregroundStyle(.secondary)
                 }

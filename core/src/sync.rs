@@ -46,7 +46,7 @@ impl RepoHandle {
             let has_upstream = git(dir, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], &[]).is_ok();
             let remotes = git(dir, &["remote"], &[])?;
             let remote = match remotes.lines().collect::<Vec<_>>()[..] {
-                [] => return Err(CoreError::Git { msg: "This repository has no remote to push to".into() }),
+                [] => return Err(CoreError::coded("no_remote", &[], "This repository has no remote to push to")),
                 [only] => only.to_string(),
                 _ => "origin".to_string(),
             };
