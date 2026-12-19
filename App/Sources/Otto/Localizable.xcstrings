@@ -1419,7 +1419,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geri Al"
+            "value": "At"
           }
         }
       }
@@ -1450,13 +1450,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Dosyadaki Değişiklikleri Geri Al…"
+                  "value": "%lld Dosyadaki Değişiklikleri At…"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Dosyadaki Değişiklikleri Geri Al…"
+                  "value": "%lld Dosyadaki Değişiklikleri At…"
                 }
               }
             }
@@ -1490,13 +1490,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Satırı Geri Al"
+                  "value": "%lld Satırı At"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Satırı Geri Al"
+                  "value": "%lld Satırı At"
                 }
               }
             }
@@ -1509,7 +1509,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tüm Değişiklikleri Geri Al (Hard)…"
+            "value": "Tüm Değişiklikleri At (Hard)…"
           }
         }
       }
@@ -1519,7 +1519,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Değişiklikleri Geri Al…"
+            "value": "Değişiklikleri At…"
           }
         }
       }
@@ -1529,7 +1529,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hunk’ı Geri Al"
+            "value": "Hunk’ı At"
           }
         }
       }
@@ -1539,7 +1539,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tüm değişiklikler geri alınıp %@ branch’i %@ commit’ine sıfırlansın mı?"
+            "value": "Tüm değişiklikler atılıp %@ branch’i %@ commit’ine sıfırlansın mı?"
           }
         }
       }
@@ -1549,7 +1549,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ dosyasındaki değişiklikler geri alınsın mı?"
+            "value": "%@ dosyasındaki değişiklikler atılsın mı?"
           }
         }
       }
@@ -1580,13 +1580,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld dosyadaki değişiklikler geri alınsın mı?"
+                  "value": "%lld dosyadaki değişiklikler atılsın mı?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld dosyadaki değişiklikler geri alınsın mı?"
+                  "value": "%lld dosyadaki değişiklikler atılsın mı?"
                 }
               }
             }
@@ -2409,7 +2409,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otto %@ hazır"
+            "value": "Otto %@ çıktı"
           }
         }
       }
@@ -2419,7 +2419,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otto %@ hazır."
+            "value": "Otto %@ çıktı."
           }
         }
       }
@@ -2809,7 +2809,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sıfırla ve Geri Al"
+            "value": "Sıfırla ve Değişiklikleri At"
           }
         }
       }
