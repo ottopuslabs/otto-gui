@@ -60,7 +60,9 @@ final class RepoModel {
     var rows: [ChangeRow] = []
     var log: [LogRow] = []
     var selected: ChangeRow? { didSet { if selected != oldValue { loadDiff() } } }
-    var history: HistorySelection = .uncommitted { didSet { if history != oldValue { loadCommit() } } }
+    var history: HistorySelection = .uncommitted {
+        didSet { if history != oldValue { loadCommit(); unfold(for: history) } }
+    }
     var commit: CommitDetail?
     var commitFiles: [FileChange] = []
     var commitFile: FileChange? { didSet { if commitFile != oldValue { loadCommitDiff() } } }
@@ -97,6 +99,10 @@ final class RepoModel {
     var reading = false
     /// Matching commits while searching; nil shows the full history.
     var results: [LogRow]?
+    /// Merged branches the history shows as one line: all of them (View ▸ Collapse Linear Branches)
+    /// but those toggled, or only those toggled. Kept per repository.
+    private(set) var foldAll = false
+    private(set) var foldToggled: Set<String> = []
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
@@ -156,6 +162,9 @@ final class RepoModel {
             if root == self.path { return nil }
             close()
             (self.repo, self.path) = (repo, root)
+            let folds = UserDefaults.standard.dictionary(forKey: "folds")?[root] as? [String: Any]
+            (foldAll, foldToggled) = (folds?["all"] as? Bool ?? false, Set(folds?["toggled"] as? [String] ?? []))
+            repo.setFolds(all: foldAll, toggled: Array(foldToggled))
             refresh()
             loadIdentity()
             try repo.watch(observer: WatchBridge(model: self))
@@ -466,6 +475,40 @@ final class RepoModel {
         return NSColor.chip(kind, lane: log.first { $0.id == commit }?.col ?? 0)
     }
 
+    /// Folds or unfolds every merged branch.
+    func setFolds(all: Bool) { setFolds(all: all, toggled: []) }
+
+    /// Folds (true) or unfolds one merged branch, named by its first commit.
+    func fold(_ branch: String, _ folded: Bool) {
+        var toggled = foldToggled
+        if folded == foldAll { toggled.remove(branch) } else { toggled.insert(branch) }
+        setFolds(all: foldAll, toggled: toggled)
+    }
+
+    // ponytail: toggled ids of branches since deleted stay in the defaults; prune them if the list grows.
+    private func setFolds(all: Bool, toggled: Set<String>) {
+        guard let repo, (all, toggled) != (foldAll, foldToggled) else { return }
+        (foldAll, foldToggled) = (all, toggled)
+        var stored = UserDefaults.standard.dictionary(forKey: "folds") ?? [:]
+        stored[path] = ["all": all, "toggled": Array(toggled)]
+        UserDefaults.standard.set(stored, forKey: "folds")
+        repo.setFolds(all: all, toggled: Array(toggled))
+        shown = nil // the same refs, other rows
+        refresh()
+    }
+
+    /// A commit chosen outside the history (search, sidebar, ⌘2, a parent link) may be in a folded
+    /// branch: unfold it, and the history shows and selects it.
+    private func unfold(for selection: HistorySelection) {
+        guard case let .commit(id) = selection, let repo, foldAll || !foldToggled.isEmpty,
+              !log.contains(where: { $0.id == id }) else { return }
+        let scope = scope
+        Task.detached {
+            let branch = try? repo.foldedInto(id: id, scope: scope)
+            await MainActor.run { if let branch, self.isOpen(repo) { self.fold(branch, false) } }
+        }
+    }
+
     func loadMoreLog() {
         guard let repo, !logLoading, !logDone else { return }
         logLoading = true
@@ -596,6 +639,7 @@ struct RepoView: View {
         case let .reset(id, .hard): hardReset = id
         case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
         case let .newBranch(id): newBranchStart = .some(id)
+        case let .fold(branch, folded): model.fold(branch, folded)
         }
     }
 
@@ -658,6 +702,7 @@ struct RepoView: View {
         LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
                 compact: compact, twoLine: twoLine, loadMore: model.results == nil ? model.loadMoreLog : {},
                 onFocus: { model.reading = false }, branch: model.branch,
+                detached: !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote },
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
                 act: act) { model.history = $0 }
     }
