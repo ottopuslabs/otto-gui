@@ -124,7 +124,7 @@ impl RepoHandle {
         let text = std::fs::read_to_string(dir.join(&path)).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
         let regions = regions(&text)?;
         if regions.is_empty() {
-            return Err(CoreError::Agent { msg: format!("{path} has no conflict markers") });
+            return Err(CoreError::coded("no_markers", &[&path], format!("{path} has no conflict markers")));
         }
         let theirs = ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
             .into_iter()

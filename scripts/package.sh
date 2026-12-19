@@ -33,6 +33,12 @@ rm $BINS
 # The accent colour: grey selections. (macOS's own graphite accent would grey the window buttons too.)
 xcrun actool packaging/Assets.xcassets --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 14.0 --errors --warnings >/dev/null
+# Strings: SwiftUI and String(localized:) look in Bundle.main, so the compiled catalog goes straight into
+# Resources (en.lproj, tr.lproj). SwiftPM's own copy (Otto_Otto.bundle) is not shipped.
+xcrun xcstringstool compile App/Sources/Otto/Localizable.xcstrings -o "$APP/Contents/Resources"
+for lang in $(plutil -extract CFBundleLocalizations xml1 -o - packaging/Info.plist | sed -n 's|.*<string>\(.*\)</string>.*|\1|p'); do
+  [ -f "$APP/Contents/Resources/$lang.lproj/Localizable.strings" ] || { echo "missing $lang.lproj in the app" >&2; exit 1; }
+done
 sed "s/{{VERSION}}/$VERSION/g" packaging/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
