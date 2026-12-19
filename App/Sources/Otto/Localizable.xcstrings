@@ -709,7 +709,6 @@
       }
     },
     "Cherry-pick %lld Commits": {
-      "extractionState": "manual",
       "localizations": {
         "en": {
           "variations": {
@@ -750,7 +749,6 @@
       }
     },
     "Cherry-pick %lld Commits onto %@": {
-      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -811,7 +809,6 @@
       }
     },
     "Cherry-pick Commit": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -822,7 +819,6 @@
       }
     },
     "Cherry-pick Commit onto %@": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -907,6 +903,26 @@
     },
     "Codex": {
       "shouldTranslate": false
+    },
+    "Collapse Linear Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doğrusal Branch’leri Daralt"
+          }
+        }
+      }
+    },
+    "Collapse Merged Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge Edilmiş Branch’i Daralt"
+          }
+        }
+      }
     },
     "Collapsed": {
       "localizations": {
@@ -1139,7 +1155,6 @@
       }
     },
     "Copy Commit ID": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -1490,7 +1505,6 @@
       }
     },
     "Discard All Changes (Hard)…": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -1636,6 +1650,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tam ekrandan çık (⌃⌘F)"
+          }
+        }
+      }
+    },
+    "Expand All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Genişlet"
+          }
+        }
+      }
+    },
+    "Expand Merged Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge Edilmiş Branch’i Genişlet"
+          }
+        }
+      }
+    },
+    "Expand Merged Branch %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Merge Edilmiş Branch’ini Genişlet"
           }
         }
       }
@@ -1851,7 +1895,6 @@
       }
     },
     "Keep Changes Staged (Soft)": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -1862,7 +1905,6 @@
       }
     },
     "Keep Changes Unstaged (Mixed)": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -2063,7 +2105,6 @@
       }
     },
     "New Branch Here…": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -2154,12 +2195,31 @@
       }
     },
     "No local changes": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Yerel değişiklik yok"
+          }
+        }
+      }
+    },
+    "No local changes on %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde yerel değişiklik yok"
+          }
+        }
+      }
+    },
+    "No local changes on detached HEAD": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detached HEAD üzerinde yerel değişiklik yok"
           }
         }
       }
@@ -2735,7 +2795,6 @@
       }
     },
     "Reset %@ to Here": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -2756,7 +2815,6 @@
       }
     },
     "Reset to Here": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -2917,7 +2975,6 @@
       }
     },
     "Show Full Change": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -3351,12 +3408,31 @@
       "shouldTranslate": false
     },
     "Uncommitted changes (%lld)": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Commit’lenmemiş değişiklikler (%lld)"
+          }
+        }
+      }
+    },
+    "Uncommitted changes on %@ (%lld)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde commit’lenmemiş değişiklikler (%lld)"
+          }
+        }
+      }
+    },
+    "Uncommitted changes on detached HEAD (%lld)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detached HEAD üzerinde commit’lenmemiş değişiklikler (%lld)"
           }
         }
       }
@@ -3642,7 +3718,6 @@
       }
     },
     "Working tree": {
-      "extractionState": "manual",
       "localizations": {
         "tr": {
           "stringUnit": {
@@ -3658,17 +3733,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Çalışma dizini temiz"
-          }
-        }
-      }
-    },
-    "Working tree on %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ üzerinde çalışma dizini"
           }
         }
       }

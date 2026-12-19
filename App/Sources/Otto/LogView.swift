@@ -54,10 +54,11 @@ struct LogView: NSViewRepresentable {
         let menu = NSMenu()
         menu.delegate = context.coordinator
         table.menu = menu
-        for (id, title, width) in [("graph", "", 40.0), ("summary", "Description", 420), ("author", "Author", 140),
-                                   ("date", "Date", 150), ("sha", "Commit", 80)] {
+        let columns: [(String, LocalizedStringResource, Double)] = [("graph", "", 40), ("summary", "Description", 420), ("author", "Author", 140),
+                                                                    ("date", "Date", 150), ("sha", "Commit", 80)]
+        for (id, title, width) in columns {
             let col = NSTableColumn(identifier: .init(id))
-            col.title = title
+            col.title = String(localized: title)
             col.width = width
             col.resizingMask = id == "summary" ? [.autoresizingMask, .userResizingMask] : .userResizingMask // only the summary stretches
             col.isHidden = twoLine && id != "graph" && id != "summary"
@@ -247,28 +248,29 @@ struct LogView: NSViewRepresentable {
             guard let table, table.clickedRow > 0 else { return }
             let row = rows[table.clickedRow - 1]
             let picked = ids(for: table.clickedRow)
-            let onto = branch.isEmpty ? "" : " onto \(branch)"
             func item(_ title: String, _ action: CommitAction) -> NSMenuItem {
                 let item = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = ActionBox(action)
                 return item
             }
-            menu.addItem(item("Show Full Change", .open(row.id)))
+            menu.addItem(item(String(localized: "Show Full Change"), .open(row.id)))
             menu.addItem(.separator())
-            menu.addItem(item(picked.count == 1 ? "Cherry-pick Commit\(onto)" : "Cherry-pick \(picked.count) Commits\(onto)",
+            menu.addItem(item(picked.count == 1
+                                ? (branch.isEmpty ? String(localized: "Cherry-pick Commit") : String(localized: "Cherry-pick Commit onto \(branch)"))
+                                : (branch.isEmpty ? String(localized: "Cherry-pick \(picked.count) Commits") : String(localized: "Cherry-pick \(picked.count) Commits onto \(branch)")),
                               .cherryPick(picked)))
             if picked.count == 1 {
-                let reset = NSMenuItem(title: branch.isEmpty ? "Reset to Here" : "Reset \(branch) to Here", action: nil, keyEquivalent: "")
+                let reset = NSMenuItem(title: branch.isEmpty ? String(localized: "Reset to Here") : String(localized: "Reset \(branch) to Here"), action: nil, keyEquivalent: "")
                 let sub = NSMenu()
-                sub.addItem(item("Keep Changes Staged (Soft)", .reset(row.id, .soft)))
-                sub.addItem(item("Keep Changes Unstaged (Mixed)", .reset(row.id, .mixed)))
-                sub.addItem(item("Discard All Changes (Hard)…", .reset(row.id, .hard)))
+                sub.addItem(item(String(localized: "Keep Changes Staged (Soft)"), .reset(row.id, .soft)))
+                sub.addItem(item(String(localized: "Keep Changes Unstaged (Mixed)"), .reset(row.id, .mixed)))
+                sub.addItem(item(String(localized: "Discard All Changes (Hard)…"), .reset(row.id, .hard)))
                 reset.submenu = sub
                 menu.addItem(reset)
                 menu.addItem(.separator())
-                menu.addItem(item("New Branch Here…", .newBranch(row.id)))
-                let copy = NSMenuItem(title: "Copy Commit ID", action: #selector(copyID(_:)), keyEquivalent: "")
+                menu.addItem(item(String(localized: "New Branch Here…"), .newBranch(row.id)))
+                let copy = NSMenuItem(title: String(localized: "Copy Commit ID"), action: #selector(copyID(_:)), keyEquivalent: "")
                 copy.target = self
                 copy.representedObject = row.id
                 menu.addItem(copy)
@@ -278,9 +280,9 @@ struct LogView: NSViewRepresentable {
                 if case let .folded(branch) = e.kind, e.from == row.col || e.to == row.col { branch } else { nil }
             })
             if row.fold != nil || !folded.isEmpty { menu.addItem(.separator()) }
-            if let branch = row.fold { menu.addItem(item("Collapse Merged Branch", .fold(branch, true))) }
+            if let branch = row.fold { menu.addItem(item(String(localized: "Collapse Merged Branch"), .fold(branch, true))) }
             for branch in folded.sorted() {
-                menu.addItem(item(folded.count == 1 ? "Expand Merged Branch" : "Expand Merged Branch \(branch.prefix(8))", .fold(branch, false)))
+                menu.addItem(item(folded.count == 1 ? String(localized: "Expand Merged Branch") : String(localized: "Expand Merged Branch \(String(branch.prefix(8)))"), .fold(branch, false)))
             }
         }
 
@@ -369,7 +371,7 @@ struct LogView: NSViewRepresentable {
                 return cell
             case "summary":
                 let s = Self.workingTree(changes: uncommitted, branch: branch, detached: detached)
-                if twoLine { s.append(subtitle("Working tree")) }
+                if twoLine { s.append(subtitle(String(localized: "Working tree"))) }
                 return text(tableView, "summary", s)
             default:
                 return text(tableView, column?.identifier.rawValue ?? "", .init(string: ""))
@@ -378,8 +380,14 @@ struct LogView: NSViewRepresentable {
 
         /// The working tree's row: what is uncommitted and on which branch.
         static func workingTree(changes: Int, branch: String, detached: Bool) -> NSMutableAttributedString {
-            let on = detached ? " on detached HEAD" : branch.isEmpty ? "" : " on \(branch)"
-            let title = changes == 0 ? "No local changes\(on)" : "Uncommitted changes\(on) (\(changes))"
+            let title: String
+            if detached {
+                title = changes == 0 ? String(localized: "No local changes on detached HEAD") : String(localized: "Uncommitted changes on detached HEAD (\(changes))")
+            } else if branch.isEmpty {
+                title = changes == 0 ? String(localized: "No local changes") : String(localized: "Uncommitted changes (\(changes))")
+            } else {
+                title = changes == 0 ? String(localized: "No local changes on \(branch)") : String(localized: "Uncommitted changes on \(branch) (\(changes))")
+            }
             return NSMutableAttributedString(string: title, attributes: [
                 .font: NSFont.systemFont(ofSize: 0, weight: changes == 0 ? .regular : .semibold),
                 .foregroundColor: changes == 0 ? NSColor.secondaryLabelColor : NSColor.labelColor,
