@@ -67,9 +67,11 @@ enum UpdateRules {
         return now.timeIntervalSince(last) >= 24 * 3600 || last > now
     }
 
-    /// Installed by Homebrew: the app lives in a Caskroom path, or the cask's folder exists.
-    static func isHomebrew(appPath: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Bool {
-        appPath.contains("/Caskroom/otto") || ["/opt/homebrew/Caskroom/otto", "/usr/local/Caskroom/otto"].contains(where: exists)
+    /// The Homebrew cask this copy came from (`otto`, or `otto@beta` for release candidates), or nil
+    /// for a DMG install. A pinned cask (`otto@0.2.0`) never upgrades, so it counts as a DMG install.
+    static func cask(rc: Bool, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String? {
+        let tokens = rc ? ["otto@beta", "otto"] : ["otto", "otto@beta"]
+        return tokens.first { t in ["/opt/homebrew/Caskroom/", "/usr/local/Caskroom/"].contains { exists($0 + t) } }
     }
 }
 
@@ -80,7 +82,7 @@ final class Updater {
     static let shared = Updater()
     nonisolated static let autoKey = "autoUpdateCheck"
     private static let lastKey = "lastUpdateCheck", skipKey = "skippedVersion"
-    static let command = "brew upgrade --cask otto"
+    private static let offerKey = "offeredRelease"
 
     /// The release to tell the person about.
     private(set) var offer: Release?
@@ -93,17 +95,36 @@ final class Updater {
         return Version(s)
     }
 
-    var homebrew: Bool { UpdateRules.isHomebrew(appPath: Bundle.main.bundlePath) }
+    var cask: String? { UpdateRules.cask(rc: current?.isRC ?? false) }
+    var homebrew: Bool { cask != nil }
+    var command: String { "brew upgrade --cask \(cask ?? "otto")" }
+
+    /// What was offered, kept across launches: the check runs once a day, the app may restart sooner.
+    private func remember(_ release: Release?) {
+        offer = release
+        if let release { UserDefaults.standard.set([release.tag, release.url.absoluteString], forKey: Self.offerKey) }
+        else { UserDefaults.standard.removeObject(forKey: Self.offerKey) }
+    }
+
+    private func restore() {
+        guard let saved = UserDefaults.standard.stringArray(forKey: Self.offerKey), saved.count == 2,
+              let url = URL(string: saved[1]), let current,
+              let version = Version(saved[0]), version > current,
+              saved[0] != UserDefaults.standard.string(forKey: Self.skipKey) else { return remember(nil) }
+        offer = Release(tag: saved[0], url: url, draft: false, prerelease: version.isRC)
+    }
 
     /// Once at launch, then hourly while running; the once-a-day rule decides whether it asks.
     func start() {
         guard !started, current != nil else { return }
         started = true
+        restore()
         Task {
             while !Task.isCancelled {
                 if UserDefaults.standard.object(forKey: Self.autoKey) as? Bool ?? true,
                    UpdateRules.isDue(last: UserDefaults.standard.object(forKey: Self.lastKey) as? Date) {
-                    offer = try? await fetch(skipped: UserDefaults.standard.string(forKey: Self.skipKey))
+                    // Silent on errors, and an error keeps what was already offered.
+                    if let found = try? await fetch(skipped: UserDefaults.standard.string(forKey: Self.skipKey)) { remember(found) }
                 }
                 try? await Task.sleep(for: .seconds(3600))
             }
@@ -118,7 +139,7 @@ final class Updater {
         do {
             if let release = try await fetch(skipped: nil) {
                 UserDefaults.standard.removeObject(forKey: Self.skipKey) // asked for it, so it is wanted
-                offer = release
+                remember(release)
                 let a = NSAlert()
                 a.messageText = "Otto \(release.tag.trimmingPrefix("v")) is available."
                 a.informativeText = "You have \(current.text)."
@@ -131,7 +152,7 @@ final class Updater {
                 default: break
                 }
             } else {
-                offer = nil
+                remember(nil)
                 alert("Otto is up to date.", "You have \(current.text), the newest version.")
             }
         } catch {
@@ -144,13 +165,13 @@ final class Updater {
         guard let offer else { return false }
         guard homebrew else { NSWorkspace.shared.open(offer.url); return false }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Self.command, forType: .string)
+        NSPasteboard.general.setString(command, forType: .string)
         return true
     }
 
     func skip() {
         if let offer { UserDefaults.standard.set(offer.tag, forKey: Self.skipKey) }
-        offer = nil
+        remember(nil)
     }
 
     private func fetch(skipped: String?) async throws -> Release? {

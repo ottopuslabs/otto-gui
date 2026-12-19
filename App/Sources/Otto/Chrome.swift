@@ -109,8 +109,8 @@ struct Controls: ToolbarContent {
             // Quiet: below a busy state or a notice, and only a menu.
             Menu {
                 Button("What's New") { NSWorkspace.shared.open(release.url) }
-                Button(Updater.shared.homebrew ? "Update: Copy “\(Updater.command)”" : "Update: Open Download Page") {
-                    if Updater.shared.update() { model.announce("Copied \(Updater.command)") }
+                Button(Updater.shared.homebrew ? "Update: Copy “\(Updater.shared.command)”" : "Update: Open Download Page") {
+                    if Updater.shared.update() { model.announce("Copied \(Updater.shared.command)") }
                 }
                 Divider()
                 Button("Skip This Version") { Updater.shared.skip() }

@@ -40,8 +40,10 @@ struct UpdatesTests {
     }
 
     @Test func homebrew() {
-        #expect(UpdateRules.isHomebrew(appPath: "/opt/homebrew/Caskroom/otto/0.3.0/Otto.app", exists: { _ in false }))
-        #expect(UpdateRules.isHomebrew(appPath: "/Applications/Otto.app", exists: { $0 == "/usr/local/Caskroom/otto" }))
-        #expect(!UpdateRules.isHomebrew(appPath: "/Applications/Otto.app", exists: { _ in false }))
+        #expect(UpdateRules.cask(rc: false, exists: { $0 == "/opt/homebrew/Caskroom/otto" }) == "otto")
+        #expect(UpdateRules.cask(rc: false, exists: { $0 == "/usr/local/Caskroom/otto@beta" }) == "otto@beta")
+        #expect(UpdateRules.cask(rc: true, exists: { $0.hasSuffix("/otto") || $0.hasSuffix("/otto@beta") }) == "otto@beta")
+        #expect(UpdateRules.cask(rc: false, exists: { $0 == "/opt/homebrew/Caskroom/otto@0.2.0" }) == nil) // pinned: DMG path
+        #expect(UpdateRules.cask(rc: false, exists: { _ in false }) == nil)
     }
 }
