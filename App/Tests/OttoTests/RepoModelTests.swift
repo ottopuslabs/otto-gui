@@ -267,4 +267,53 @@ import Testing
         #expect(model.drafts[model.path]?.summary == "summary a" && model.drafts[model.path]?.details == "details a")
         #expect(model.drafts[b.path]?.summary == "summary b")
     }
+
+    /// An agent script that prints `body`, or fails when `body` starts with `exit`.
+    func agent(_ folder: Folder, _ body: String) -> AgentKind {
+        let file = folder.url.appending(path: "agent-\(UUID().uuidString).sh")
+        try! "#!/bin/sh\n\(body)\n".write(to: file, atomically: true, encoding: .utf8)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        return .custom(command: file.path)
+    }
+
+    @Test func aSuggestedMessageFillsTheDraft() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.write("two.txt")
+        a.git("add", "two.txt")
+        let model = RepoModel()
+        model.agents = [agent(folder, #"cat >/dev/null; echo '{"subject":"Add two","body":"Because."}'"#)] // before open: it would look for real ones
+        model.open(a.path, remember: false)
+        #expect(await until { model.rows.contains { $0.staged } })
+        model.suggestMessage()
+        #expect(model.writing == [a.path])
+        #expect(await until { model.writing.isEmpty })
+        #expect(model.drafts[a.path]?.summary == "Add two" && model.drafts[a.path]?.details == "Because.")
+        #expect(model.alert == nil)
+    }
+
+    @Test func aSuggestionThatFailsSaysSo() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.write("two.txt")
+        a.git("add", "two.txt")
+        let model = RepoModel()
+        model.agents = [agent(folder, "cat >/dev/null; echo 'not signed in' >&2; exit 3")]
+        model.open(a.path, remember: false)
+        #expect(await until { model.rows.contains { $0.staged } })
+        model.aiEnabled = false
+        model.suggestMessage()
+        #expect(model.alert?.contains("AI is off") == true && model.writing.isEmpty)
+        model.alert = nil
+        model.aiEnabled = true
+        model.suggestMessage()
+        #expect(await until { model.alert != nil })
+        #expect(model.alert?.contains("not signed in") == true && model.writing.isEmpty && model.drafts[a.path] == nil)
+        model.alert = nil
+        try! "two.txt\n".write(toFile: a.path + "/.ottoignore", atomically: true, encoding: .utf8)
+        a.git("add", ".ottoignore")
+        model.suggestMessage()
+        #expect(await until { model.alert != nil })
+        #expect(model.alert?.contains("two.txt") == true && model.alert?.contains("signed") == false)
+    }
 }
