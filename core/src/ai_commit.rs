@@ -54,7 +54,7 @@ impl RepoHandle {
         let names = staged(&dir, &["--name-only", "--no-renames", "-z"])?;
         let paths: Vec<&str> = names.split_terminator('\0').collect();
         if paths.is_empty() {
-            return Err(CoreError::Agent { msg: "Stage some changes first".into() });
+            return Err(CoreError::coded("nothing_staged", &[], "Stage some changes first"));
         }
         ai::guard(&dir, &paths)?;
         let recent = git(&dir, &["log", "-20", "--format=%s"], &[128]).unwrap_or_default();
@@ -62,7 +62,7 @@ impl RepoHandle {
         let answer = ai::ask(&agent, &p, &schema())?;
         let subject = answer["subject"].as_str().unwrap_or("").lines().next().unwrap_or("").trim().to_string();
         if subject.is_empty() {
-            return Err(CoreError::Agent { msg: "The agent returned an empty subject".into() });
+            return Err(CoreError::coded("empty_subject", &[], "The agent returned an empty subject"));
         }
         let body = answer["body"].as_str().unwrap_or("").trim();
         Ok(if body.is_empty() { subject } else { format!("{subject}\n\n{body}") })

@@ -811,6 +811,7 @@ extension Error {
     var message: String {
         switch self as? CoreError {
         case let .Git(msg)?, let .Locked(msg)?, let .Agent(msg)?: msg
+        case let .Coded(code, args, msg)?: CoreMessages.text(code: code, args: args, fallback: msg)
         case nil: localizedDescription
         }
     }

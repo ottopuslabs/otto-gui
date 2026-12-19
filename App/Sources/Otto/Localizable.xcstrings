@@ -3749,6 +3749,380 @@
     "agent/fix-login": {
       "shouldTranslate": false
     },
+    "core.agent_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent failed: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajan başarısız oldu: %@"
+          }
+        }
+      }
+    },
+    "core.agent_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`%@` was not found. Install it and sign in, then try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`%@` bulunamadı. Kur ve giriş yap, sonra tekrar dene."
+          }
+        }
+      }
+    },
+    "core.agent_timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent didn't answer within %@ seconds"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajan %@ saniye içinde yanıt vermedi"
+          }
+        }
+      }
+    },
+    "core.ai_excluded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is excluded from AI (%2$@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ AI’dan hariç tutuldu (%2$@)"
+          }
+        }
+      }
+    },
+    "core.ai_off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is turned off for this repository (git config otto.ai false)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repo için AI kapalı (git config otto.ai false)"
+          }
+        }
+      }
+    },
+    "core.empty_message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit message is empty"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit mesajı boş"
+          }
+        }
+      }
+    },
+    "core.empty_subject": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent returned an empty subject"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajan boş bir başlık döndürdü"
+          }
+        }
+      }
+    },
+    "core.finish_first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish or abort the %@ in progress first"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce devam eden %@ işlemini bitir veya durdur"
+          }
+        }
+      }
+    },
+    "core.no_conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no conflict to resolve"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosyasında çözülecek conflict yok"
+          }
+        }
+      }
+    },
+    "core.no_markers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no conflict markers"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosyasında conflict işareti yok"
+          }
+        }
+      }
+    },
+    "core.no_operation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No merge or rebase in progress"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devam eden bir merge veya rebase yok"
+          }
+        }
+      }
+    },
+    "core.no_remote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This repository has no remote to push to"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repoda push’lanacak bir remote yok"
+          }
+        }
+      }
+    },
+    "core.not_merged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not fully merged into the current branch. Force Delete deletes it anyway."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mevcut branch’e tamamen merge edilmemiş. Zorla Sil yine de siler."
+          }
+        }
+      }
+    },
+    "core.nothing_staged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage some changes first"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce bazı değişiklikleri stage’le"
+          }
+        }
+      }
+    },
+    "core.nothing_to_stash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no changes to stash"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’lenecek değişiklik yok"
+          }
+        }
+      }
+    },
+    "core.nothing_to_undo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to undo"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri alınacak bir şey yok"
+          }
+        }
+      }
+    },
+    "core.resolution_markers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A resolution still contains conflict markers"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çözümde hâlâ conflict işareti var"
+          }
+        }
+      }
+    },
+    "core.resolve_all_first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve all conflicts first"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce tüm conflict’leri çöz"
+          }
+        }
+      }
+    },
+    "core.resolve_first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve the conflicts first"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce conflict’leri çöz"
+          }
+        }
+      }
+    },
+    "core.stash_gone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This stash is gone: it was applied or deleted elsewhere"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu stash yok: başka yerde uygulanmış ya da silinmiş"
+          }
+        }
+      }
+    },
+    "core.still_markers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ still has conflict markers"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosyasında hâlâ conflict işareti var"
+          }
+        }
+      }
+    },
+    "core.worktree_protected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main worktree and the one open in this window can't be removed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana worktree ve bu pencerede açık olan kaldırılamaz"
+          }
+        }
+      }
+    },
     "detached %@": {
       "localizations": {
         "tr": {

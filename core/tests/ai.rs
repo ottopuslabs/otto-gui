@@ -104,6 +104,15 @@ fn nothing_is_sent_when_nothing_is_staged_or_a_file_is_excluded_or_ai_is_off() {
     fs::write(tmp.join(".env"), "TOKEN=1").unwrap();
     git(&tmp, &["add", ".env", "b.txt"]);
     assert!(message(&repo, spy.clone()).contains(".env is excluded from AI"));
+    // The app words these in its own language from the code and arguments.
+    match repo.suggest_commit_message(spy.clone()).unwrap_err() {
+        otto_core::CoreError::Coded { code, args, msg } => {
+            assert_eq!((code.as_str(), args.len()), ("ai_excluded", 2));
+            assert_eq!(args[0], ".env");
+            assert!(msg.contains("excluded from AI"));
+        }
+        other => panic!("{other:?}"),
+    }
 
     git(&tmp, &["reset", "-q", ".env"]);
     git(&tmp, &["config", "otto.ai", "false"]);

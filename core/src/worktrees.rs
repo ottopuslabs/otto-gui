@@ -108,7 +108,7 @@ impl RepoHandle {
             .find(|w| w.path == path)
             .ok_or_else(|| CoreError::Git { msg: format!("{path} is not a worktree of this repository") })?;
         if row.is_main || row.is_current {
-            return Err(CoreError::Git { msg: "The main worktree and the one open in this window can't be removed".into() });
+            return Err(CoreError::coded("worktree_protected", &[], "The main worktree and the one open in this window can't be removed"));
         }
         self.mutate(&format!("Remove Worktree {}", row.branch.as_deref().unwrap_or(&path)), |dir| {
             let mut args = vec!["worktree", "remove"];
