@@ -90,16 +90,16 @@ struct RepoMenu: View {
         .help("\(Repositories.short(model.path))\nSwitch repository or add one (⌘O)")
     }
 
-    /// The same menu as a toolbar button, drawn like the branch menu beside it: icon and full name.
+    /// The same menu as a toolbar button, drawn like the branch menu beside it: icon and name.
+    /// The toolbar turns a menu into a native item that keeps only a Label's text and plain image:
+    /// custom views in the label (an HStack, RepoIcon, frames) are dropped, so the icon goes in as a
+    /// rendered image and the name is cut here.
     var compact: some View {
-        Menu { items } label: {
-            // A plain String label in the toolbar shrinks to one letter; the frame keeps the name room.
-            HStack(spacing: 6) {
-                RepoIcon(name: Repositories.name(model.path), size: 18)
-                Text(Repositories.name(model.path)).lineLimit(1).truncationMode(.middle)
-            }
-            .frame(minWidth: 90, maxWidth: 220, alignment: .leading)
+        let name = Repositories.name(model.path)
+        return Menu { items } label: {
+            Label { Text(name.middleTruncated()) } icon: { Image(nsImage: RepoIcon.image(name: name, size: 18)) }
         }
+        .labelStyle(.titleAndIcon) // on the menu: inside its label the toolbar ignores it
         .id(model.path)
         .help("\(Repositories.short(model.path))\nSwitch repository or add one (⌘O)")
     }
@@ -140,6 +140,23 @@ struct RepoIcon: View {
                     .foregroundStyle(Color.ink(on: Color(hue: hue, saturation: 0.55, brightness: 0.64))) // the middle, behind it
             }
             .accessibilityHidden(true) // the name is next to it
+    }
+
+    /// As a picture, for the toolbar, which shows only images in a menu's label.
+    @MainActor static func image(name: String, size: CGFloat) -> NSImage {
+        let renderer = ImageRenderer(content: RepoIcon(name: name, size: size))
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        return renderer.nsImage ?? NSImage()
+    }
+}
+
+extension String {
+    /// Long names cut in the middle, where a toolbar title can't do it itself: both ends tell
+    /// branches and repositories apart (feature/…, …-api).
+    func middleTruncated(_ limit: Int = 32) -> String {
+        guard count > limit else { return self }
+        let head = (limit - 1) / 2
+        return String(prefix(head)) + "…" + String(suffix(limit - 1 - head))
     }
 }
 

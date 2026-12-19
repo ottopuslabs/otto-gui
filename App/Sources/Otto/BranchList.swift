@@ -304,9 +304,9 @@ struct BranchMenu: View {
             }
             Button("New Branch…", action: newBranch)
         } label: {
-            Label(model.branch.isEmpty ? String(localized: "Branch") : model.branch, systemImage: "arrow.triangle.branch")
-                .labelStyle(.titleAndIcon)
+            Label(model.branch.isEmpty ? String(localized: "Branch") : model.branch.middleTruncated(), systemImage: "arrow.triangle.branch")
         }
+        .labelStyle(.titleAndIcon) // on the menu: inside its label the toolbar ignores it and shows the icon only
         .help("Current branch")
     }
 }
