@@ -68,7 +68,7 @@ pub(crate) fn tree_undo(dir: &Path, cp: &str, index: &str, paths: &[&str]) -> Re
 pub(crate) fn index_tree(dir: &Path) -> Result<String, CoreError> {
     git(dir, &["write-tree"], &[])
         .map(|t| t.trim().to_string())
-        .map_err(|_| CoreError::Git { msg: "Resolve the conflicts first".into() })
+        .map_err(|_| CoreError::coded("resolve_first", &[], "Resolve the conflicts first"))
 }
 
 fn short(id: &str) -> &str {

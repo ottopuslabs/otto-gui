@@ -226,7 +226,7 @@ struct DiffTable: NSViewRepresentable {
                     biggest = max(biggest, l.oldLine ?? 0, l.newLine ?? 0)
                 }
             }
-            if diff.truncated { items.append(.note("Diff truncated: the file has too many changed lines to show.")) }
+            if diff.truncated { items.append(.note(String(localized: "Diff truncated: the file has too many changed lines to show."))) }
             changes = []
             for (row, item) in items.enumerated() where isChange(item) {
                 if let last = changes.last, last.upperBound == row { changes[changes.count - 1] = last.lowerBound..<(row + 1) }
@@ -403,7 +403,7 @@ struct DiffTable: NSViewRepresentable {
         private static func title(_ hunk: Hunk) -> String {
             let numbers = hunk.lines.compactMap(\.newLine)
             let lines = numbers.isEmpty ? hunk.lines.compactMap(\.oldLine) : numbers // a deleted file has old lines only
-            let place = lines.first.map { $0 == lines.last! ? "Line \($0)" : "Lines \($0)–\(lines.last!)" } ?? ""
+            let place = lines.first.map { $0 == lines.last! ? String(localized: "Line \($0)") : String(localized: "Lines \($0)–\(lines.last!)") } ?? ""
             let context = hunk.header.components(separatedBy: "@@").dropFirst(2).joined(separator: "@@").trimmingCharacters(in: .whitespaces)
             return context.isEmpty ? place : "\(place)   \(context)"
         }
@@ -412,10 +412,23 @@ struct DiffTable: NSViewRepresentable {
             guard let diff else { return }
             let hunk = diff.hunks[h]
             let lines = picked[h].map { Array($0).sorted() }
-            let noun = lines.map { $0.count == 1 ? "1 Line" : "\($0.count) Lines" } ?? "Hunk"
             view.configure(title: Self.title(hunk), buttons: actions.map { action in
-                let verb = switch action { case .stage: "Stage"; case .unstage: "Unstage"; case .discard: "Discard" }
-                return ("\(verb) \(noun)", { [weak self] in self?.onHunk(hunk, lines, action) })
+                // One string per verb and noun: the order of words differs between languages.
+                let title: String
+                if let n = lines?.count {
+                    switch action {
+                    case .stage: title = String(localized: "Stage \(n) Lines")
+                    case .unstage: title = String(localized: "Unstage \(n) Lines")
+                    case .discard: title = String(localized: "Discard \(n) Lines")
+                    }
+                } else {
+                    switch action {
+                    case .stage: title = String(localized: "Stage Hunk")
+                    case .unstage: title = String(localized: "Unstage Hunk")
+                    case .discard: title = String(localized: "Discard Hunk")
+                    }
+                }
+                return (title, { [weak self] in self?.onHunk(hunk, lines, action) })
             })
         }
     }
@@ -423,10 +436,12 @@ struct DiffTable: NSViewRepresentable {
 
 /// Font and sizes shared by every row; monospaced, so widths and wrapped heights are arithmetic.
 struct DiffMetrics {
-    let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+    static let textFont = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+    static let rowHeight: CGFloat = 21
+    let font = Self.textFont
     let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     let charWidth: CGFloat
-    let lineHeight: CGFloat = 21
+    let lineHeight = Self.rowHeight
     /// Space above the glyphs that centres one text line in `lineHeight`.
     let inset: CGFloat
     let numberWidth: CGFloat
@@ -434,10 +449,15 @@ struct DiffMetrics {
     var gutter: CGFloat { numberWidth + 3 * charWidth }
 
     init(digits: Int) {
-        charWidth = ("M" as NSString).size(withAttributes: [.font: font]).width
-        inset = ((lineHeight - NSLayoutManager().defaultLineHeight(for: font)) / 2).rounded()
+        (charWidth, inset) = Self.measured
         numberWidth = CGFloat(digits) * charWidth + 14
     }
+
+    /// Measured once: every line view makes metrics of its own, and a layout manager is not cheap.
+    private static let measured: (charWidth: CGFloat, inset: CGFloat) = {
+        (("M" as NSString).size(withAttributes: [.font: textFont]).width,
+         ((rowHeight - NSLayoutManager().defaultLineHeight(for: textFont)) / 2).rounded())
+    }()
 
     /// Display columns: a tab counts as 4.
     static func columns(_ l: DiffLine) -> Int {

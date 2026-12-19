@@ -12,7 +12,7 @@ impl RepoHandle {
     /// Undo puts the branch back and leaves the changes staged.
     pub fn commit(&self, message: String, amend: bool) -> Result<(), CoreError> {
         if message.trim().is_empty() && !amend {
-            return Err(CoreError::Git { msg: "Commit message is empty".into() });
+            return Err(CoreError::coded("empty_message", &[], "Commit message is empty"));
         }
         self.mutate(if amend { "Amend Commit" } else { "Commit" }, |dir| {
             let before = git(dir, &["rev-parse", "-q", "--verify", "HEAD"], &[1])?.trim().to_string();

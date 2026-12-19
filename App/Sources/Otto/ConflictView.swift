@@ -33,10 +33,10 @@ struct ConflictView: View {
     }
 
     private var fileBar: some View {
-        let ours = regions.first?.oursLabel ?? "ours"
-        let theirs = regions.first?.theirsLabel ?? "theirs"
+        let ours = regions.first?.oursLabel ?? String(localized: "ours")
+        let theirs = regions.first?.theirsLabel ?? String(localized: "theirs")
         return HStack {
-            Text("\(regions.count) conflict\(regions.count == 1 ? "" : "s")").foregroundStyle(.secondary)
+            Text("\(regions.count) conflicts").foregroundStyle(.secondary)
             Spacer()
             Button("Take \(ours)") { model.perform { try $0.resolveSide(path: path, side: .ours) } }
                 .help("Use our whole version of the file")
@@ -109,7 +109,7 @@ struct ConflictView: View {
     }
 
     private func confidenceBadge(_ p: Proposal) -> some View {
-        let (text, color): (String, Color) = switch p.confidence {
+        let (text, color): (LocalizedStringKey, Color) = switch p.confidence {
         case .high: ("AI: high confidence", .green)
         case .medium: ("AI: medium confidence", .orange)
         case .low: ("AI: low confidence, review carefully", .red)
@@ -139,7 +139,7 @@ struct ConflictView: View {
                 if let a = model.preferredAgent { model.propose([path], with: a) }
             }
             .fixedSize()
-            .help(model.aiBlocker ?? "Ask \(model.preferredAgent?.name ?? "AI") for a proposal per conflict; you review before anything is staged")
+            .help(model.aiBlocker ?? String(localized: "Ask \(model.preferredAgent?.name ?? "AI") for a proposal per conflict; you review before anything is staged"))
             .disabled(model.aiBlocker != nil)
         }
     }
@@ -200,7 +200,7 @@ struct OperationBanner: View {
         HStack {
             Image(systemName: "arrow.triangle.merge").foregroundStyle(.orange)
             Text(title).fontWeight(.medium)
-            Text(state.conflicted.isEmpty ? "All conflicts resolved" : "\(state.conflicted.count) file\(state.conflicted.count == 1 ? "" : "s") with conflicts")
+            Text(state.conflicted.isEmpty ? String(localized: "All conflicts resolved") : String(localized: "\(state.conflicted.count) files with conflicts"))
                 .foregroundStyle(.secondary)
             Spacer()
             if !state.conflicted.isEmpty, model.aiBlocker == nil, let agent = model.preferredAgent {
@@ -223,7 +223,7 @@ struct OperationBanner: View {
         .background(.orange.opacity(0.12))
     }
 
-    private var title: String {
+    private var title: LocalizedStringKey {
         switch state.kind {
         case .merge: "Merge in progress"
         case .rebase: "Rebase in progress"

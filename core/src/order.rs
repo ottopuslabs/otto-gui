@@ -2,6 +2,8 @@
 //! order as `git rev-list --topo-order`. It takes one read of each commit, after which it is a list
 //! that stays right for as long as the tips do (commits never change), so `log()` keeps it.
 
+use std::collections::{HashMap, HashSet};
+
 use gix::{
     ObjectId,
     commitgraph::{Graph, Position},
@@ -10,28 +12,75 @@ use gix::{
 
 use crate::{
     CoreError,
-    graph::{Lanes, Row},
+    graph::{Key, Lanes},
+    repo::{Edge, EdgeKind},
 };
 
 /// The lanes are kept every so many rows, so a page far down doesn't have to lay out all rows above it.
 const STEP: usize = 500;
 
-/// About 33 bytes per commit, plus the lanes for each STEP rows that were looked at.
+/// No commit, in `fragment`.
+const NONE: u32 = u32::MAX;
+
+/// A lane waits for the commit in the low half. The high half says what its line stands for: 0 the
+/// commit's own parent edge, `UNCOMMITTED` the working tree above HEAD, else (first hidden commit + 1)
+/// a folded branch.
+type Slot = u64;
+const UNCOMMITTED: u32 = u32::MAX;
+
+fn slot(commit: u32, via: u32) -> Slot {
+    (via as u64) << 32 | commit as u64
+}
+
+impl Key for Slot {
+    fn waits_for(&self, id: &Self) -> bool {
+        *self as u32 == *id as u32
+    }
+
+    /// Lines to the same commit share a lane, folded or not (one lane per folded branch would make
+    /// the graph wider than with the branches open), but not with the working tree's.
+    fn joins(&self, lane: &Self) -> bool {
+        self.waits_for(lane) && (*lane >> 32) as u32 != UNCOMMITTED
+    }
+}
+
+/// One row as `rows` lays it out.
+pub struct Placed {
+    pub id: ObjectId,
+    pub col: u32,
+    pub top: Vec<Edge>,
+    pub bottom: Vec<Edge>,
+    /// The merged branch this commit is in, which can be folded (named by its first commit).
+    pub fold: Option<ObjectId>,
+}
+
+/// About 37 bytes per commit, plus the lanes for each STEP rows that were looked at.
 pub struct History {
     pub tips: Vec<ObjectId>,
     /// Where a shallow clone stops: these name parents that aren't there.
     pub shallow: Vec<ObjectId>,
+    pub head: Option<ObjectId>,
     /// In the order they were found; everything below refers to a commit by its position here.
     ids: Vec<ObjectId>,
     /// Commit n's parents are `parents[first_parent[n]..first_parent[n + 1]]`.
     parents: Vec<u32>,
     first_parent: Vec<u32>,
     order: Vec<u32>,
-    lanes: Vec<Lanes<u32>>,
+    lanes: Vec<Lanes<Slot>>,
+    /// A merged branch: commits with one parent and one child, from a merge's second (or later) parent
+    /// down to where the branch began. `fragment[n]` is the first commit of the one n is in, or NONE.
+    /// Made on the first `fold`, which `rows` always follows.
+    fragment: Vec<u32>,
+    /// What `fold` was last asked for.
+    folds: Option<(bool, HashSet<ObjectId>)>,
+    /// The rows shown: `order` without the folded branches' commits. Empty when nothing is folded.
+    shown: Vec<u32>,
+    /// A folded branch's first commit → the commit below its last, where its merge's line now goes.
+    folded: HashMap<u32, u32>,
 }
 
 impl History {
-    pub fn new(r: &gix::Repository, tips: Vec<ObjectId>, shallow: Vec<ObjectId>) -> Result<Self, CoreError> {
+    pub fn new(r: &gix::Repository, tips: Vec<ObjectId>, shallow: Vec<ObjectId>, head: Option<ObjectId>) -> Result<Self, CoreError> {
         // Git doesn't use the commit-graph in a shallow clone either.
         let graph = if shallow.is_empty() { r.commit_graph_if_enabled().ok().flatten() } else { None };
         let mut h = match graph {
@@ -39,7 +88,9 @@ impl History {
             None => Self::find(r, &tips, &shallow, None),
         }?;
         h.shallow = shallow;
+        h.head = head;
         h.sort(r);
+        h.lanes = vec![h.start()];
         Ok(h)
     }
 
@@ -82,7 +133,20 @@ impl History {
         ids.shrink_to_fit();
         parents.shrink_to_fit();
         first_parent.shrink_to_fit();
-        Ok(Self { tips: tips.to_vec(), shallow: Vec::new(), ids, parents, first_parent, order: Vec::new(), lanes: vec![Lanes::default()] })
+        Ok(Self {
+            tips: tips.to_vec(),
+            shallow: Vec::new(),
+            head: None,
+            ids,
+            parents,
+            first_parent,
+            order: Vec::new(),
+            lanes: Vec::new(),
+            fragment: Vec::new(),
+            folds: None,
+            shown: Vec::new(),
+            folded: HashMap::new(),
+        })
     }
 
     /// A commit comes after its last child; a branch is followed down to where it started before the
@@ -117,21 +181,121 @@ impl History {
         self.order.iter().map(|&n| self.ids[n as usize]).collect()
     }
 
-    /// Rows `skip..skip + limit` with their place in the graph.
-    pub fn rows(&mut self, skip: usize, limit: usize) -> Vec<(ObjectId, Row)> {
-        let end = skip.saturating_add(limit).min(self.order.len());
+    /// HEAD's place in `ids`: the tips come first, in their order.
+    fn head_index(&self) -> Option<u32> {
+        self.head.and_then(|h| self.tips.iter().position(|t| *t == h)).map(|n| n as u32)
+    }
+
+    /// The lanes above the first row: the working tree's, which waits for HEAD, so HEAD's branch
+    /// keeps the first lane down to it.
+    fn start(&self) -> Lanes<Slot> {
+        Lanes::new(self.head_index().map(|h| slot(h, UNCOMMITTED)))
+    }
+
+    fn children(&self) -> Vec<u32> {
+        let mut children = vec![0u32; self.ids.len()];
+        for &p in &self.parents {
+            children[p as usize] += 1;
+        }
+        children
+    }
+
+    /// Folds merged branches: with `all` every one not in `toggled`, else only those in it. A branch is
+    /// named by its first commit (`Placed::fold`). The one HEAD is in is never folded.
+    pub fn fold(&mut self, all: bool, toggled: &HashSet<ObjectId>) {
+        if self.folds.as_ref().is_some_and(|(a, t)| *a == all && t == toggled) {
+            return;
+        }
+        self.folds = Some((all, toggled.clone()));
+        if self.fragment.is_empty() {
+            let children = self.children();
+            let mut fragment = vec![NONE; self.ids.len()];
+            for m in 0..self.ids.len() as u32 {
+                for &first in self.parents_of(m).iter().skip(1) {
+                    let mut n = first;
+                    while children[n as usize] == 1 && self.parents_of(n).len() == 1 && fragment[n as usize] == NONE {
+                        fragment[n as usize] = first;
+                        n = self.parents_of(n)[0];
+                    }
+                }
+            }
+            self.fragment = fragment;
+        }
+        let keep = self.head_index().map_or(NONE, |h| self.fragment.get(h as usize).copied().unwrap_or(NONE));
+        let mut folded = HashMap::new();
+        for (n, &f) in self.fragment.iter().enumerate() {
+            if f == n as u32 && f != keep && all != toggled.contains(&self.ids[n]) {
+                let mut end = f;
+                while self.fragment[end as usize] == f {
+                    end = self.parents_of(end)[0];
+                }
+                folded.insert(f, end);
+            }
+        }
+        self.shown = if folded.is_empty() {
+            Vec::new()
+        } else {
+            self.order.iter().copied().filter(|&n| !self.hidden(n, &folded)).collect()
+        };
+        self.folded = folded;
+        self.lanes = vec![self.start()];
+    }
+
+    fn hidden(&self, n: u32, folded: &HashMap<u32, u32>) -> bool {
+        self.fragment.get(n as usize).is_some_and(|f| folded.contains_key(f))
+    }
+
+    /// The folded branch that hides `id`, if any.
+    pub fn folded_into(&self, id: ObjectId) -> Option<ObjectId> {
+        if self.folded.is_empty() {
+            return None;
+        }
+        let n = self.ids.iter().position(|x| *x == id)?;
+        self.hidden(n as u32, &self.folded).then(|| self.ids[self.fragment[n] as usize])
+    }
+
+    /// Rows `skip..skip + limit` of those shown, with their place in the graph.
+    pub fn rows(&mut self, skip: usize, limit: usize) -> Vec<Placed> {
+        let shown = if self.folded.is_empty() { &self.order } else { &self.shown };
+        let end = skip.saturating_add(limit).min(shown.len());
         let from = (skip / STEP).min(self.lanes.len() - 1);
         let mut lanes = self.lanes[from].clone();
         let mut rows = Vec::new();
-        for n in from * STEP..end {
+        for (n, &commit) in shown.iter().enumerate().take(end).skip(from * STEP) {
             if n == self.lanes.len() * STEP {
                 self.lanes.push(lanes.clone());
             }
-            let commit = self.order[n];
-            let row = lanes.push(&commit, self.parents_of(commit));
-            if n >= skip {
-                rows.push((self.ids[commit as usize], row));
+            // A folded branch's merge goes straight to the commit below the branch.
+            let parents: Vec<Slot> = self
+                .parents_of(commit)
+                .iter()
+                .map(|&p| self.folded.get(&p).map_or(slot(p, 0), |&end| slot(end, p + 1)))
+                .collect();
+            let row = lanes.push(&slot(commit, 0), &parents);
+            if n < skip {
+                continue;
             }
+            let edges = |v: Vec<(u32, u32, Slot)>| {
+                v.into_iter()
+                    .map(|(from, to, s)| {
+                        let kind = match (s >> 32) as u32 {
+                            0 => EdgeKind::Parent,
+                            UNCOMMITTED => EdgeKind::Uncommitted,
+                            f => EdgeKind::Folded { branch: self.ids[f as usize - 1].to_string() },
+                        };
+                        Edge { from, to, kind }
+                    })
+                    .collect()
+            };
+            let f = self.fragment.get(commit as usize).copied().unwrap_or(NONE);
+            let foldable = f != NONE && self.head_index().is_none_or(|h| self.fragment[h as usize] != f);
+            rows.push(Placed {
+                id: self.ids[commit as usize],
+                col: row.col,
+                top: edges(row.top),
+                bottom: edges(row.bottom),
+                fold: foldable.then(|| self.ids[f as usize]),
+            });
         }
         rows
     }

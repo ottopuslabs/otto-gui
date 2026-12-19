@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("windowLayout") private var layout = WindowLayout.stacked
     @AppStorage("diffLayout") private var diffLayout = "auto"
     @AppStorage(Editor.key) private var editor = ""
+    @AppStorage(Updater.autoKey) private var autoUpdate = true
     @State private var found: [AgentKind]?
 
     var body: some View {
@@ -22,7 +23,7 @@ struct SettingsView: View {
                     }
                     LabeledContent("Installed") {
                         if let found {
-                            Text(found.isEmpty ? "none found" : found.map(\.name).joined(separator: ", "))
+                            Text(found.isEmpty ? String(localized: "none found") : found.map(\.name).joined(separator: ", "))
                                 .foregroundStyle(found.isEmpty ? .orange : .secondary)
                         } else {
                             ProgressView().controlSize(.small)
@@ -32,7 +33,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Editor") {
-                    EditorPicker(title: "Open files in", fallback: "Automatic (by file type)", app: $editor)
+                    EditorPicker(title: "Open files in", fallback: String(localized: "Automatic (by file type)"), app: $editor)
                     Text("A repository can use another one: click your name at the bottom of the sidebar.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -50,6 +51,11 @@ struct SettingsView: View {
                     Toggle("Shrink the history while reading a diff", isOn: $autoHistory)
                         .disabled(layout == .columns) // it keeps its own column there
                     Text("Picking a file or typing a commit message gives the code the room; clicking the history brings it back.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Updates") {
+                    Toggle("Check for updates automatically", isOn: $autoUpdate)
+                    Text("Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Performance") {
@@ -101,6 +107,14 @@ struct RepositoryCommands: Commands {
             .disabled(model?.repo == nil)
             Button("Edit .ottoignore…") { model?.editOttoignore() }
             .disabled(model?.repo == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Divider()
+            // Merged branches as one line each, like a JetBrains IDE's Git log.
+            Button("Collapse Linear Branches") { model?.setFolds(all: true) }
+                .disabled(model?.repo == nil || model?.foldAll == true && model?.foldToggled.isEmpty == true)
+            Button("Expand All") { model?.setFolds(all: false) }
+                .disabled(model?.repo == nil || model?.foldAll == false && model?.foldToggled.isEmpty == true)
         }
     }
 }

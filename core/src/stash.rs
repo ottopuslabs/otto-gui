@@ -45,7 +45,7 @@ fn find(dir: &Path, id: &str) -> Result<(String, String), CoreError> {
         .into_iter()
         .find(|s| s.1 == id)
         .map(|s| (format!("stash@{{{}}}", s.0), s.3))
-        .ok_or_else(|| CoreError::Git { msg: "This stash is gone: it was applied or deleted elsewhere".into() })
+        .ok_or_else(|| CoreError::coded("stash_gone", &[], "This stash is gone: it was applied or deleted elsewhere"))
 }
 
 /// "On main: fix login" → ("main", "fix login"); "WIP on main: 1a2b3c4 subject" → ("main", "WIP: subject").
@@ -96,7 +96,7 @@ impl RepoHandle {
             git_write_env(dir, &args, None, &[("GIT_LITERAL_PATHSPECS", literal)])?;
             let id = top(dir)?;
             if id == before {
-                return Err(CoreError::Git { msg: "There are no changes to stash".into() });
+                return Err(CoreError::coded("nothing_to_stash", &[], "There are no changes to stash"));
             }
             // Fails, and so undoes nothing, if something else was stashed on top since.
             Ok(vec![argv(&["diff", "--quiet", &id, "refs/stash"]), argv(&["stash", "pop", "-q", "--index"])])

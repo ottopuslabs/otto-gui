@@ -35,7 +35,7 @@ pub use history::{CommitDetail, FileChange};
 pub use staging::HunkAction;
 pub use stash::StashRow;
 pub use rewrite::{Identity, RemoteRow, ResetMode};
-pub use repo::{ChangeKind, ChangeRow, Edge, LogRow, LogScope, RepoHandle};
+pub use repo::{ChangeKind, ChangeRow, Edge, EdgeKind, LogRow, LogScope, RepoHandle};
 pub use watch::{ChangeEvent, RepoObserver};
 pub use worktrees::WorktreeRow;
 
@@ -51,9 +51,17 @@ pub enum CoreError {
     /// The AI agent is missing, failed, timed out or gave an unusable answer.
     #[error("{msg}")]
     Agent { msg: String },
+    /// An error the app can word in the user's language: `code` is stable, `args` fill the
+    /// placeholders of the app's text for it, `msg` is the English text (fallback and logs).
+    #[error("{msg}")]
+    Coded { code: String, args: Vec<String>, msg: String },
 }
 
 impl CoreError {
+    pub(crate) fn coded(code: &str, args: &[&str], msg: impl Into<String>) -> Self {
+        CoreError::Coded { code: code.into(), args: args.iter().map(|a| a.to_string()).collect(), msg: msg.into() }
+    }
+
     fn git(e: impl std::fmt::Display) -> Self {
         CoreError::Git { msg: e.to_string() }
     }

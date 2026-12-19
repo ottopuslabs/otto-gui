@@ -1,7 +1,7 @@
 //! Read side: gix, except diffs (git CLI, see ops.rs). Writes go through the `git` CLI.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     sync::{Arc, Mutex, atomic::AtomicU64},
 };
@@ -41,10 +41,22 @@ pub struct ChangeRow {
     pub removed: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Edge {
     pub from: u32,
     pub to: u32,
+    pub kind: EdgeKind,
+}
+
+/// What an edge's line stands for.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum EdgeKind {
+    /// A commit's line to its parent.
+    Parent,
+    /// The working tree's line down to HEAD.
+    Uncommitted,
+    /// A folded merged branch, named by its first commit: its merge's line down to where it began.
+    Folded { branch: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -61,6 +73,8 @@ pub struct LogRow {
     pub col: u32,
     pub top: Vec<Edge>,
     pub bottom: Vec<Edge>,
+    /// The merged branch this commit is in, which `set_folds` can fold (named by its first commit).
+    pub fold: Option<String>,
 }
 
 /// Which commits the history shows.
@@ -82,6 +96,8 @@ pub struct RepoHandle {
     pub(crate) write_lock: Mutex<()>,
     /// What log() last walked, for the next call with the same tips.
     history: Mutex<Option<History>>,
+    /// What `set_folds` asked for: fold every merged branch, and the ones toggled from that.
+    folds: Mutex<(bool, HashSet<ObjectId>)>,
     /// Bumped by every search and by `cancel_search`; a running search that sees a newer value stops.
     pub(crate) search_generation: AtomicU64,
 }
@@ -92,7 +108,8 @@ impl RepoHandle {
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let repo = gix::ThreadSafeRepository::discover(&path).map_err(CoreError::git)?;
         let (history, search_generation) = (Mutex::new(None), AtomicU64::new(0));
-        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), history, search_generation }))
+        let folds = Mutex::new((false, HashSet::new()));
+        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), history, folds, search_generation }))
     }
 
     pub fn workdir(&self) -> String {
@@ -224,9 +241,9 @@ impl RepoHandle {
         let mut refs = names_of(commits);
         let rows = self.with_history(&r, tips, |h| h.rows(skip as usize, limit as usize))?;
 
-        let edges = |v: Vec<(u32, u32)>| v.into_iter().map(|(from, to)| Edge { from, to }).collect();
         rows.into_iter()
-            .map(|(id, g)| {
+            .map(|g| {
+                let id = g.id;
                 let commit = r.find_commit(id).map_err(CoreError::git)?;
                 let author = commit.author().map_err(CoreError::git)?;
                 Ok(LogRow {
@@ -237,11 +254,28 @@ impl RepoHandle {
                     refs: refs.remove(&id).unwrap_or_default(),
                     is_head: head == Some(id),
                     col: g.col,
-                    top: edges(g.top),
-                    bottom: edges(g.bottom),
+                    top: g.top,
+                    bottom: g.bottom,
+                    fold: g.fold.map(|f| f.to_string()),
                 })
             })
             .collect()
+    }
+
+    /// Which merged branches log() shows as one line: with `all` every one except those in `toggled`,
+    /// else only those in it. A branch is named by its first commit (`LogRow::fold`). The one HEAD
+    /// is in stays open.
+    pub fn set_folds(&self, all: bool, toggled: Vec<String>) {
+        let toggled = toggled.iter().filter_map(|t| ObjectId::from_hex(t.as_bytes()).ok()).collect();
+        *self.folds.lock().unwrap_or_else(|e| e.into_inner()) = (all, toggled);
+    }
+
+    /// The folded branch that hides commit `id` in the history of `scope`, if any: unfold it to show the commit.
+    pub fn folded_into(&self, id: String, scope: LogScope) -> Result<Option<String>, CoreError> {
+        let r = self.repo.to_thread_local();
+        let id = ObjectId::from_hex(id.as_bytes()).map_err(CoreError::git)?;
+        let tips = tips(&r, scope)?;
+        Ok(self.with_history(&r, tips, |h| h.folded_into(id))?.map(|f| f.to_string()))
     }
 
     /// Changes when HEAD or any ref does. While it stays the same, so do log(), tags() and checkpoints().
@@ -268,12 +302,15 @@ impl RepoHandle {
     /// Runs `f` on the kept walk of `tips`, made first if there is none for them.
     pub(crate) fn with_history<T>(&self, r: &gix::Repository, tips: Vec<ObjectId>, f: impl FnOnce(&mut History) -> T) -> Result<T, CoreError> {
         let shallow = shallow(r);
+        let head = r.head_id().ok().map(|id| id.detach());
+        let (all, toggled) = self.folds.lock().unwrap_or_else(|e| e.into_inner()).clone();
         // Held during a walk, so that a second caller waits for it instead of doing the same.
         let mut kept = self.history.lock().unwrap_or_else(|e| e.into_inner());
         let mut history = match kept.take() {
-            Some(h) if h.tips == tips && h.shallow == shallow => h,
-            _ => History::new(r, tips, shallow)?,
+            Some(h) if h.tips == tips && h.shallow == shallow && h.head == head => h,
+            _ => History::new(r, tips, shallow, head)?,
         };
+        history.fold(all, &toggled);
         let out = f(&mut history);
         *kept = Some(history);
         Ok(out)

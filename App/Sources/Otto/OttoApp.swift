@@ -19,9 +19,22 @@ struct OttoApp: App {
         WindowGroup(for: String.self) { $path in RepoView(path: path) }
             .windowToolbarStyle(.unified(showsTitle: false)) // the toolbar names the repository itself
             .defaultSize(width: 1280, height: 840)
-            .commands { RepositoryCommands() }
+            .commands { RepositoryCommands(); UpdateCommands() }
         Settings { SettingsView() }
     }
+}
+
+/// App menu ▸ Check for Updates…, right under About.
+struct UpdateCommands: Commands {
+    var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Task { await Updater.shared.checkNow() } }
+        }
+    }
+}
+
+extension ChangeRow {
+    var pick: RepoModel.Pick { .init(self) }
 }
 
 /// What the window shows: the working tree, a commit from the history, or a stash from the sidebar.
@@ -59,8 +72,22 @@ final class RepoModel {
     var branch = ""
     var rows: [ChangeRow] = []
     var log: [LogRow] = []
-    var selected: ChangeRow? { didSet { if selected != oldValue { loadDiff() } } }
-    var history: HistorySelection = .uncommitted { didSet { if history != oldValue { loadCommit() } } }
+    /// The file whose diff is shown (the one clicked last); `marked` is everything picked in the list.
+    var selected: ChangeRow? {
+        didSet {
+            if let s = selected, !marked.contains(Pick(s)) { marked = [Pick(s)] } // ↑/↓ and refreshes land on one file
+            if selected != oldValue { loadDiff() }
+        }
+    }
+    /// By path and side: the rows are made again on every refresh, their line counts change.
+    struct Pick: Hashable {
+        let path: String, staged: Bool
+        init(_ row: ChangeRow) { (path, staged) = (row.path, row.staged) }
+    }
+    var marked: Set<Pick> = []
+    var history: HistorySelection = .uncommitted {
+        didSet { if history != oldValue { loadCommit(); unfold(for: history) } }
+    }
     var commit: CommitDetail?
     var commitFiles: [FileChange] = []
     var commitFile: FileChange? { didSet { if commitFile != oldValue { loadCommitDiff() } } }
@@ -69,6 +96,7 @@ final class RepoModel {
     private(set) var commitDiffFile: FileChange?
     /// Bumped on every commit selection, so answers for a commit left behind (fast ↑/↓) are dropped.
     private var commitGeneration = 0
+    private var lastCommitStep = Date.distantPast
     var diff: FileDiff?
     /// The row `diff` is of, as `commitDiffFile`.
     private(set) var diffRow: ChangeRow?
@@ -97,13 +125,23 @@ final class RepoModel {
     var reading = false
     /// Matching commits while searching; nil shows the full history.
     var results: [LogRow]?
+    /// Merged branches the history shows as one line: all of them (View ▸ Collapse Linear Branches)
+    /// but those toggled, or only those toggled. Kept per repository.
+    private(set) var foldAll = false
+    private(set) var foldToggled: Set<String> = []
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
     /// The open repository's folder; empty before one is open.
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
-    var drafts: [String: (summary: String, details: String)] = [:]
+    /// Not observed: the commit box writes it on every keystroke, and has the text itself.
+    @ObservationIgnored var drafts: [String: (summary: String, details: String)] = [:]
+    /// Bumped when an agent's message lands in `drafts`, for the commit box to show it.
+    var suggested = 0
+    /// Repositories an agent is writing a commit message for. Here, not in the commit box: that view
+    /// is recreated when the layout turns or a commit is looked at, and would lose the answer.
+    var writing: Set<String> = []
     /// Name of the running network operation, if any.
     var busy: String?
     /// The operation that just finished, shown briefly in the toolbar.
@@ -129,8 +167,8 @@ final class RepoModel {
 
     /// Why AI buttons are disabled, or nil when they work.
     var aiBlocker: String? {
-        if !aiEnabled { return "AI is off for this repository (Repository ▸ Allow AI in This Repository)" }
-        if agents.isEmpty { return "Install Claude Code or the Codex CLI to use AI" }
+        if !aiEnabled { return String(localized: "AI is off for this repository (Repository ▸ Allow AI in This Repository)") }
+        if agents.isEmpty { return String(localized: "Install Claude Code or the Codex CLI to use AI") }
         return nil
     }
     /// Repository can't be read at all: replaces the content.
@@ -156,6 +194,9 @@ final class RepoModel {
             if root == self.path { return nil }
             close()
             (self.repo, self.path) = (repo, root)
+            let folds = UserDefaults.standard.dictionary(forKey: "folds")?[root] as? [String: Any]
+            (foldAll, foldToggled) = (folds?["all"] as? Bool ?? false, Set(folds?["toggled"] as? [String] ?? []))
+            repo.setFolds(all: foldAll, toggled: Array(foldToggled))
             refresh()
             loadIdentity()
             try repo.watch(observer: WatchBridge(model: self))
@@ -178,6 +219,7 @@ final class RepoModel {
         repo?.cancelSearch()
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
+        marked = []
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
@@ -327,16 +369,15 @@ final class RepoModel {
     }
 
     /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
-    func sync(_ label: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+    func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
         guard busy == nil, let repo else { return }
-        busy = label
+        busy = String(localized: label)
         Task.detached {
             let result = Result { try work(repo) }
             if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
             let ok = (try? result.get()) != nil
             await MainActor.run {
-                // "Fetching…" → "Fetched", "Pulling…" → "Pulled", "Pushing…" → "Pushed".
-                if ok { self.announce(String(label.dropLast("ing…".count)) + "ed") }
+                if ok { self.announce(String(localized: done)) }
                 self.busy = nil
                 self.refresh()
             }
@@ -348,14 +389,58 @@ final class RepoModel {
     private func reselect(in rows: [ChangeRow]) {
         let conflicted = Set(rows.filter { $0.kind == .conflicted }.map(\.path))
         proposals = proposals.filter { conflicted.contains($0.key) } // resolved: its answers are used up
+        // Staged files follow to the other side; files that went away drop out.
+        marked = Set(marked.compactMap { p in
+            rows.first { Pick($0) == p }.map(Pick.init) ?? rows.first { $0.path == p.path }.map(Pick.init)
+        })
         guard let s = selected else { selected = rows.first; return } // show something right away
         if rows.contains(s) { loadDiff(); return }
         // Same file and side with new line counts, else the file on the other side.
         selected = rows.first { $0.path == s.path && $0.staged == s.staged } ?? rows.first { $0.path == s.path }
+            ?? listed.first { marked.contains(Pick($0)) } // gone: another picked file takes the diff
     }
 
     func toggleStage(_ row: ChangeRow) {
         perform { row.staged ? try $0.unstage(paths: [row.path]) : try $0.stage(paths: [row.path]) }
+    }
+
+    /// The list as shown: unstaged, then staged.
+    var listed: [ChangeRow] { rows.filter { !$0.staged } + rows.filter(\.staged) }
+
+    /// The list's selection changed: the diff follows the file clicked last (the new one at the far end of a range).
+    func select(_ picks: Set<Pick>) {
+        let rows = listed
+        let added = rows.indices.filter { picks.contains(Pick(rows[$0])) && !marked.contains(Pick(rows[$0])) }
+        marked = picks
+        if let last = added.last, let first = added.first {
+            let old = selected.flatMap { s in rows.firstIndex(of: s) }
+            selected = rows[old.map { last > $0 ? last : first } ?? last]
+        } else if let s = selected, picks.contains(Pick(s)) {
+            return
+        } else {
+            selected = rows.last { picks.contains(Pick($0)) }
+        }
+    }
+
+    /// What a menu or key acts on: the whole selection when `row` is part of it, else `row` alone.
+    func targets(for row: ChangeRow?) -> [ChangeRow] {
+        guard let row else { return listed.filter { marked.contains(Pick($0)) } }
+        return marked.contains(Pick(row)) ? listed.filter { marked.contains(Pick($0)) } : [row]
+    }
+
+    /// Each file goes to the other side.
+    func toggleStage(_ rows: [ChangeRow]) {
+        let unstaged = rows.filter { !$0.staged }.map(\.path)
+        // A partly staged file picked on both sides gets staged in full, not toggled twice.
+        let staged = rows.filter { $0.staged && !unstaged.contains($0.path) }.map(\.path)
+        perform {
+            if !unstaged.isEmpty { try $0.stage(paths: unstaged) }
+            if !staged.isEmpty { try $0.unstage(paths: staged) }
+        }
+    }
+
+    func stash(_ rows: [ChangeRow]) {
+        stashing = Array(Set(rows.map(\.path))).sorted()
     }
 
     func stageAll(_ rows: [ChangeRow], staged: Bool) {
@@ -380,26 +465,48 @@ final class RepoModel {
             return
         }
         let history = history
+        // ↓ held: steps come every ~60 ms. A step soon after another waits a moment and is dropped
+        // if the next one arrives, so only the commit the arrow rests on is read and drawn.
+        let now = Date.now, rapid = now.timeIntervalSince(lastCommitStep) < 0.15
+        lastCommitStep = now
         Task.detached {
+            if rapid {
+                try? await Task.sleep(for: .milliseconds(40))
+                guard await MainActor.run(body: { generation == self.commitGeneration }) else { return }
+            }
             let detail = try? repo.commitDetail(id: id)
             let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
+            // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).
+            let first = files.first
+            let diff = first.flatMap { try? Self.readDiff(repo, history, $0) }
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
                 (self.commit, self.commitFiles) = (detail, files)
-                self.commitFile = files.first
-                if files.isEmpty { self.commitDiff = nil }
+                (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, first, first.map { (generation, $0) })
+                self.commitFile = first
             }
         }
     }
 
+    /// The commit and file `commitDiff` was read for, so selecting that file doesn't read it again.
+    private var diffed: (generation: Int, file: FileChange)?
+
+    private nonisolated static func readDiff(_ repo: RepoHandle, _ history: HistorySelection, _ file: FileChange) throws -> FileDiff? {
+        guard let id = history.id else { return nil }
+        return try history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+    }
+
     func loadCommitDiff() {
-        guard let repo, let id = history.id, let file = commitFile else { commitDiff = nil; return }
+        guard let repo, history.id != nil, let file = commitFile else { commitDiff = nil; return }
         let generation = commitGeneration
+        if let d = diffed, d.generation == generation, d.file == file { return }
         let history = history
         Task.detached {
-            let diff = try? history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+            let diff = try? Self.readDiff(repo, history, file)
             await MainActor.run {
-                if generation == self.commitGeneration, self.commitFile == file { (self.commitDiff, self.commitDiffFile) = (diff, file) }
+                if generation == self.commitGeneration, self.commitFile == file {
+                    (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, file, (generation, file))
+                }
             }
         }
     }
@@ -459,11 +566,67 @@ final class RepoModel {
         }
     }
 
+    /// Has `agent` (the preferred one if nil) write a message for what is staged, into this
+    /// repository's draft. Every way it can't says so in an alert.
+    func suggestMessage(with agent: AgentKind? = nil) {
+        let asked = path
+        guard let repo, !writing.contains(asked) else { return }
+        if let why = aiBlocker { alert = why; return }
+        guard let agent = agent ?? preferredAgent else { return }
+        writing.insert(asked)
+        Task.detached {
+            let result = Result { try repo.suggestCommitMessage(agent: agent) }
+            await MainActor.run {
+                self.writing.remove(asked) // the user may have moved on: the draft is kept for that repository
+                switch result {
+                case let .success(text):
+                    self.drafts[asked] = splitMessage(text)
+                    self.suggested += 1
+                case let .failure(e): self.alert = e.message
+                }
+            }
+        }
+    }
+
     /// Where a ref's chip gets its colour, for a commit shown outside the history.
     func chip(_ ref: String, on commit: String) -> (fill: NSColor, text: NSColor) {
         let kind: RefGlyph.Kind = tags.contains { $0.name == ref } ? .tag
             : branches.contains { $0.remote && $0.name == ref } ? .remote : .local
         return NSColor.chip(kind, lane: log.first { $0.id == commit }?.col ?? 0)
+    }
+
+    /// Folds or unfolds every merged branch.
+    func setFolds(all: Bool) { setFolds(all: all, toggled: []) }
+
+    /// Folds (true) or unfolds one merged branch, named by its first commit.
+    func fold(_ branch: String, _ folded: Bool) {
+        var toggled = foldToggled
+        if folded == foldAll { toggled.remove(branch) } else { toggled.insert(branch) }
+        setFolds(all: foldAll, toggled: toggled)
+    }
+
+    // ponytail: toggled ids of branches since deleted stay in the defaults; prune them if the list grows.
+    private func setFolds(all: Bool, toggled: Set<String>) {
+        guard let repo, (all, toggled) != (foldAll, foldToggled) else { return }
+        (foldAll, foldToggled) = (all, toggled)
+        var stored = UserDefaults.standard.dictionary(forKey: "folds") ?? [:]
+        stored[path] = ["all": all, "toggled": Array(toggled)]
+        UserDefaults.standard.set(stored, forKey: "folds")
+        repo.setFolds(all: all, toggled: Array(toggled))
+        shown = nil // the same refs, other rows
+        refresh()
+    }
+
+    /// A commit chosen outside the history (search, sidebar, ⌘2, a parent link) may be in a folded
+    /// branch: unfold it, and the history shows and selects it.
+    private func unfold(for selection: HistorySelection) {
+        guard case let .commit(id) = selection, let repo, foldAll || !foldToggled.isEmpty,
+              !log.contains(where: { $0.id == id }) else { return }
+        let scope = scope
+        Task.detached {
+            let branch = try? repo.foldedInto(id: id, scope: scope)
+            await MainActor.run { if let branch, self.isOpen(repo) { self.fold(branch, false) } }
+        }
     }
 
     func loadMoreLog() {
@@ -514,6 +677,7 @@ struct RepoView: View {
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(fullScreen: $fullScreen) }
         .tint(.ottoAccent)
+        .task { Updater.shared.start() } // idempotent: the first window starts the daily check
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
             Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
@@ -578,13 +742,12 @@ struct RepoView: View {
                              back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
                              sidebarHidden: sidebar == .detailOnly)
                 }
-                .searchable(text: $model.query, isPresented: $searching, placement: .toolbar,
-                            prompt: "Commits, branches, authors")
+                .modifier(Search(model: model, searching: $searching))
         }
         // In full screen the toolbar is a window of its own, grey unless told otherwise.
         .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .ottoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
         .toolbarBackground(fullScreen ? .visible : .hidden, for: .windowToolbar)
-        .onChange(of: model.query) { focusDetail = false } // results show in the history
+        .background { QueryChange(model: model) { focusDetail = false } } // results show in the history
     }
 
     private func act(_ action: CommitAction) {
@@ -596,6 +759,7 @@ struct RepoView: View {
         case let .reset(id, .hard): hardReset = id
         case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
         case let .newBranch(id): newBranchStart = .some(id)
+        case let .fold(branch, folded): model.fold(branch, folded)
         }
     }
 
@@ -658,6 +822,7 @@ struct RepoView: View {
         LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
                 compact: compact, twoLine: twoLine, loadMore: model.results == nil ? model.loadMoreLog : {},
                 onFocus: { model.reading = false }, branch: model.branch,
+                detached: !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote },
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
                 act: act) { model.history = $0 }
     }
@@ -665,6 +830,25 @@ struct RepoView: View {
     @ViewBuilder private var banner: some View {
         if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
     }
+}
+
+/// The toolbar's search field. A modifier of its own: where `searchable` is applied, the text is read,
+/// and in RepoView's body every keystroke would draw the whole window again (50 ms in a large repository).
+private struct Search: ViewModifier {
+    @Bindable var model: RepoModel
+    @Binding var searching: Bool
+
+    func body(content: Content) -> some View {
+        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, branches, authors")
+    }
+}
+
+/// Calls `action` when the search text changes. A view of its own: read in RepoView's body, the text
+/// would draw the whole window again on every keystroke.
+private struct QueryChange: View {
+    let model: RepoModel
+    let action: () -> Void
+    var body: some View { Color.clear.onChange(of: model.query) { action() } }
 }
 
 /// How the window is arranged (Settings ▸ General).
@@ -722,6 +906,7 @@ extension Error {
     var message: String {
         switch self as? CoreError {
         case let .Git(msg)?, let .Locked(msg)?, let .Agent(msg)?: msg
+        case let .Coded(code, args, msg)?: CoreMessages.text(code: code, args: args, fallback: msg)
         case nil: localizedDescription
         }
     }

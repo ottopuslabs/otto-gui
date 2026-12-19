@@ -99,12 +99,12 @@ pub fn available_agents() -> Vec<AgentKind> {
 /// on the deny list / in `.ottoignore`.
 pub(crate) fn guard(workdir: &Path, paths: &[&str]) -> Result<(), CoreError> {
     if git(workdir, &["config", "--bool", "otto.ai"], &[1])?.trim() == "false" {
-        return Err(agent_err("AI is turned off for this repository (git config otto.ai false)"));
+        return Err(CoreError::coded("ai_off", &[], "AI is turned off for this repository (git config otto.ai false)"));
     }
     let extra = std::fs::read_to_string(workdir.join(".ottoignore")).unwrap_or_default();
     for path in paths {
         if let Some(p) = excluded_by(DENY, path).or_else(|| excluded_by(&extra, path)) {
-            return Err(agent_err(format!("{path} is excluded from AI ({p})")));
+            return Err(CoreError::coded("ai_excluded", &[path, &p], format!("{path} is excluded from AI ({p})")));
         }
     }
     Ok(())
@@ -119,7 +119,7 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
     // Empty scratch dir: no CLAUDE.md / AGENTS.md or repository files leak into the request.
     let scratch = tempdir()?;
     let schema_text = schema.to_string();
-    let missing = |b: &str| agent_err(format!("`{b}` was not found. Install it and sign in, then try again."));
+    let missing = |b: &str| CoreError::coded("agent_missing", &[b], format!("`{b}` was not found. Install it and sign in, then try again."));
     let out_file = scratch.join("answer.json");
     let mut cmd = match agent {
         AgentKind::Claude => {
@@ -175,7 +175,7 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
             let _ = child.kill();
             let _ = child.wait();
             let _ = std::fs::remove_dir_all(&scratch);
-            return Err(agent_err(format!("The agent didn't answer within {} seconds", timeout.as_secs())));
+            return Err(CoreError::coded("agent_timeout", &[&timeout.as_secs().to_string()], format!("The agent didn't answer within {} seconds", timeout.as_secs())));
         }
         thread::sleep(Duration::from_millis(50));
     };
@@ -185,7 +185,7 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
     let _ = std::fs::remove_dir_all(&scratch);
     if !status.success() {
         let detail = if err.trim().is_empty() { out.trim() } else { err.trim() };
-        return Err(agent_err(format!("The agent failed: {}", detail.chars().take(500).collect::<String>())));
+        return Err({ let d: String = detail.chars().take(500).collect(); CoreError::coded("agent_failed", &[&d], format!("The agent failed: {d}")) });
     }
     parse_answer(agent, &out, answer_file.as_deref())
 }

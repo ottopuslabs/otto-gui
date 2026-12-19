@@ -279,7 +279,7 @@ impl RepoHandle {
             let unmerged = |id: &String| git(dir, &["merge-base", "--is-ancestor", id, "HEAD"], &[]).is_err();
             if !force && [&id, &upstream.id].into_iter().any(unmerged) {
                 let msg = format!("{name} is not fully merged into the current branch. Force Delete deletes it anyway.");
-                return Err(CoreError::Git { msg });
+                return Err(CoreError::coded("not_merged", &[&name], msg));
             }
             git_write(dir, &["branch", "-D", &name], None)?;
             match upstream.delete(dir) {

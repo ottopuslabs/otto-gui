@@ -154,6 +154,7 @@ fn scan(
             col: 0,
             top: Vec::new(),
             bottom: Vec::new(),
+            fold: None,
         });
     }
     Ok(rows)
