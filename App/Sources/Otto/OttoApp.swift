@@ -33,6 +33,10 @@ struct UpdateCommands: Commands {
     }
 }
 
+extension ChangeRow {
+    var pick: RepoModel.Pick { .init(self) }
+}
+
 /// What the window shows: the working tree, a commit from the history, or a stash from the sidebar.
 enum HistorySelection: Hashable {
     case uncommitted
@@ -130,7 +134,10 @@ final class RepoModel {
     /// The open repository's folder; empty before one is open.
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
-    var drafts: [String: (summary: String, details: String)] = [:]
+    /// Not observed: the commit box writes it on every keystroke, and has the text itself.
+    @ObservationIgnored var drafts: [String: (summary: String, details: String)] = [:]
+    /// Bumped when an agent's message lands in `drafts`, for the commit box to show it.
+    var suggested = 0
     /// Repositories an agent is writing a commit message for. Here, not in the commit box: that view
     /// is recreated when the layout turns or a commit is looked at, and would lose the answer.
     var writing: Set<String> = []
@@ -460,23 +467,37 @@ final class RepoModel {
         Task.detached {
             let detail = try? repo.commitDetail(id: id)
             let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
+            // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).
+            let first = files.first
+            let diff = first.flatMap { try? Self.readDiff(repo, history, $0) }
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
                 (self.commit, self.commitFiles) = (detail, files)
-                self.commitFile = files.first
-                if files.isEmpty { self.commitDiff = nil }
+                (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, first, first.map { (generation, $0) })
+                self.commitFile = first
             }
         }
     }
 
+    /// The commit and file `commitDiff` was read for, so selecting that file doesn't read it again.
+    private var diffed: (generation: Int, file: FileChange)?
+
+    private nonisolated static func readDiff(_ repo: RepoHandle, _ history: HistorySelection, _ file: FileChange) throws -> FileDiff? {
+        guard let id = history.id else { return nil }
+        return try history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+    }
+
     func loadCommitDiff() {
-        guard let repo, let id = history.id, let file = commitFile else { commitDiff = nil; return }
+        guard let repo, history.id != nil, let file = commitFile else { commitDiff = nil; return }
         let generation = commitGeneration
+        if let d = diffed, d.generation == generation, d.file == file { return }
         let history = history
         Task.detached {
-            let diff = try? history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+            let diff = try? Self.readDiff(repo, history, file)
             await MainActor.run {
-                if generation == self.commitGeneration, self.commitFile == file { (self.commitDiff, self.commitDiffFile) = (diff, file) }
+                if generation == self.commitGeneration, self.commitFile == file {
+                    (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, file, (generation, file))
+                }
             }
         }
     }
@@ -549,7 +570,9 @@ final class RepoModel {
             await MainActor.run {
                 self.writing.remove(asked) // the user may have moved on: the draft is kept for that repository
                 switch result {
-                case let .success(text): self.drafts[asked] = splitMessage(text)
+                case let .success(text):
+                    self.drafts[asked] = splitMessage(text)
+                    self.suggested += 1
                 case let .failure(e): self.alert = e.message
                 }
             }
@@ -710,13 +733,12 @@ struct RepoView: View {
                              back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
                              sidebarHidden: sidebar == .detailOnly)
                 }
-                .searchable(text: $model.query, isPresented: $searching, placement: .toolbar,
-                            prompt: "Commits, branches, authors")
+                .modifier(Search(model: model, searching: $searching))
         }
         // In full screen the toolbar is a window of its own, grey unless told otherwise.
         .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .ottoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
         .toolbarBackground(fullScreen ? .visible : .hidden, for: .windowToolbar)
-        .onChange(of: model.query) { focusDetail = false } // results show in the history
+        .background { QueryChange(model: model) { focusDetail = false } } // results show in the history
     }
 
     private func act(_ action: CommitAction) {
@@ -799,6 +821,25 @@ struct RepoView: View {
     @ViewBuilder private var banner: some View {
         if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
     }
+}
+
+/// The toolbar's search field. A modifier of its own: where `searchable` is applied, the text is read,
+/// and in RepoView's body every keystroke would draw the whole window again (50 ms in a large repository).
+private struct Search: ViewModifier {
+    @Bindable var model: RepoModel
+    @Binding var searching: Bool
+
+    func body(content: Content) -> some View {
+        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, branches, authors")
+    }
+}
+
+/// Calls `action` when the search text changes. A view of its own: read in RepoView's body, the text
+/// would draw the whole window again on every keystroke.
+private struct QueryChange: View {
+    let model: RepoModel
+    let action: () -> Void
+    var body: some View { Color.clear.onChange(of: model.query) { action() } }
 }
 
 /// How the window is arranged (Settings ▸ General).
