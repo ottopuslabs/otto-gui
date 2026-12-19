@@ -16,6 +16,11 @@ pub trait Key: Clone + Ord {
     fn waits_for(&self, id: &Self) -> bool {
         self == id
     }
+
+    /// Whether a parent edge with this key goes into a lane that holds `lane`.
+    fn joins(&self, lane: &Self) -> bool {
+        self == lane
+    }
 }
 
 impl Key for &str {}
@@ -58,7 +63,7 @@ impl<K: Key> Lanes<K> {
 
         let mut bottom = Vec::new();
         for (n, p) in parents.iter().enumerate() {
-            let c = match self.lanes.iter().position(|l| l.as_ref() == Some(p)) {
+            let c = match self.lanes.iter().position(|l| l.as_ref().is_some_and(|l| p.joins(l))) {
                 Some(k) => k,
                 None => {
                     let c = if n == 0 && self.lanes[col].is_none() { col } else { self.free_slot() };

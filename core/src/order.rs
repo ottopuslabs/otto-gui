@@ -36,6 +36,12 @@ impl Key for Slot {
     fn waits_for(&self, id: &Self) -> bool {
         *self as u32 == *id as u32
     }
+
+    /// Lines to the same commit share a lane, folded or not (one lane per folded branch would make
+    /// the graph wider than with the branches open), but not with the working tree's.
+    fn joins(&self, lane: &Self) -> bool {
+        self.waits_for(lane) && (*lane >> 32) as u32 != UNCOMMITTED
+    }
 }
 
 /// One row as `rows` lays it out.
@@ -255,11 +261,10 @@ impl History {
         let from = (skip / STEP).min(self.lanes.len() - 1);
         let mut lanes = self.lanes[from].clone();
         let mut rows = Vec::new();
-        for n in from * STEP..end {
+        for (n, &commit) in shown.iter().enumerate().take(end).skip(from * STEP) {
             if n == self.lanes.len() * STEP {
                 self.lanes.push(lanes.clone());
             }
-            let commit = shown[n];
             // A folded branch's merge goes straight to the commit below the branch.
             let parents: Vec<Slot> = self
                 .parents_of(commit)
