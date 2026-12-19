@@ -58,8 +58,10 @@ struct LocalizationTests {
         #expect(problems.sorted() == [])
     }
 
-    /// Compiles the catalog like scripts/package.sh does and returns the Turkish strings as a bundle.
-    private func turkish() throws -> Bundle {
+    /// Compiles the catalog like scripts/package.sh does and returns one language's strings as a bundle.
+    private func turkish() throws -> Bundle { try compiled("tr") }
+
+    private func compiled(_ language: String) throws -> Bundle {
         let dir = FileManager.default.temporaryDirectory.appending(path: "otto-l10n-\(UUID().uuidString)")
         let resources = dir.appending(path: "T.bundle/Contents/Resources")
         try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
@@ -71,7 +73,7 @@ struct LocalizationTests {
         for lang in ["en", "tr"] {
             #expect(FileManager.default.fileExists(atPath: resources.appending(path: "\(lang).lproj/Localizable.strings").path), "\(lang)")
         }
-        return try #require(Bundle(path: resources.appending(path: "tr.lproj").path))
+        return try #require(Bundle(path: resources.appending(path: "\(language).lproj").path))
     }
 
     @Test func stringsResolveInTurkish() throws {
@@ -87,6 +89,29 @@ struct LocalizationTests {
         // Core errors: code + arguments, English fallback for an unknown code.
         #expect(CoreMessages.text(code: "agent_missing", args: ["claude"], fallback: "x", bundle: tr) == "`claude` bulunamadı. Kur ve giriş yap, sonra tekrar dene.")
         #expect(CoreMessages.text(code: "not_a_code", args: [], fallback: "English text", bundle: tr) == "English text")
+    }
+
+    /// Every text with arguments, formatted the way the app does it, in both languages. A plural
+    /// substitution that doesn't say which argument it takes shifts the rest: "%@" then reads the
+    /// number as an object and the app crashes (it did, on the commit button in Turkish).
+    @Test func everyTextFormatsWithItsArguments() throws {
+        var problems: [String] = []
+        for language in ["en", "tr"] {
+            let bundle = try compiled(language)
+            for key in try catalog().keys where key.contains("%") {
+                let types = types(key)
+                guard !types.isEmpty else { continue }
+                var expected: [String] = []
+                let args: [CVarArg] = types.enumerated().map { i, type in
+                    if type == "@" { expected.append("arg\(i)"); return "arg\(i)" as NSString }
+                    expected.append(String(7 + i)); return 7 + i
+                }
+                let format = bundle.localizedString(forKey: key, value: nil, table: nil)
+                let text = String(format: format, locale: Locale(identifier: language), arguments: args)
+                if expected.contains(where: { !text.contains($0) }) { problems.append("\(language): \(key) → \(text)") }
+            }
+        }
+        #expect(problems.sorted() == [])
     }
 
     /// Looks at build/Otto.app when scripts/package.sh has made it; otherwise nothing to check.

@@ -989,7 +989,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit %#@n@ to %@"
+            "value": "Commit %1$#@n@ to %2$@"
           },
           "substitutions": {
             "n": {
@@ -1017,7 +1017,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%#@n@ %@ branch’ine commit’le"
+            "value": "%1$#@n@ %2$@ branch’ine commit’le"
           },
           "substitutions": {
             "n": {
