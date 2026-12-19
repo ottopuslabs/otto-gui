@@ -526,21 +526,23 @@ final class GraphCell: NSView {
                 if y1 == mid, e.to == row.col { arrow(ctx, at: CGPoint(x: x(e.from), y: 5), down: false) }
             }
         }
-        let r: CGFloat = row.isHead ? 5 : 4
-        let node = CGRect(x: x(row.col) - r, y: mid - r, width: r * 2, height: r * 2)
-        ctx.setFillColor(color(row.col))
-        ctx.fillEllipse(in: node)
-        if row.isHead {
-            ctx.setStrokeColor(NSColor.textBackgroundColor.cgColor)
-            ctx.setLineWidth(1.5)
-            ctx.strokeEllipse(in: node.insetBy(dx: 1.5, dy: 1.5))
-        }
         if cut { // lanes go on past the column: fade them out at its edge
             ctx.setBlendMode(.destinationOut)
             let fade = CGGradient(colorsSpace: nil, colors: [NSColor.black.withAlphaComponent(0).cgColor, NSColor.black.cgColor] as CFArray,
                                   locations: [0, 1])!
             ctx.drawLinearGradient(fade, start: CGPoint(x: bounds.width - 12, y: 0), end: CGPoint(x: bounds.width, y: 0), options: [])
             ctx.endTransparencyLayer()
+            ctx.setBlendMode(.normal)
+        }
+        // The commit itself is never cut: past the edge it stays at the edge, as a marker.
+        let r: CGFloat = row.isHead ? 5 : 4
+        let node = CGRect(x: min(x(row.col), bounds.width - r - 1) - r, y: mid - r, width: r * 2, height: r * 2)
+        ctx.setFillColor(color(row.col))
+        ctx.fillEllipse(in: node)
+        if row.isHead {
+            ctx.setStrokeColor(NSColor.textBackgroundColor.cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.strokeEllipse(in: node.insetBy(dx: 1.5, dy: 1.5))
         }
     }
 
