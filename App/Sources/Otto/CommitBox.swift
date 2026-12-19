@@ -87,8 +87,7 @@ struct CommitBox: View {
         // typing goes there at once, and what arrives there (a suggestion) is shown.
         .onChange(of: summary) { _, _ in keepDraft(of: model.path) }
         .onChange(of: details) { _, _ in keepDraft(of: model.path) }
-        .onChange(of: model.drafts[model.path]?.summary) { _, _ in adoptDraft() }
-        .onChange(of: model.drafts[model.path]?.details) { _, _ in adoptDraft() }
+        .onChange(of: model.suggested) { _, _ in adoptDraft() }
         .onChange(of: model.path) { old, _ in
             keepDraft(of: old)
             restoreDraft()

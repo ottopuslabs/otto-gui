@@ -434,10 +434,16 @@ struct DiffMetrics {
     var gutter: CGFloat { numberWidth + 3 * charWidth }
 
     init(digits: Int) {
-        charWidth = ("M" as NSString).size(withAttributes: [.font: font]).width
-        inset = ((lineHeight - NSLayoutManager().defaultLineHeight(for: font)) / 2).rounded()
+        (charWidth, inset) = Self.measured
         numberWidth = CGFloat(digits) * charWidth + 14
     }
+
+    /// Measured once: every line view makes metrics of its own, and a layout manager is not cheap.
+    private static let measured: (charWidth: CGFloat, inset: CGFloat) = {
+        let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+        return (("M" as NSString).size(withAttributes: [.font: font]).width,
+                ((21 - NSLayoutManager().defaultLineHeight(for: font)) / 2).rounded())
+    }()
 
     /// Display columns: a tab counts as 4.
     static func columns(_ l: DiffLine) -> Int {

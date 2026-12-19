@@ -134,7 +134,10 @@ final class RepoModel {
     /// The open repository's folder; empty before one is open.
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
-    var drafts: [String: (summary: String, details: String)] = [:]
+    /// Not observed: the commit box writes it on every keystroke, and has the text itself.
+    @ObservationIgnored var drafts: [String: (summary: String, details: String)] = [:]
+    /// Bumped when an agent's message lands in `drafts`, for the commit box to show it.
+    var suggested = 0
     /// Repositories an agent is writing a commit message for. Here, not in the commit box: that view
     /// is recreated when the layout turns or a commit is looked at, and would lose the answer.
     var writing: Set<String> = []
@@ -465,23 +468,37 @@ final class RepoModel {
         Task.detached {
             let detail = try? repo.commitDetail(id: id)
             let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
+            // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).
+            let first = files.first
+            let diff = first.flatMap { try? Self.readDiff(repo, history, $0) }
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
                 (self.commit, self.commitFiles) = (detail, files)
-                self.commitFile = files.first
-                if files.isEmpty { self.commitDiff = nil }
+                (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, first, first.map { (generation, $0) })
+                self.commitFile = first
             }
         }
     }
 
+    /// The commit and file `commitDiff` was read for, so selecting that file doesn't read it again.
+    private var diffed: (generation: Int, file: FileChange)?
+
+    private nonisolated static func readDiff(_ repo: RepoHandle, _ history: HistorySelection, _ file: FileChange) throws -> FileDiff? {
+        guard let id = history.id else { return nil }
+        return try history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+    }
+
     func loadCommitDiff() {
-        guard let repo, let id = history.id, let file = commitFile else { commitDiff = nil; return }
+        guard let repo, history.id != nil, let file = commitFile else { commitDiff = nil; return }
         let generation = commitGeneration
+        if let d = diffed, d.generation == generation, d.file == file { return }
         let history = history
         Task.detached {
-            let diff = try? history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+            let diff = try? Self.readDiff(repo, history, file)
             await MainActor.run {
-                if generation == self.commitGeneration, self.commitFile == file { (self.commitDiff, self.commitDiffFile) = (diff, file) }
+                if generation == self.commitGeneration, self.commitFile == file {
+                    (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, file, (generation, file))
+                }
             }
         }
     }
@@ -554,7 +571,9 @@ final class RepoModel {
             await MainActor.run {
                 self.writing.remove(asked) // the user may have moved on: the draft is kept for that repository
                 switch result {
-                case let .success(text): self.drafts[asked] = splitMessage(text)
+                case let .success(text):
+                    self.drafts[asked] = splitMessage(text)
+                    self.suggested += 1
                 case let .failure(e): self.alert = e.message
                 }
             }

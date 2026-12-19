@@ -253,6 +253,25 @@ import Testing
         #expect(await until { model.error == nil && model.log.count == 1 })
     }
 
+    /// Two commits whose first files look alike (same path, kind and counts): each shows its own diff.
+    @Test func aCommitShowsItsOwnDiffWhenItsFirstFileLooksLikeTheLast() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "one.txt")
+        try! "red\n".write(toFile: a.path + "/one.txt", atomically: true, encoding: .utf8)
+        a.git("commit", "-qam", "red")
+        try! "blue\n".write(toFile: a.path + "/one.txt", atomically: true, encoding: .utf8)
+        a.git("commit", "-qam", "blue")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 3 })
+        let text = { model.commitDiff?.hunks.flatMap(\.lines).filter { $0.kind == .added }.map(\.text) ?? [] }
+        model.history = .commit(model.log[0].id)
+        #expect(await until { text() == ["blue"] })
+        model.history = .commit(model.log[1].id)
+        #expect(await until { text() == ["red"] })
+        #expect(model.commitFile == model.commitFiles.first && model.commitDiffFile == model.commitFile)
+    }
+
     @Test func draftsStayWithTheirRepository() async {
         let folder = Folder()
         let a = folder.repo("a", file: "a.txt")
@@ -360,7 +379,17 @@ import Testing
         #expect(model.writing == [a.path])
         #expect(await until { model.writing.isEmpty })
         #expect(model.drafts[a.path]?.summary == "Add two" && model.drafts[a.path]?.details == "Because.")
+        #expect(model.suggested == 1) // the commit box shows it
         #expect(model.alert == nil)
+    }
+
+    /// Typing writes the draft on every keystroke: nothing that draws from the model may hear of it.
+    @Test func typingADraftRedrawsNothing() {
+        let model = RepoModel()
+        var changed = false
+        withObservationTracking { _ = model.drafts; _ = model.suggested } onChange: { changed = true }
+        model.drafts["/repo"] = ("Fix the", "")
+        #expect(!changed)
     }
 
     @Test func aSuggestionThatFailsSaysSo() async {
