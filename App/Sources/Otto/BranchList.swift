@@ -1,15 +1,13 @@
 import OttoCore
 import SwiftUI
 
-/// Sidebar: local branches, stashes, remote branches grouped by remote, tags; names with "/" in folders, and
+/// Sidebar: Local, Remote (a folder per remote) and Tags, names with "/" in folders, then stashes; and
 /// a field above to filter them all. Click shows a branch's tip in the history, double-click checks it out,
 /// and dragging one branch onto a local branch merges or rebases.
 struct BranchList: View {
     let model: RepoModel
     /// Asks the parent to show the New Branch sheet starting at the given ref (nil = HEAD).
     let newBranch: (String?) -> Void
-    @AppStorage("showRemotes") private var showRemotes = true
-    @AppStorage("showTags") private var showTags = false
     @AppStorage("showStashes") private var showStashes = true
     @State private var filter = ""
     @FocusState private var filtering: Bool
@@ -88,38 +86,28 @@ struct BranchList: View {
         let filters = filters
         let tree = cache.tree(.init(branches: model.branches, tags: model.tags, filters: filters, closed: closedNow))
         let stashes = model.stashes.filter { BranchTree.matches($0.message, filters) }
-        // Room for the folders' arrows, where there can be any.
-        let inset: CGFloat = model.branches.contains { $0.remote || $0.name.contains("/") } ? 9 : 0
         // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
-        Section("Local") {
-            RefRows(rows: tree.local, inset: inset, toggle: toggle, targeted: { $0.name == dropTarget }) { row($0, $1) }
+        Section {
+            RefRows(rows: tree.local, toggle: toggle, targeted: { $0.name == dropTarget }) { row($0, $1) }
+            RefRows(rows: tree.remote, toggle: toggle) { row($0, $1) }
+            RefRows(rows: tree.tags, toggle: toggle) { tag, label in
+                Label { Text(label).truncationMode(.middle) } icon: { RefGlyph(kind: .tag) }
+                    .help(tag.name)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.reveal(tag.id) }
+                    .draggable(tag.name)
+                    .contextMenu {
+                        Button("New Branch from \(tag.name)…") { newBranch(tag.name) }
+                        Button("Merge \(tag.name) into \(model.branch)") { model.perform { try $0.merge(branch: tag.name) } }
+                    }
+            }
             if !filters[1].isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
                 Text("No branches match").foregroundStyle(.secondary)
             }
         }
         if !stashes.isEmpty {
             Section("Stashes", isExpanded: isOpen("Stashes", $showStashes)) {
-                StashList(model: model, stashes: stashes).padding(.leading, inset)
-            }
-        }
-        if !tree.remote.isEmpty {
-            Section("Remotes", isExpanded: isOpen("Remotes", $showRemotes)) {
-                RefRows(rows: tree.remote, inset: inset, toggle: toggle) { row($0, $1) }
-            }
-        }
-        if !tree.tags.isEmpty {
-            Section("Tags", isExpanded: isOpen("Tags", $showTags)) {
-                RefRows(rows: tree.tags, inset: inset, toggle: toggle) { tag, label in
-                    Label { Text(label) } icon: { RefGlyph(kind: .tag) }
-                        .help(tag.name)
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.reveal(tag.id) }
-                        .draggable(tag.name)
-                        .contextMenu {
-                            Button("New Branch from \(tag.name)…") { newBranch(tag.name) }
-                            Button("Merge \(tag.name) into \(model.branch)") { model.perform { try $0.merge(branch: tag.name) } }
-                        }
-                }
+                StashList(model: model, stashes: stashes)
             }
         }
     }
@@ -149,7 +137,7 @@ struct BranchList: View {
     private func row(_ b: BranchRow, _ label: String) -> some View {
         HStack {
             Label {
-                Text(label).fontWeight(b.isHead ? .semibold : .regular)
+                Text(label).fontWeight(b.isHead ? .semibold : .regular).truncationMode(.middle)
             } icon: {
                 RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
             }
@@ -242,8 +230,6 @@ struct BranchList: View {
 /// the list loses track of which of those are open when a filter takes them away and brings them back.
 private struct RefRows<Ref, Content: View>: View {
     let rows: [RefRow<Ref>]
-    /// How much further in than folders refs are.
-    let inset: CGFloat
     /// Opens or closes the folder with the given id.
     let toggle: (String) -> Void
     /// Whether something is being dragged onto a ref.
@@ -254,9 +240,11 @@ private struct RefRows<Ref, Content: View>: View {
     var body: some View {
         ForEach(rows) { row in
             HStack(spacing: 0) {
-                if let ref = row.ref { content(ref, row.label) } else { folder(row) }
+                if let ref = row.ref { content(ref, row.label).labelStyle(Tight()) } else { folder(row) }
             }
-            .padding(.leading, 12 * CGFloat(row.depth) + (row.ref == nil ? -2 : inset))
+            // One step per level, the arrow's width: a ref's dot sits under the first letter of its folder's
+            // name (the dot is drawn 4 pt into its mark's frame).
+            .padding(.leading, Self.step * CGFloat(row.depth) - (row.ref == nil ? 0 : 4))
             // All of the row. With listRowBackground here the list looks at every row, not just those in sight.
             .background {
                 if let ref = row.ref, targeted(ref) {
@@ -266,17 +254,26 @@ private struct RefRows<Ref, Content: View>: View {
         }
     }
 
+    static var step: CGFloat { 12 }
+
+    /// Name close to its mark: the list's own Label leaves an icon column wide enough to push it ~14 pt further.
+    private struct Tight: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 4) { configuration.icon; configuration.title }
+        }
+    }
+
     private func folder(_ row: RefRow<Ref>) -> some View {
         Button { withAnimation { toggle(row.id) } } label: {
-            HStack(spacing: 3) {
+            HStack(spacing: 0) {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .bold))
                     .rotationEffect(.degrees(row.open ? 90 : 0))
-                    .frame(width: 8)
+                    .frame(width: Self.step, alignment: .leading)
                 // Closed, it stands in for what is inside.
                 Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
                 Spacer()
-                if !row.open {
+                if !row.open || row.depth == 0 { // a top node always: how many there are, Rider-like
                     Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }

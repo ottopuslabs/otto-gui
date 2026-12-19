@@ -82,6 +82,22 @@ import Testing
         #expect(model.error == nil)
     }
 
+    /// The View menu's items and the history's menu set the scope, as the sidebar's buttons did. No await
+    /// between setting and restoring: other tests on the main actor never read the shared default meanwhile.
+    @Test func theViewMenuChangesTheScope() {
+        let saved = UserDefaults.standard.string(forKey: "historyScope")
+        defer { UserDefaults.standard.set(saved, forKey: "historyScope") }
+        let model = RepoModel()
+        for (scope, _) in LogScope.choices {
+            model.scopeItem(scope).wrappedValue = true
+            #expect(model.scope == scope)
+            #expect(LogScope.choices.filter { model.scopeItem($0.scope).wrappedValue }.map(\.scope) == [scope]) // one checked
+            #expect(RepoModel().scope == scope) // remembered
+        }
+        model.scopeItem(model.scope).wrappedValue = false // unchecking the checked one changes nothing
+        #expect(model.scope == .current)
+    }
+
     @Test func aFolderInsideOpensTheRepository() {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")

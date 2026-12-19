@@ -588,6 +588,16 @@
         }
       }
     },
+    "Branches in the history: %@ (⌥⌘1, ⌥⌘2, ⌥⌘3)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmişteki branch’ler: %@ (⌥⌘1, ⌥⌘2, ⌥⌘3)"
+          }
+        }
+      }
+    },
     "Bring the changes back and keep the stash": {
       "localizations": {
         "tr": {
@@ -2680,6 +2690,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rebase sürüyor"
+          }
+        }
+      }
+    },
+    "Remote": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote"
           }
         }
       }
