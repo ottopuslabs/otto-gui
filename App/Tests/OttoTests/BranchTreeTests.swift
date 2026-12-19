@@ -15,90 +15,126 @@ struct BranchTreeTests {
                          filters: filters, closed: closed))
     }
 
-    /// One line per row: indented, "▾" for an open folder, "▸" and the count for a closed one, "*" where the checked-out branch is.
+    /// One line per row: indented, "▾" for an open node, "▸" and the count for a closed one, "*" where the checked-out branch is.
     static func lines<Ref>(_ rows: [RefRow<Ref>]) -> [String] {
         rows.map { row in
             String(repeating: "  ", count: row.depth) + (row.ref != nil ? "" : row.open ? "▾ " : "▸\(row.count) ") + row.label + (row.hasHead ? "*" : "")
         }
     }
 
+    /// The lines under the top node (Local, Remote, Tags), one level less in.
+    static func inside<Ref>(_ rows: [RefRow<Ref>]) -> [String] {
+        lines(rows).dropFirst().map { String($0.dropFirst(2)) }
+    }
+
+    @Test func topNodesCountWhatIsInThem() {
+        let remote = ["origin/main", "origin/release/0.3.0", "upstream/main"].map { Self.branch($0, remote: $0.hasPrefix("o") ? "origin" : "upstream") }
+        let tree = Self.tree(["main", "release/0.3.0"], remote: remote, tags: ["v1", "v2"], head: "main")
+        #expect(Self.lines(tree.local).first == "▾ Local*")
+        #expect(tree.local.first?.id == "heads//" && tree.local.first?.count == 2 && tree.local.first?.depth == 0)
+        #expect(Self.lines(tree.remote) == ["▾ Remote", "  ▾ origin", "    main", "    ▾ release", "      release/0.3.0", "  ▾ upstream", "    main"])
+        #expect(tree.remote.first?.count == 3)
+        #expect(Self.lines(tree.tags) == ["▾ Tags", "  v1", "  v2"])
+        // Closed, a top node is a single row.
+        let closed = Self.tree(["main"], remote: remote, tags: ["v1"], closed: ["heads//", "remotes//", "tags//"], head: "main")
+        #expect(Self.lines(closed.local) + Self.lines(closed.remote) + Self.lines(closed.tags) == ["▸1 Local*", "▸3 Remote", "▸1 Tags"])
+        // Nothing to show: no node at all.
+        #expect(Self.tree([]).local.isEmpty && Self.tree([]).remote.isEmpty && Self.tree([]).tags.isEmpty)
+    }
+
     @Test func foldersNest() {
         let rows = Self.tree(["develop", "feature/login", "feature/search", "feature/ui/menu", "main"]).local
-        #expect(Self.lines(rows) == ["develop", "▾ feature", "  login", "  search", "  ▾ ui", "    menu", "main"])
+        #expect(Self.inside(rows) == ["develop", "▾ feature", "  feature/login", "  feature/search", "  ▾ ui", "    feature/ui/menu", "main"])
         #expect(rows.compactMap(\.ref?.name) == ["develop", "feature/login", "feature/search", "feature/ui/menu", "main"])
     }
 
     @Test func aSingleBranchHasItsFolder() {
-        #expect(Self.lines(Self.tree(["release/0.2.0"]).local) == ["▾ release", "  0.2.0"])
-        #expect(Self.tree([]).local.isEmpty)
+        #expect(Self.lines(Self.tree(["release/0.2.0"]).local) == ["▾ Local", "  ▾ release", "    release/0.2.0"])
+    }
+
+    /// A ref in a folder reads its full name; under a remote, without the remote's.
+    @Test func refsShowTheirFullName() {
+        let remote = ["origin/release/0.3.0", "origin/main"].map { Self.branch($0, remote: "origin") }
+        let tree = Self.tree(["release/0.1.0", "release/0.2.0"], remote: remote, tags: ["app/v1"])
+        #expect(tree.local.compactMap { $0.ref == nil ? nil : $0.label } == ["release/0.1.0", "release/0.2.0"])
+        #expect(tree.remote.compactMap { $0.ref == nil ? nil : $0.label } == ["release/0.3.0", "main"])
+        #expect(tree.tags.compactMap { $0.ref == nil ? nil : $0.label } == ["app/v1"])
+        // A remote with a "/" in its name, and one that is gone (its name unknown, taken from the branch's).
+        var gone = Self.branch("old/feature/x", remote: "old")
+        gone.remoteName = nil
+        #expect(Self.inside(Self.tree([], remote: [Self.branch("my/team/main", remote: "my/team"), gone]).remote)
+            == ["▾ old", "  ▾ feature", "    feature/x", "▾ my/team", "  main"])
     }
 
     /// Git has no `feature` next to `feature/x` in one place, but leftovers of a remote can look like it.
     @Test func aBranchNamedLikeAFolderIsARowOfItsOwn() {
         let remote = ["origin/feature", "origin/feature/x"].map { Self.branch($0, remote: "origin") }
         for rows in [Self.tree(["feature", "feature/x"]).local, Self.tree([], remote: remote).remote] {
-            #expect(Self.lines(rows).suffix(3).map { $0.trimmingCharacters(in: .whitespaces) } == ["feature", "▾ feature", "x"])
+            #expect(Self.lines(rows).suffix(3).map { $0.trimmingCharacters(in: .whitespaces) } == ["feature", "▾ feature", "feature/x"])
             #expect(Set(rows.map(\.id)).count == rows.count)
         }
     }
 
     /// Git sorts by bytes, so "feature-a" comes before "feature/x", and capitals first. A folder stays where its first branch was.
     @Test func keepsGitsOrder() {
-        #expect(Self.lines(Self.tree(["Zoo", "feature-a", "feature/x", "feature0", "main"]).local) == ["Zoo", "feature-a", "▾ feature", "  x", "feature0", "main"])
+        #expect(Self.inside(Self.tree(["Zoo", "feature-a", "feature/x", "feature0", "main"]).local) == ["Zoo", "feature-a", "▾ feature", "  feature/x", "feature0", "main"])
         // Tags come by version: a folder's are together all the same.
-        #expect(Self.lines(Self.tree([], tags: ["v2", "app/2", "v1", "app/1"]).tags) == ["v2", "▾ app", "  2", "  1", "v1"])
+        #expect(Self.inside(Self.tree([], tags: ["v2", "app/2", "v1", "app/1"]).tags) == ["v2", "▾ app", "  app/2", "  app/1", "v1"])
     }
 
     @Test func remotesAreFolders() {
         let remote = [("my-fork/main", "my-fork"), ("my/team/feature/x", "my/team"), ("my/team/main", "my/team")].map { Self.branch($0.0, remote: $0.1) }
-        #expect(Self.lines(Self.tree([], remote: remote).remote) == ["▾ my-fork", "  main", "▾ my/team", "  ▾ feature", "    x", "  main"])
+        #expect(Self.inside(Self.tree([], remote: remote).remote) == ["▾ my-fork", "  main", "▾ my/team", "  ▾ feature", "    feature/x", "  main"])
     }
 
     @Test func aRemoteThatIsGoneKeepsItsBranches() {
         var left = Self.branch("old/main", remote: "old")
         left.remoteName = nil
-        #expect(Self.lines(Self.tree([], remote: [left]).remote) == ["▾ old", "  main"])
+        #expect(Self.inside(Self.tree([], remote: [left]).remote) == ["▾ old", "  main"])
     }
 
     @Test func aClosedFolderCountsAndShowsTheHead() {
         let names = ["bugfix/a", "feature/login", "feature/ui/menu", "feature/ui/sidebar", "main"]
-        #expect(Self.lines(Self.tree(names, closed: ["heads//feature//", "heads//bugfix//"], head: "feature/ui/menu").local) == ["▸1 bugfix", "▸3 feature*", "main"])
-        #expect(Self.lines(Self.tree(names, closed: ["heads//feature//ui//"], head: "feature/ui/menu").local)
-            == ["▾ bugfix", "  a", "▾ feature*", "  login", "  ▸2 ui*", "main"])
+        #expect(Self.inside(Self.tree(names, closed: ["heads//feature//", "heads//bugfix//"], head: "feature/ui/menu").local) == ["▸1 bugfix", "▸3 feature*", "main"])
+        #expect(Self.inside(Self.tree(names, closed: ["heads//feature//ui//"], head: "feature/ui/menu").local)
+            == ["▾ bugfix", "  bugfix/a", "▾ feature*", "  feature/login", "  ▸2 ui*", "main"])
     }
 
     /// The same folder name under a remote, or in the tags, opens and closes by itself.
     @Test func foldersOfDifferentPlacesAreDifferent() {
         let tree = Self.tree(["origin/x"], remote: [Self.branch("origin/x", remote: "origin")], tags: ["origin/x"], closed: ["heads//origin//"])
-        #expect(Self.lines(tree.local) == ["▸1 origin"])
-        #expect(Self.lines(tree.remote) == ["▾ origin", "  x"])
-        #expect(Self.lines(tree.tags) == ["▾ origin", "  x"])
+        #expect(Self.inside(tree.local) == ["▸1 origin"])
+        #expect(Self.inside(tree.remote) == ["▾ origin", "  x"])
+        #expect(Self.inside(tree.tags) == ["▾ origin", "  origin/x"])
     }
 
     @Test func checkoutOpensEveryFolderAround() {
-        #expect(BranchTree.folders(of: "main").isEmpty)
+        #expect(BranchTree.folders(of: "main") == ["heads//"])
         let around = BranchTree.folders(of: "feature/ui/menu")
-        #expect(around == ["heads//feature//", "heads//feature//ui//"])
-        #expect(Self.tree(["feature/ui/menu"], closed: Set(around)).local.first?.id == around[0])
-        #expect(Self.tree(["feature/ui/menu"], closed: [around[1]]).local.last?.id == around[1])
+        #expect(around == ["heads//", "heads//feature//", "heads//feature//ui//"])
+        #expect(Self.tree(["feature/ui/menu"], closed: Set(around)).local.map(\.id) == ["heads//"])
+        #expect(Self.tree(["feature/ui/menu"], closed: [around[2]]).local.last?.id == around[2])
     }
 
+    /// Matches are found in Local, Remote and Tags alike, with every node around them open.
     @Test func filtersByTheFullNameInAnyCase() {
         let names = ["feature/login", "feature/ui/Menu", "main"]
         let remote = ["origin/feature/ui/menu", "origin/main"].map { Self.branch($0, remote: "origin") }
         let tree = Self.tree(names, remote: remote, tags: ["v1", "ui/1"], filters: ["", "UI/"])
-        #expect(Self.lines(tree.local) == ["▾ feature", "  ▾ ui", "    Menu"])
-        #expect(Self.lines(tree.remote) == ["▾ origin", "  ▾ feature", "    ▾ ui", "      menu"])
-        #expect(Self.lines(tree.tags) == ["▾ ui", "  1"])
-        #expect(Self.lines(Self.tree(names, filters: ["menu"], closed: ["heads//feature//"]).local) == ["▸1 feature"]) // counts what matches
-        #expect(Self.lines(Self.tree(names, filters: ["feature", "log"]).local) == ["▾ feature", "  login"]) // both apply
-        #expect(Self.tree(names, filters: ["zzz"]).local.isEmpty)
+        #expect(Self.lines(tree.local) == ["▾ Local", "  ▾ feature", "    ▾ ui", "      feature/ui/Menu"])
+        #expect(Self.lines(tree.remote) == ["▾ Remote", "  ▾ origin", "    ▾ feature", "      ▾ ui", "        feature/ui/menu"])
+        #expect(Self.lines(tree.tags) == ["▾ Tags", "  ▾ ui", "    ui/1"])
+        #expect(tree.local.first?.count == 1 && tree.remote.first?.count == 1) // counts what matches
+        #expect(Self.inside(Self.tree(names, filters: ["menu"], closed: ["heads//feature//"]).local) == ["▸1 feature"])
+        #expect(Self.inside(Self.tree(names, filters: ["feature", "log"]).local) == ["▾ feature", "  feature/login"]) // both apply
+        #expect(Self.tree(names, remote: remote, tags: ["v1"], filters: ["zzz"]).local.isEmpty)
+        #expect(Self.tree(names, remote: remote, tags: ["v1"], filters: ["zzz"]).remote.isEmpty)
     }
 
     @Test func oddNames() {
-        #expect(Self.lines(Self.tree(["a/b.c", "özellik/giriş", "🐙/🦑/arm", "日本/東京"]).local)
-            == ["▾ a", "  b.c", "▾ özellik", "  giriş", "▾ 🐙", "  ▾ 🦑", "    arm", "▾ 日本", "  東京"])
-        #expect(Self.lines(Self.tree(["özellik/giriş", "x"], filters: ["ÖZEL"]).local) == ["▾ özellik", "  giriş"])
+        #expect(Self.inside(Self.tree(["a/b.c", "özellik/giriş", "🐙/🦑/arm", "日本/東京"]).local)
+            == ["▾ a", "  a/b.c", "▾ özellik", "  özellik/giriş", "▾ 🐙", "  ▾ 🦑", "    🐙/🦑/arm", "▾ 日本", "  日本/東京"])
+        #expect(Self.inside(Self.tree(["özellik/giriş", "x"], filters: ["ÖZEL"]).local) == ["▾ özellik", "  özellik/giriş"])
     }
 
     @Test func twoThousandBranchesAreQuick() {
@@ -113,11 +149,15 @@ struct BranchTreeTests {
         let suite = "otto-test-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(ClosedFolders.load("/a", from: defaults).isEmpty)
+        // First time: Local open, Remote and Tags closed.
+        #expect(ClosedFolders.load("/a", from: defaults) == ["remotes//", "tags//"])
+        let first = Self.tree(["main"], remote: [Self.branch("origin/main", remote: "origin")], tags: ["v1"], closed: ClosedFolders.load("/new", from: defaults))
+        #expect(Self.lines(first.local) + Self.lines(first.remote) + Self.lines(first.tags) == ["▾ Local", "  main", "▸1 Remote", "▸1 Tags"])
         ClosedFolders.save(["heads//x//", "tags//y//"], for: "/a", in: defaults)
         ClosedFolders.save(["heads//z//"], for: "/b", in: defaults)
         #expect(ClosedFolders.load("/a", from: defaults) == ["heads//x//", "tags//y//"])
-        ClosedFolders.save([], for: "/a", in: defaults) // all open, the default: nothing is kept
-        #expect(defaults.dictionary(forKey: "closedFolders")?.keys.sorted() == ["/b"])
+        ClosedFolders.save([], for: "/a", in: defaults) // all open: kept, not taken for the first time
+        #expect(ClosedFolders.load("/a", from: defaults).isEmpty)
+        #expect(ClosedFolders.load("/b", from: defaults) == ["heads//z//"])
     }
 }

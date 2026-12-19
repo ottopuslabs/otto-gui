@@ -20,27 +20,32 @@ struct RefRow<Ref>: Identifiable {
 }
 
 extension RefRow {
-    /// The rows for `refs`, without those inside a folder of `closed`. Everything stays in the order it
-    /// comes in, git's by name, with a folder where its first branch was: `develop`, `feature ▸`, `main`.
-    static func rows(_ refs: [Ref], in root: String, closed: Set<String>, path: (Ref) -> [String],
-                     isHead: (Ref) -> Bool = { _ in false }) -> [RefRow] {
-        var rows: [RefRow] = []
+    /// The rows for `refs` under a top node `title` (Local, Remote, Tags), without those inside a closed
+    /// node; none at all without refs. Everything stays in the order it comes in, git's by name, with a
+    /// folder where its first branch was: `develop`, `feature ▸`, `main`. A ref's row reads `label`,
+    /// its full name: `release/0.3.0` inside `release` says what it is without the folders around.
+    static func rows(_ refs: [Ref], in root: String, title: String, closed: Set<String>, path: (Ref) -> [String],
+                     label: (Ref) -> String, isHead: (Ref) -> Bool = { _ in false }) -> [RefRow] {
+        guard !refs.isEmpty else { return [] }
+        let top = root + "//"
+        var rows = [RefRow(id: top, label: title, depth: 0, ref: nil, count: refs.count, hasHead: refs.contains(where: isHead),
+                           open: !closed.contains(top))]
         func add(_ refs: [(path: ArraySlice<String>, ref: Ref)], to parent: String, depth: Int) {
             var folders = Dictionary(grouping: refs.filter { $0.path.count > 1 }) { $0.path.first! }
             for (path, ref) in refs {
-                let label = path.first ?? ""
+                let name = path.first ?? ""
                 if path.count < 2 {
-                    rows.append(RefRow(id: parent + label, label: label, depth: depth, ref: ref))
-                } else if let inside = folders.removeValue(forKey: label) {
-                    let id = parent + label + "//"
+                    rows.append(RefRow(id: parent + name, label: label(ref), depth: depth, ref: ref))
+                } else if let inside = folders.removeValue(forKey: name) {
+                    let id = parent + name + "//"
                     let open = !closed.contains(id)
-                    rows.append(RefRow(id: id, label: label, depth: depth, ref: nil, count: inside.count,
+                    rows.append(RefRow(id: id, label: name, depth: depth, ref: nil, count: inside.count,
                                        hasHead: inside.contains { isHead($0.ref) }, open: open))
                     if open { add(inside.map { ($0.path.dropFirst(), $0.ref) }, to: id, depth: depth + 1) }
                 }
             }
         }
-        add(refs.map { (path($0)[...], $0) }, to: root + "//", depth: 0)
+        if rows[0].open { add(refs.map { (path($0)[...], $0) }, to: top, depth: 1) }
         return rows
     }
 }
@@ -56,31 +61,36 @@ struct BranchTree {
         var closed: Set<String> = []
     }
 
+    /// Each starts with its top node, as in JetBrains IDEs: Local, Remote (a folder per remote in it), Tags.
     let local: [RefRow<BranchRow>]
-    /// A folder per remote at the top.
     let remote: [RefRow<BranchRow>]
     let tags: [RefRow<TagRow>]
 
     init(_ input: Input) {
         let branches = input.branches.filter { Self.matches($0.name, input.filters) }
-        local = RefRow.rows(branches.filter { !$0.remote }, in: "heads", closed: input.closed, path: { Self.path($0.name) }, isHead: \.isHead)
+        local = RefRow.rows(branches.filter { !$0.remote }, in: "heads", title: String(localized: "Local"), closed: input.closed,
+                            path: { Self.path($0.name) }, label: \.name, isHead: \.isHead)
         let remotes = Dictionary(grouping: branches.filter(\.remote)) { $0.remoteName ?? "" }
-        remote = RefRow.rows(remotes.keys.sorted().flatMap { remotes[$0]! }, in: "remotes", closed: input.closed, path: { b in
-            // A remote's own name can have a "/".
-            guard let remote = b.remoteName else { return Self.path(b.name) }
-            return [remote] + Self.path(String(b.name.dropFirst(remote.count + 1)))
-        })
-        tags = RefRow.rows(input.tags.filter { Self.matches($0.name, input.filters) }, in: "tags", closed: input.closed, path: { Self.path($0.name) })
+        // A remote's own name can have a "/". Its node says which remote; the row doesn't again.
+        func parts(_ b: BranchRow) -> (remote: String, rest: String) {
+            guard let remote = b.remoteName else { let p = Self.path(b.name); return (p.first ?? "", p.dropFirst().joined(separator: "/")) }
+            return (remote, String(b.name.dropFirst(remote.count + 1)))
+        }
+        remote = RefRow.rows(remotes.keys.sorted().flatMap { remotes[$0]! }, in: "remotes", title: String(localized: "Remote"),
+                             closed: input.closed, path: { b in let p = parts(b); return [p.remote] + Self.path(p.rest) },
+                             label: { parts($0).rest })
+        tags = RefRow.rows(input.tags.filter { Self.matches($0.name, input.filters) }, in: "tags", title: String(localized: "Tags"),
+                           closed: input.closed, path: { Self.path($0.name) }, label: \.name)
     }
 
     static func matches(_ name: String, _ filters: [String]) -> Bool {
         filters.allSatisfy { $0.isEmpty || name.localizedCaseInsensitiveContains($0) }
     }
 
-    /// The ids of the folders local branch `name` lies in.
+    /// The ids of the nodes local branch `name` lies in, Local first.
     static func folders(of name: String) -> [String] {
         var id = "heads//"
-        return path(name).dropLast().map { id += $0 + "//"; return id }
+        return [id] + path(name).dropLast().map { id += $0 + "//"; return id }
     }
 
     private static func path(_ name: String) -> [String] { name.split(separator: "/").map(String.init) }
@@ -89,14 +99,16 @@ struct BranchTree {
 /// The folders closed in each repository; all others are open.
 enum ClosedFolders {
     private static let key = "closedFolders"
+    /// A repository seen for the first time: its own branches in sight, the long lists of a remote's and the tags not.
+    static let initial: Set<String> = ["remotes//", "tags//"]
 
     static func load(_ repo: String, from defaults: UserDefaults = .standard) -> Set<String> {
-        Set(defaults.dictionary(forKey: key)?[repo] as? [String] ?? [])
+        (defaults.dictionary(forKey: key)?[repo] as? [String]).map(Set.init) ?? initial
     }
 
     static func save(_ closed: Set<String>, for repo: String, in defaults: UserDefaults = .standard) {
         var all = defaults.dictionary(forKey: key) ?? [:]
-        all[repo] = closed.isEmpty ? nil : closed.sorted()
+        all[repo] = closed.sorted() // even when empty: everything open isn't the first time's state
         defaults.set(all, forKey: key)
     }
 }
