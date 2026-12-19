@@ -272,6 +272,19 @@ import Testing
         #expect(model.commitFile == model.commitFiles.first && model.commitDiffFile == model.commitFile)
     }
 
+    @Test func steppingQuicklyEndsOnTheCommitTheArrowRestsOn() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "one.txt")
+        for f in ["two.txt", "three.txt", "four.txt"] { a.commit(f) }
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 4 })
+        for row in model.log { model.history = .commit(row.id) } // ↓ held: each step drops the one before
+        let last = model.log[3].id
+        #expect(await until { model.commit?.id == last && model.commitFiles.map(\.path) == ["one.txt"] })
+        #expect(model.commitDiff != nil)
+    }
+
     @Test func draftsStayWithTheirRepository() async {
         let folder = Folder()
         let a = folder.repo("a", file: "a.txt")

@@ -96,6 +96,7 @@ final class RepoModel {
     private(set) var commitDiffFile: FileChange?
     /// Bumped on every commit selection, so answers for a commit left behind (fast ↑/↓) are dropped.
     private var commitGeneration = 0
+    private var lastCommitStep = Date.distantPast
     var diff: FileDiff?
     /// The row `diff` is of, as `commitDiffFile`.
     private(set) var diffRow: ChangeRow?
@@ -464,7 +465,15 @@ final class RepoModel {
             return
         }
         let history = history
+        // ↓ held: steps come every ~60 ms. A step soon after another waits a moment and is dropped
+        // if the next one arrives, so only the commit the arrow rests on is read and drawn.
+        let now = Date.now, rapid = now.timeIntervalSince(lastCommitStep) < 0.15
+        lastCommitStep = now
         Task.detached {
+            if rapid {
+                try? await Task.sleep(for: .milliseconds(40))
+                guard await MainActor.run(body: { generation == self.commitGeneration }) else { return }
+            }
             let detail = try? repo.commitDetail(id: id)
             let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
             // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).

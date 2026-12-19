@@ -436,10 +436,12 @@ struct DiffTable: NSViewRepresentable {
 
 /// Font and sizes shared by every row; monospaced, so widths and wrapped heights are arithmetic.
 struct DiffMetrics {
-    let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+    static let textFont = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+    static let rowHeight: CGFloat = 21
+    let font = Self.textFont
     let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     let charWidth: CGFloat
-    let lineHeight: CGFloat = 21
+    let lineHeight = Self.rowHeight
     /// Space above the glyphs that centres one text line in `lineHeight`.
     let inset: CGFloat
     let numberWidth: CGFloat
@@ -453,9 +455,8 @@ struct DiffMetrics {
 
     /// Measured once: every line view makes metrics of its own, and a layout manager is not cheap.
     private static let measured: (charWidth: CGFloat, inset: CGFloat) = {
-        let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
-        return (("M" as NSString).size(withAttributes: [.font: font]).width,
-                ((21 - NSLayoutManager().defaultLineHeight(for: font)) / 2).rounded())
+        (("M" as NSString).size(withAttributes: [.font: textFont]).width,
+         ((rowHeight - NSLayoutManager().defaultLineHeight(for: textFont)) / 2).rounded())
     }()
 
     /// Display columns: a tab counts as 4.
