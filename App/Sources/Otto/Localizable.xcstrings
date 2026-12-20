@@ -175,16 +175,6 @@
     "+%u": {
       "shouldTranslate": false
     },
-    ".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .ottoignore.": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc ve repo’nun .ottoignore dosyasındaki her desen."
-          }
-        }
-      }
-    },
     "A checkpoint is taken first, and ⌥⌘Z brings the changes back.": {
       "localizations": {
         "tr": {
@@ -404,6 +394,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Son commit’i düzelt"
+          }
+        }
+      }
+    },
+    "And every pattern in a repository's .ottoignore.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrıca repo’nun .ottoignore dosyasındaki her desen."
           }
         }
       }

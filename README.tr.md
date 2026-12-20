@@ -3,6 +3,7 @@
 </p>
 <h1 align="center">Otto</h1>
 <p align="center">AI kodlama agent'larıyla birlikte çalışmak için yapılmış, hızlı ve native bir Mac Git istemcisi.</p>
+<p align="center"><a href="https://ottogui.app/tr"><b>ottogui.app</b></a></p>
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
 ![Commit grafiğiyle geçmiş; altında değişen dosyalar, AI'ın yazdığı commit mesajı ve diff](docs/images/hero.png)

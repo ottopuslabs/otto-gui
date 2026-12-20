@@ -3,6 +3,7 @@
 </p>
 <h1 align="center">Otto</h1>
 <p align="center">A fast, native Git client for the Mac, made for working alongside AI coding agents.</p>
+<p align="center"><a href="https://ottogui.app"><b>ottogui.app</b></a></p>
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
 ![The history with its commit graph, and below it the changed files, a commit message written by AI and the diff](docs/images/hero.png)
