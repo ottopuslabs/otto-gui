@@ -2,6 +2,16 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.3.2
+
+### Better
+
+- The README links to Otto's website, [ottogui.app](https://ottogui.app) ([#28](https://github.com/ottopuslabs/otto-gui/issues/28))
+
+### Fixed
+
+- Settings ▸ Privacy shows the files that are never sent exactly as Otto matches them (`*.key`, `*.p12` and `id_rsa*` had lost their asterisks), and the tab is only as tall as its content ([#31](https://github.com/ottopuslabs/otto-gui/issues/31))
+
 ## 0.3.1
 
 ### Better
