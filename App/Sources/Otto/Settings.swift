@@ -65,6 +65,7 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
+            .frame(width: 480, height: 680)
             .tabItem { Label("General", systemImage: "gearshape") }
 
             Form {
@@ -74,15 +75,19 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("What is never sent") {
-                    Text(".env*, *.pem, *.key, *.p12, id_rsa*, id_ed25519*, secrets/**, .npmrc, .netrc, and every pattern in a repository's .ottoignore.")
+                    // Verbatim: a localized string reads `*` as Markdown emphasis. Mirrors DENY in core/src/ai.rs.
+                    Text(verbatim: ".env*  *.pem  *.key  *.p12  id_rsa*  id_ed25519*  secrets/  .npmrc  .netrc")
+                        .font(.body.monospaced())
+                        .textSelection(.enabled)
+                    Text("And every pattern in a repository's .ottoignore.")
                     Text("Turn AI off for a repository: Repository ▸ Allow AI in This Repository.")
                         .foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
+            .frame(width: 480, height: 440)
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
-        .frame(width: 480, height: 680)
         .task { found = await Task.detached { availableAgents() }.value }
     }
 }
