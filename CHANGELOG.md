@@ -6,13 +6,13 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### Better
 
-- The sidebar groups branches as JetBrains IDEs do: Local, Remote (one folder per remote) and Tags, each with a count, open or closed as you left them. Local starts open, Remote and Tags closed ([#25](https://github.com/ottopuslabs/otto-gui/issues/25))
-- All, local or current branches in the history: chosen from the small menu above the graph or View ▸ History (⌥⌘1, ⌥⌘2, ⌥⌘3), no longer from buttons in the sidebar ([#25](https://github.com/ottopuslabs/otto-gui/issues/25))
-- Branches in a folder show their full name (`release/0.3.0` under `release`), and folders indent less ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
+- The sidebar groups branches as JetBrains IDEs do: Local, Remote (one folder per remote) and Tags, each with a count, open or closed as you left them. Local starts open, Remote and Tags closed ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
+- All, local or current branches in the history: chosen from the small menu above the graph or View ▸ History (⌥⌘1, ⌥⌘2, ⌥⌘3), no longer from buttons in the sidebar ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
+- Branches in a folder show their full name (`release/0.3.0` under `release`), and folders indent less ([#27](https://github.com/ottopuslabs/otto-gui/issues/27))
 
 ### Fixed
 
-- With the sidebar hidden, the toolbar shows the repository's icon and name again, and the branch menu its branch name, instead of empty buttons ([#24](https://github.com/ottopuslabs/otto-gui/issues/24))
+- With the sidebar hidden, the toolbar shows the repository's icon and name again, and the branch menu its branch name, instead of empty buttons ([#25](https://github.com/ottopuslabs/otto-gui/issues/25))
 
 ## 0.3.0
 
