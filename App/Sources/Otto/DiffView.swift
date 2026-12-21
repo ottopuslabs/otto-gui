@@ -111,8 +111,11 @@ struct DiffView: View {
     /// The file being opened by a step, and the end to start from: its first change (1) or last (-1).
     var entering: (id: String, direction: Int)?
 
+    /// A conflicted file's view steps from conflict to conflict instead.
+    var conflict: ((Int) -> Bool)?
+
     /// False when the file has no further change that way.
-    func go(_ direction: Int) -> Bool { table?.go(direction) ?? false }
+    func go(_ direction: Int) -> Bool { conflict?(direction) ?? table?.go(direction) ?? false }
 
     /// ↑ and ↓ go on from the diff, also after a click on the buttons.
     func takeFocus() { table?.takeFocus() }

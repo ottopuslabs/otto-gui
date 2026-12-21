@@ -69,46 +69,6 @@
     "%lld": {
       "shouldTranslate": false
     },
-    "%lld conflicts": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld conflict"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld conflicts"
-                }
-              }
-            }
-          }
-        },
-        "tr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld conflict"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld conflict"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld files with conflicts": {
       "localizations": {
         "en": {
@@ -155,6 +115,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld kaldı"
+          }
+        }
+      }
+    },
+    "%lld of %lld conflicts left": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık: %1$lld / %2$lld conflict"
+          }
+        }
+      }
+    },
+    "%lld unchanged lines": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld değişmemiş satır"
+          }
+        }
+      }
+    },
+    "(no lines)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(satır yok)"
           }
         }
       }
@@ -528,12 +518,12 @@
         }
       }
     },
-    "Base (common ancestor)": {
+    "Base": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base (ortak ata)"
+            "value": "Base"
           }
         }
       }
@@ -554,6 +544,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "İkili dosya"
+          }
+        }
+      }
+    },
+    "Both": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkisi de"
           }
         }
       }
@@ -1124,16 +1124,6 @@
         }
       }
     },
-    "Conflict %lld": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conflict %lld"
-          }
-        }
-      }
-    },
     "Continue": {
       "localizations": {
         "tr": {
@@ -1290,6 +1280,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tarih"
+          }
+        }
+      }
+    },
+    "Decide every conflict first": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce her conflict’e karar ver"
           }
         }
       }
@@ -1640,6 +1640,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "E-posta"
+          }
+        }
+      }
+    },
+    "Empty the result and count this conflict as open again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonucu boşalt ve bu conflict’i yeniden açık say"
           }
         }
       }
@@ -2164,12 +2174,32 @@
         }
       }
     },
+    "Next Conflict": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki Conflict"
+          }
+        }
+      }
+    },
     "Next change, then the next file (F7, ⌥⌘↓)": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Sonraki değişiklik, sonra sonraki dosya (F7, ⌥⌘↓)"
+          }
+        }
+      }
+    },
+    "Next conflict (F7)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki conflict (F7)"
           }
         }
       }
@@ -2554,12 +2584,32 @@
         }
       }
     },
+    "Previous Conflict": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki Conflict"
+          }
+        }
+      }
+    },
     "Previous change, then the file before (⇧F7, ⌥⌘↑)": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Önceki değişiklik, sonra önceki dosya (⇧F7, ⌥⌘↑)"
+          }
+        }
+      }
+    },
+    "Previous conflict (⇧F7)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki conflict (⇧F7)"
           }
         }
       }
@@ -2994,6 +3044,16 @@
         }
       }
     },
+    "Show Base": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base’i Göster"
+          }
+        }
+      }
+    },
     "Show Full Change": {
       "localizations": {
         "tr": {
@@ -3010,6 +3070,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tüm branch’leri göster (Esc)"
+          }
+        }
+      }
+    },
+    "Show what the lines were before either side changed them": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satırların iki taraf da değiştirmeden önceki hâlini göster"
           }
         }
       }
@@ -3354,6 +3424,26 @@
         }
       }
     },
+    "Take a side, or type the lines here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir tarafı al ya da satırları buraya yaz"
+          }
+        }
+      }
+    },
+    "Take these lines into the result": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu satırları sonuca al"
+          }
+        }
+      }
+    },
     "The %lld staged files in the selection are left as they are. A checkpoint is taken first, and ⌥⌘Z brings the changes back.": {
       "localizations": {
         "en": {
@@ -3453,6 +3543,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Detached HEAD üzerinde commit’lenmemiş değişiklikler (%lld)"
+          }
+        }
+      }
+    },
+    "Undecide": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kararı Geri Al"
           }
         }
       }
@@ -3657,42 +3757,12 @@
         }
       }
     },
-    "Use %@": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kullan: %@"
-          }
-        }
-      }
-    },
     "Use AI Proposal": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "AI Önerisini Kullan"
-          }
-        }
-      }
-    },
-    "Use our whole version of the file": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dosyanın bizim sürümünün tamamını kullan"
-          }
-        }
-      }
-    },
-    "Use their whole version of the file": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dosyanın onların sürümünün tamamını kullan"
           }
         }
       }
@@ -3733,6 +3803,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yenilikler"
+          }
+        }
+      }
+    },
+    "Whole File": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Dosya"
           }
         }
       }
@@ -3783,6 +3863,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uzun satırları kaydır"
+          }
+        }
+      }
+    },
+    "Write the result and mark the file resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonucu yaz ve dosyayı çözüldü olarak işaretle"
           }
         }
       }

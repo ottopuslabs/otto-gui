@@ -81,6 +81,7 @@ fn a_file_without_markers_has_no_regions_and_cannot_be_resolved_by_region() {
     let (tmp, repo) = deleted_by_us("cf-nomarkers");
     repo.merge("feature".into()).unwrap();
     assert_eq!(repo.conflict_regions("f.txt".into()).unwrap(), vec![]);
+    assert_eq!(repo.conflict_file("f.txt".into()).unwrap().regions, vec![]);
     let e = repo.resolve_regions("f.txt".into(), vec!["x\n".into()]).unwrap_err().to_string();
     assert!(e.contains("changed since"), "{e}");
     assert_eq!(repo.operation_state().unwrap().unwrap().conflicted, vec!["f.txt".to_string()], "still conflicted");
