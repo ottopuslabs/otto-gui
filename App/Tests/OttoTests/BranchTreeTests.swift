@@ -48,6 +48,14 @@ struct BranchTreeTests {
         #expect(rows.compactMap(\.ref?.name) == ["develop", "feature/login", "feature/search", "feature/ui/menu", "main"])
     }
 
+    /// The checked-out branch is the first under Local; in a folder, the folder comes first and it leads it.
+    @Test func theCheckedOutBranchIsOnTop() {
+        let names = ["develop", "feature/login", "feature/search", "main"]
+        #expect(Self.inside(Self.tree(names, head: "main").local) == ["main", "develop", "▾ feature", "  feature/login", "  feature/search"])
+        #expect(Self.inside(Self.tree(names, head: "feature/search").local)
+            == ["▾ feature*", "  feature/search", "  feature/login", "develop", "main"])
+    }
+
     @Test func aSingleBranchHasItsFolder() {
         #expect(Self.lines(Self.tree(["release/0.2.0"]).local) == ["▾ Local", "  ▾ release", "    release/0.2.0"])
     }
@@ -95,9 +103,9 @@ struct BranchTreeTests {
 
     @Test func aClosedFolderCountsAndShowsTheHead() {
         let names = ["bugfix/a", "feature/login", "feature/ui/menu", "feature/ui/sidebar", "main"]
-        #expect(Self.inside(Self.tree(names, closed: ["heads//feature//", "heads//bugfix//"], head: "feature/ui/menu").local) == ["▸1 bugfix", "▸3 feature*", "main"])
+        #expect(Self.inside(Self.tree(names, closed: ["heads//feature//", "heads//bugfix//"], head: "feature/ui/menu").local) == ["▸3 feature*", "▸1 bugfix", "main"])
         #expect(Self.inside(Self.tree(names, closed: ["heads//feature//ui//"], head: "feature/ui/menu").local)
-            == ["▾ bugfix", "  bugfix/a", "▾ feature*", "  feature/login", "  ▸2 ui*", "main"])
+            == ["▾ feature*", "  ▸2 ui*", "  feature/login", "▾ bugfix", "  bugfix/a", "main"])
     }
 
     /// The same folder name under a remote, or in the tags, opens and closes by itself.
