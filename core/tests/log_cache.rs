@@ -4,6 +4,7 @@
 mod common;
 
 use std::{
+    collections::HashMap,
     fs,
     io::Write,
     path::Path,
@@ -62,8 +63,44 @@ fn same_as_fresh(repo: &RepoHandle, dir: &Path, after: &str) {
             LogScope::Current => &["HEAD"],
         };
         let ids: String = fresh.iter().map(|r| format!("{}\n", r.id)).collect();
-        assert_eq!(ids, git_out(dir, &[&["rev-list", "--topo-order"], &hidden[..], refs].concat()), "{scope:?} against git after {after}");
+        let want = git_out(dir, &[&["rev-list", "--topo-order"], &hidden[..], refs].concat());
+        let head = git_out(dir, &["rev-parse", "HEAD"]);
+        let graph = git_out(dir, &[&["rev-list", "--parents"], &hidden[..], refs].concat());
+        let has_children = graph.lines().any(|l| l.split(' ').skip(1).any(|p| p == head.trim()));
+        if has_children || want.starts_with(&head) {
+            assert_eq!(ids, want, "{scope:?} against git after {after}");
+        } else {
+            // A newer branch than HEAD's: git puts it first, Otto puts HEAD first. The rest is git's rule.
+            assert_eq!(fresh[0].id, head.trim(), "{scope:?}: HEAD first after {after}");
+            let (mut ours, mut theirs): (Vec<&str>, Vec<&str>) = (ids.lines().collect(), want.lines().collect());
+            ours.sort_unstable();
+            theirs.sort_unstable();
+            assert_eq!(ours, theirs, "{scope:?}: the same commits as git after {after}");
+            let row: HashMap<&str, usize> = fresh.iter().enumerate().map(|(n, r)| (r.id.as_str(), n)).collect();
+            for l in graph.lines() {
+                let mut l = l.split(' ');
+                let child = row[l.next().unwrap()];
+                assert!(l.all(|p| row[p] > child), "{scope:?}: a parent above its child after {after}");
+            }
+        }
     }
+}
+
+#[test]
+fn head_comes_before_a_newer_branch() {
+    let dir = fresh_repo("log-head-first");
+    history(&dir, 10);
+    git(&dir, &["branch", "newer", "main~1"]); // so main has no child
+    git(&dir, &["checkout", "-q", "newer"]);
+    let time = |m: u32| [("GIT_COMMITTER_DATE", format!("{} +0000", 1_000_000_000 + m * 60))];
+    assert!(Command::new("git").args(["commit", "-q", "--allow-empty", "-m", "newer"]).current_dir(&dir).envs(time(20)).status().unwrap().success());
+    git(&dir, &["checkout", "-q", "main"]);
+    let repo = open(&dir);
+    let log = repo.log(0, 3, LogScope::All).unwrap();
+    assert_eq!((log[0].is_head, log[0].col), (true, 0), "main first, in the first lane");
+    assert_eq!(log.iter().position(|r| r.summary == "newer"), Some(1), "then the newer branch");
+    same_as_fresh(&repo, &dir, "a newer branch");
+    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
