@@ -96,6 +96,7 @@ import Testing
         }
         model.scopeItem(model.scope).wrappedValue = false // unchecking the checked one changes nothing
         #expect(model.scope == .current)
+        #expect(LogScope(stored: nil) == .current) // until one is chosen, the checked-out branch
     }
 
     @Test func aFolderInsideOpensTheRepository() {
@@ -221,7 +222,7 @@ import Testing
         a.commit("1.txt")
         #expect(await until { model.log.count == 2 && model.log[0].isHead })
         a.git("switch", "-q", "main")
-        #expect(await until { model.branch == "main" && model.log.count == 2 && model.log[1].isHead })
+        #expect(await until { model.branch == "main" && model.log.count == 1 && model.log[0].isHead }) // Current: "other" is not shown
         a.git("branch", "-q", "-D", "other")
         #expect(await until { model.log.count == 1 && model.branches.count == 1 })
         a.git("tag", "-d", "v1")
