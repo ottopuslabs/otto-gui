@@ -133,6 +133,10 @@ final class RepoModel {
     /// but those toggled, or only those toggled. Kept per repository.
     private(set) var foldAll = false
     private(set) var foldToggled: Set<String> = []
+    /// The keys of the branches at the top of the sidebar. Kept per repository.
+    private(set) var pins: Set<String> = []
+    /// Where pins are kept; tests use their own.
+    @ObservationIgnored var pinStore = UserDefaults.standard
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
@@ -201,6 +205,7 @@ final class RepoModel {
             let folds = UserDefaults.standard.dictionary(forKey: "folds")?[root] as? [String: Any]
             (foldAll, foldToggled) = (folds?["all"] as? Bool ?? false, Set(folds?["toggled"] as? [String] ?? []))
             repo.setFolds(all: foldAll, toggled: Array(foldToggled))
+            pins = Pins.load(root, from: pinStore)
             refresh()
             loadIdentity()
             try repo.watch(observer: WatchBridge(model: self))
@@ -237,6 +242,21 @@ final class RepoModel {
     /// origin/main tracks that too, but it isn't the branch's own to rename or delete.
     func published(_ b: BranchRow) -> BranchRow? {
         branches.first { $0.remote && $0.name == b.upstream && $0.name == "\($0.remoteName ?? "")/\(b.name)" }
+    }
+
+    func togglePin(_ b: BranchRow) {
+        pins.formSymmetricDifference([Pins.key(b)])
+        Pins.save(pins, for: path, in: pinStore)
+    }
+
+    /// Pins `name` when `b`, renamed to it in the repository at `path`, was pinned. The old name keeps
+    /// its pin, for when the rename is undone. Another repository may be open by now.
+    func copyPin(of b: BranchRow, to name: String, in path: String) {
+        var pins = Pins.load(path, from: pinStore)
+        guard pins.contains(Pins.key(b)) else { return }
+        pins.insert(Pins.key(name, remote: b.remote))
+        Pins.save(pins, for: path, in: pinStore)
+        if path == self.path { self.pins = pins }
     }
 
     func refresh() { read(everything: true) }
@@ -377,7 +397,8 @@ final class RepoModel {
     }
 
     /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
-    func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+    func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void,
+              then success: (@MainActor () -> Void)? = nil) {
         guard busy == nil, let repo else { return }
         busy = String(localized: label)
         Task.detached {
@@ -385,7 +406,7 @@ final class RepoModel {
             if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
             let ok = (try? result.get()) != nil
             await MainActor.run {
-                if ok { self.announce(String(localized: done)) }
+                if ok { success?(); self.announce(String(localized: done)) }
                 self.busy = nil
                 self.refresh()
             }

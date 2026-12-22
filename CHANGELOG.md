@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- Pin branches to the top of the sidebar: right-click a local or remote branch and choose Pin. Pins are kept per repository and follow a branch when you rename it in Otto
+
 ## 0.4.0
 
 ### New

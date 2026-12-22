@@ -99,6 +99,34 @@ import Testing
         #expect(LogScope(stored: nil) == .current) // until one is chosen, the checked-out branch
     }
 
+    @Test func pinsAreKeptPerRepositoryAndFollowARename() throws {
+        let suite = "otto-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = Folder()
+        let (a, b) = (folder.repo("a", file: "one.txt"), folder.repo("b", file: "one.txt"))
+        let main = BranchTreeTests.branch("main")
+        func opened(_ repo: Repo) -> RepoModel {
+            let model = RepoModel()
+            model.pinStore = defaults
+            model.open(repo.path, remember: false)
+            return model
+        }
+        let model = opened(a)
+        model.copyPin(of: main, to: "other", in: a.path) // not pinned: nothing to take along
+        #expect(model.pins.isEmpty)
+        model.togglePin(main)
+        #expect(model.pins == ["heads/main"] && opened(a).pins == ["heads/main"])
+        model.open(b.path, remember: false)
+        #expect(model.pins.isEmpty)
+        // The rename in `a` finishes with `b` open. The old name stays, for undo.
+        model.copyPin(of: main, to: "trunk", in: a.path)
+        #expect(model.pins.isEmpty && opened(a).pins == ["heads/main", "heads/trunk"])
+        model.open(a.path, remember: false)
+        model.togglePin(main)
+        #expect(opened(a).pins == ["heads/trunk"])
+    }
+
     @Test func aFolderInsideOpensTheRepository() {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")
