@@ -68,7 +68,9 @@ struct BranchTree {
 
     init(_ input: Input) {
         let branches = input.branches.filter { Self.matches($0.name, input.filters) }
-        local = RefRow.rows(branches.filter { !$0.remote }, in: "heads", title: String(localized: "Local"), closed: input.closed,
+        // The checked-out branch first, and the folder it is in: rows keep the order they come in.
+        let local = branches.filter { !$0.remote }
+        self.local = RefRow.rows(local.filter(\.isHead) + local.filter { !$0.isHead }, in: "heads", title: String(localized: "Local"), closed: input.closed,
                             path: { Self.path($0.name) }, label: \.name, isHead: \.isHead)
         let remotes = Dictionary(grouping: branches.filter(\.remote)) { $0.remoteName ?? "" }
         // A remote's own name can have a "/". Its node says which remote; the row doesn't again.
