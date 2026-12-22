@@ -43,9 +43,11 @@ struct CherryPickSheet: View {
                     Text("Adds “(cherry picked from commit …)” to the message")
                 }
             } footer: {
-                Text(takeOver ? "Your own commits in the selection keep their author and date."
-                              : "You are recorded as the committer.")
-                    .foregroundStyle(.secondary)
+                if !takeOver {
+                    Text("You are recorded as the committer.").foregroundStyle(.secondary)
+                } else if pick.ids.count > pick.commits.count {
+                    Text("Your own commits in the selection keep their author and date.").foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
