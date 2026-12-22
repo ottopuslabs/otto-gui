@@ -875,7 +875,7 @@ enum WindowLayout: String {
 
 extension LogScope {
     init(stored: String?) {
-        self = switch stored { case "local": .local; case "current": .current; default: .all }
+        self = switch stored { case "all": .all; case "local": .local; default: .current } // Current: the checked-out branch
     }
 
     var stored: String {
