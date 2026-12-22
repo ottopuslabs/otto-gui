@@ -1,5 +1,6 @@
-import Foundation
+import AppKit
 import OttoCore
+import SwiftUI
 import Testing
 @testable import Otto
 
@@ -129,6 +130,11 @@ import Testing
 
     /// The merge page goes from a resolved file to the next, keeps what was begun in another, and closes
     /// with the operation.
+    private struct Shown: View {
+        let model: RepoModel
+        var body: some View { if let path = model.merging { MergePage(model: model, path: path) } }
+    }
+
     @Test func theMergePageFollowsTheConflicts() async throws {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")
@@ -157,6 +163,28 @@ import Testing
         #expect(await until { model.merging == "two.txt" })
         #expect(model.mergeFiles == ["one.txt", "two.txt"] && model.unresolved == ["two.txt"])
         #expect(model.merges["two.txt"] != nil)
+
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.unresolved.count == 2 })
+        model.merging = "one.txt"
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Shown(model: model))
+        #expect(await until { model.merges["one.txt"]?.view?.window != nil })
+        func f7(_ modifiers: NSEvent.ModifierFlags) throws {
+            let key = String(UnicodeScalar(NSF7FunctionKey)!)
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers.union(.function), timestamp: 0, windowNumber: window.windowNumber,
+                                                      context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 98))
+            #expect(window.performKeyEquivalent(with: event))
+        }
+        try f7([])
+        #expect(model.merging == "two.txt", "past the last conflict F7 goes on to the next file")
+        #expect(await until { model.merges["two.txt"]?.view?.window != nil })
+        try f7(.shift)
+        #expect(model.merging == "one.txt")
+        window.contentView = nil
+        model.perform { try $0.resolveSide(path: "one.txt", side: .ours) }
+        #expect(await until { model.unresolved == ["two.txt"] && model.merging == "two.txt" })
 
         model.perform { try $0.resolveSide(path: "two.txt", side: .theirs) }
         #expect(await until { model.unresolved.isEmpty })

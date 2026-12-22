@@ -121,6 +121,30 @@ struct DiffView: View {
     func takeFocus() { table?.takeFocus() }
 }
 
+/// F7 and ⌥⌘↓ step on, ⇧F7 and ⌥⌘↑ back. As a view of its own because SwiftUI's shortcuts don't tell
+/// F7 and ⇧F7 apart: of two buttons the same one gets both.
+struct StepKeys: NSViewRepresentable {
+    let step: (Int) -> Void
+
+    func makeNSView(context: Context) -> Keys { Keys() }
+    func updateNSView(_ view: Keys, context: Context) { view.step = step }
+
+    final class Keys: NSView {
+        var step: ((Int) -> Void)?
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let direction: Int
+            switch (event.specialKey, event.modifierFlags.intersection([.command, .option, .shift, .control])) {
+            case (.f7, []), (.downArrow, [.command, .option]): direction = 1
+            case (.f7, .shift), (.upArrow, [.command, .option]): direction = -1
+            default: return super.performKeyEquivalent(with: event)
+            }
+            step?(direction)
+            return true
+        }
+    }
+}
+
 /// NSTableView with fixed-height (or computed, when wrapping) rows: smooth with 20 000 lines,
 /// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines.
 struct DiffTable: NSViewRepresentable {

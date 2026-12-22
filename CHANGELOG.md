@@ -17,6 +17,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### Fixed
 
+- F7 and ⇧F7 go in the direction they should: which way both went was decided anew at each start
 - A refresh while more of the history was loading no longer throws you back to the top ([#32](https://github.com/ottopuslabs/otto-gui/issues/32))
 
 ## 0.3.2

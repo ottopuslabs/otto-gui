@@ -25,13 +25,7 @@ struct MergePage: View {
             .paperSheet()
         }
         .task(id: model.unresolved) { await count() }
-        .background {
-            let f7 = KeyEquivalent(Character(UnicodeScalar(NSF7FunctionKey)!))
-            Button("") { step(1) }.keyboardShortcut(f7, modifiers: []).hidden()
-            Button("") { step(-1) }.keyboardShortcut(f7, modifiers: .shift).hidden()
-            Button("") { step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).hidden()
-            Button("") { step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).hidden()
-        }
+        .background { StepKeys(step: step) }
     }
 
     private var files: some View {
