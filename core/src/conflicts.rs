@@ -38,6 +38,14 @@ pub struct ConflictRegion {
     pub after: String,
 }
 
+/// A conflicted file whole: `texts[0]`, `regions[0]`, `texts[1]`, … `texts[n]`. The texts merged
+/// cleanly; there is always one more of them than regions.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ConflictFile {
+    pub texts: Vec<String>,
+    pub regions: Vec<ConflictRegion>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Side {
     Ours,
@@ -110,6 +118,17 @@ fn last_lines(t: &str) -> String {
 
 fn first_lines(t: &str) -> String {
     t.split_inclusive('\n').take(CONTEXT).collect()
+}
+
+fn file(text: &str) -> Result<ConflictFile, CoreError> {
+    let mut file = ConflictFile { texts: Vec::new(), regions: Vec::new() };
+    for s in parse(text)? {
+        match s {
+            Segment::Text(t) => file.texts.push(t),
+            Segment::Region(r) => file.regions.push(r),
+        }
+    }
+    Ok(file)
 }
 
 pub(crate) fn regions(text: &str) -> Result<Vec<ConflictRegion>, CoreError> {
@@ -215,6 +234,12 @@ impl RepoHandle {
     pub fn conflict_regions(&self, path: String) -> Result<Vec<ConflictRegion>, CoreError> {
         let text = std::fs::read_to_string(self.workdir_path()?.join(&path)).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
         regions(&text)
+    }
+
+    /// The whole of `path` as it is in the working tree now, cut at its conflicts.
+    pub fn conflict_file(&self, path: String) -> Result<ConflictFile, CoreError> {
+        let text = std::fs::read_to_string(self.workdir_path()?.join(&path)).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
+        file(&text)
     }
 
     /// Replaces the file's conflict regions with `resolutions` (one per region, in order),
@@ -370,6 +395,16 @@ mod tests {
         assert_eq!((r[0].before.as_str(), r[0].after.as_str()), ("a\n", "mid\r\n"));
         assert_eq!((r[1].ours.as_str(), r[1].base.as_deref(), r[1].theirs.as_str()), ("ours 2\n", Some("base 2\n"), ""));
         assert_eq!(r[1].after, "z");
+    }
+
+    #[test]
+    fn a_file_is_its_texts_around_its_regions() {
+        let f = file(FILE).unwrap();
+        assert_eq!(f.texts, ["a\n", "mid\r\n", "z"]);
+        assert_eq!(f.regions, regions(FILE).unwrap());
+        let joined = format!("{}X\n{}{}", f.texts[0], f.texts[1], f.texts[2]); // the second resolved to nothing
+        assert_eq!(joined, splice(FILE, &["X\n".into(), "".into()]).unwrap(), "what the view shows is what Resolve File writes");
+        assert_eq!(file("plain\n").unwrap(), ConflictFile { texts: vec!["plain\n".into()], regions: vec![] });
     }
 
     #[test]

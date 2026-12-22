@@ -134,7 +134,7 @@ struct DetailPane: View {
                 Color.clear
             }
         } else if let row = model.selected, row.kind == .conflicted {
-            ConflictView(model: model, path: row.path).id(row.path)
+            ConflictView(model: model, path: row.path, steps: steps).id(row.path)
         } else if let diff = model.diff, let row = model.diffRow, model.selected != nil {
             DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
                      onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true }, step: step)
