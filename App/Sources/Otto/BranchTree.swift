@@ -59,16 +59,25 @@ struct BranchTree {
         var filters: [String] = []
         /// The ids of the folders that are closed.
         var closed: Set<String> = []
+        /// The keys (`Pins.key`) of the pinned branches.
+        var pinned: Set<String> = []
     }
 
     /// Each starts with its top node, as in JetBrains IDEs: Local, Remote (a folder per remote in it), Tags.
+    /// Pinned branches, local and remote, are above them and without folders; not in Local or Remote as well.
+    let pinned: [RefRow<BranchRow>]
     let local: [RefRow<BranchRow>]
     let remote: [RefRow<BranchRow>]
     let tags: [RefRow<TagRow>]
 
     init(_ input: Input) {
-        let branches = input.branches.filter { Self.matches($0.name, input.filters) }
+        let matching = input.branches.filter { Self.matches($0.name, input.filters) }
+        let branches = matching.filter { !input.pinned.contains(Pins.key($0)) }
         // The checked-out branch first, and the folder it is in: rows keep the order they come in.
+        let pins = matching.filter { input.pinned.contains(Pins.key($0)) }
+        // The key as the only step of the path: no folders, and a row each for a local and a remote branch of one name.
+        pinned = RefRow.rows(pins.filter(\.isHead) + pins.filter { !$0.isHead && !$0.remote } + pins.filter(\.remote), in: "pinned",
+                             title: String(localized: "Pinned"), closed: input.closed, path: { [Pins.key($0)] }, label: \.name, isHead: \.isHead)
         let local = branches.filter { !$0.remote }
         self.local = RefRow.rows(local.filter(\.isHead) + local.filter { !$0.isHead }, in: "heads", title: String(localized: "Local"), closed: input.closed,
                             path: { Self.path($0.name) }, label: \.name, isHead: \.isHead)
@@ -89,8 +98,9 @@ struct BranchTree {
         filters.allSatisfy { $0.isEmpty || name.localizedCaseInsensitiveContains($0) }
     }
 
-    /// The ids of the nodes local branch `name` lies in, Local first.
-    static func folders(of name: String) -> [String] {
+    /// The ids of the nodes local branch `name` lies in, Local first; only Pinned when it is pinned.
+    static func folders(of name: String, pinned: Bool = false) -> [String] {
+        if pinned { return ["pinned//"] }
         var id = "heads//"
         return [id] + path(name).dropLast().map { id += $0 + "//"; return id }
     }
@@ -111,6 +121,26 @@ enum ClosedFolders {
     static func save(_ closed: Set<String>, for repo: String, in defaults: UserDefaults = .standard) {
         var all = defaults.dictionary(forKey: key) ?? [:]
         all[repo] = closed.sorted() // even when empty: everything open isn't the first time's state
+        defaults.set(all, forKey: key)
+    }
+}
+
+/// The branches pinned to the top of the sidebar in each repository. By name, and kept when a branch
+/// goes away: undoing the delete or rename brings its pin back too.
+enum Pins {
+    private static let key = "pinnedBranches"
+
+    /// Local and remote apart: `origin/x` can be either.
+    static func key(_ b: BranchRow) -> String { key(b.name, remote: b.remote) }
+    static func key(_ name: String, remote: Bool) -> String { (remote ? "remotes/" : "heads/") + name }
+
+    static func load(_ repo: String, from defaults: UserDefaults = .standard) -> Set<String> {
+        Set(defaults.dictionary(forKey: key)?[repo] as? [String] ?? [])
+    }
+
+    static func save(_ pins: Set<String>, for repo: String, in defaults: UserDefaults = .standard) {
+        var all = defaults.dictionary(forKey: key) ?? [:]
+        all[repo] = pins.isEmpty ? nil : pins.sorted()
         defaults.set(all, forKey: key)
     }
 }
