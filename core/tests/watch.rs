@@ -34,6 +34,11 @@ fn events(rx: &mpsc::Receiver<ChangeEvent>) -> Vec<ChangeEvent> {
     std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(2)).ok()).collect()
 }
 
+/// One write can come as two events, too far apart on a busy Mac to be reported as one.
+fn only_worktree(events: &[ChangeEvent]) -> bool {
+    !events.is_empty() && events.iter().all(|e| *e == ChangeEvent::Worktree)
+}
+
 #[test]
 fn a_window_on_a_linked_worktree_sees_its_own_files_and_commits() {
     let tmp = fresh_repo("watch-linked");
@@ -105,9 +110,9 @@ fn deleting_a_tracked_file_and_working_in_a_subfolder_both_report_worktree_chang
     let rx = watched(&repo, &tmp);
 
     fs::write(tmp.join("src/deep/x.rs"), "changed").unwrap();
-    assert_eq!(events(&rx), vec![ChangeEvent::Worktree]);
+    assert!(only_worktree(&events(&rx)));
     fs::remove_file(tmp.join("src/deep/x.rs")).unwrap();
-    assert_eq!(events(&rx), vec![ChangeEvent::Worktree]);
+    assert!(only_worktree(&events(&rx)));
 
     // Replacing the observer: only the new one hears about later changes.
     let rx2 = watched(&repo, &tmp);
