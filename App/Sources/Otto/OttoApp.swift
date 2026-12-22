@@ -310,7 +310,11 @@ final class RepoModel {
         do {
             let (branch, rows, log) = (try branch.get(), try rows.get(), try log?.get())
             self.branch = branch; self.rows = rows; self.error = nil
-            if let log {
+            // More pages landed while this read ran: its rows would throw a reader far down back to the
+            // top, so keep them and read again with the larger limit.
+            if log != nil, UInt32(self.log.count) > limit {
+                waiting = true
+            } else if let log {
                 self.log = log
                 logDone = log.count < limit
                 if let refs, tags != nil, checkpoints != nil { self.shown = (refs, scope) } // else read again next time
