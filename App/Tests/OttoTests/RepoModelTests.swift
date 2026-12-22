@@ -1,5 +1,6 @@
-import Foundation
+import AppKit
 import OttoCore
+import SwiftUI
 import Testing
 @testable import Otto
 
@@ -96,6 +97,106 @@ import Testing
         }
         model.scopeItem(model.scope).wrappedValue = false // unchecking the checked one changes nothing
         #expect(model.scope == .current)
+        #expect(LogScope(stored: nil) == .current) // until one is chosen, the checked-out branch
+    }
+
+    @Test func pinsAreKeptPerRepositoryAndFollowARename() throws {
+        let suite = "otto-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = Folder()
+        let (a, b) = (folder.repo("a", file: "one.txt"), folder.repo("b", file: "one.txt"))
+        let main = BranchTreeTests.branch("main")
+        func opened(_ repo: Repo) -> RepoModel {
+            let model = RepoModel()
+            model.pinStore = defaults
+            model.open(repo.path, remember: false)
+            return model
+        }
+        let model = opened(a)
+        model.copyPin(of: main, to: "other", in: a.path) // not pinned: nothing to take along
+        #expect(model.pins.isEmpty)
+        model.togglePin(main)
+        #expect(model.pins == ["heads/main"] && opened(a).pins == ["heads/main"])
+        model.open(b.path, remember: false)
+        #expect(model.pins.isEmpty)
+        // The rename in `a` finishes with `b` open. The old name stays, for undo.
+        model.copyPin(of: main, to: "trunk", in: a.path)
+        #expect(model.pins.isEmpty && opened(a).pins == ["heads/main", "heads/trunk"])
+        model.open(a.path, remember: false)
+        model.togglePin(main)
+        #expect(opened(a).pins == ["heads/trunk"])
+    }
+
+    /// The merge page goes from a resolved file to the next, keeps what was begun in another, and closes
+    /// with the operation.
+    private struct Shown: View {
+        let model: RepoModel
+        var body: some View { if let path = model.merging { MergePage(model: model, path: path) } }
+    }
+
+    @Test func theMergePageFollowsTheConflicts() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.commit("two.txt")
+        func change(_ text: String) {
+            for f in ["one.txt", "two.txt"] { try! text.write(toFile: a.path + "/" + f, atomically: true, encoding: .utf8) }
+            a.git("commit", "-qam", text)
+        }
+        a.git("config", "user.name", "t")
+        a.git("config", "user.email", "t@example.com")
+        a.git("config", "commit.gpgsign", "false")
+        a.git("switch", "-qc", "side")
+        change("theirs\n")
+        a.git("switch", "-q", "main")
+        change("ours\n")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        model.perform { try $0.merge(branch: "side") }
+        #expect(await until { model.unresolved == ["one.txt", "two.txt"] && model.operation != nil })
+        #expect(model.merging == nil, "conflicts alone don't take over the window")
+
+        model.merging = "one.txt"
+        let repo = try #require(model.repo)
+        model.merges["two.txt"] = MergeDocument(path: "two.txt", file: try repo.conflictFile(path: "two.txt"))
+        model.perform { try $0.resolveSide(path: "one.txt", side: .ours) }
+        #expect(await until { model.merging == "two.txt" })
+        #expect(model.mergeFiles == ["one.txt", "two.txt"] && model.unresolved == ["two.txt"])
+        #expect(model.merges["two.txt"] != nil)
+
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.unresolved.count == 2 })
+        model.merging = "one.txt"
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Shown(model: model))
+        #expect(await until { model.merges["one.txt"]?.view?.window != nil })
+        func f7(_ modifiers: NSEvent.ModifierFlags) throws {
+            let key = String(UnicodeScalar(NSF7FunctionKey)!)
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers.union(.function), timestamp: 0, windowNumber: window.windowNumber,
+                                                      context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 98))
+            #expect(window.performKeyEquivalent(with: event))
+        }
+        try f7([])
+        #expect(model.merging == "two.txt", "past the last conflict F7 goes on to the next file")
+        #expect(await until { model.merges["two.txt"]?.view?.window != nil })
+        try f7(.shift)
+        #expect(model.merging == "one.txt")
+        window.contentView = nil
+        model.perform { try $0.resolveSide(path: "one.txt", side: .ours) }
+        #expect(await until { model.unresolved == ["two.txt"] && model.merging == "two.txt" })
+
+        model.perform { try $0.resolveSide(path: "two.txt", side: .theirs) }
+        #expect(await until { model.unresolved.isEmpty })
+        #expect(model.merging == "two.txt" && model.merges.isEmpty, "the page stays, to continue from")
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.unresolved == ["two.txt"] })
+        #expect(model.mergeFiles.count == 2)
+        model.perform { try $0.resolveSide(path: "two.txt", side: .theirs) }
+        #expect(await until { model.unresolved.isEmpty })
+        model.continueMerge()
+        #expect(await until { model.merging == nil && model.operation == nil })
+        #expect(model.mergeFiles.isEmpty)
     }
 
     @Test func aFolderInsideOpensTheRepository() {
@@ -221,7 +322,7 @@ import Testing
         a.commit("1.txt")
         #expect(await until { model.log.count == 2 && model.log[0].isHead })
         a.git("switch", "-q", "main")
-        #expect(await until { model.branch == "main" && model.log.count == 2 && model.log[1].isHead })
+        #expect(await until { model.branch == "main" && model.log.count == 1 && model.log[0].isHead }) // Current: "other" is not shown
         a.git("branch", "-q", "-D", "other")
         #expect(await until { model.log.count == 1 && model.branches.count == 1 })
         a.git("tag", "-d", "v1")
@@ -444,5 +545,32 @@ import Testing
         model.suggestMessage()
         #expect(await until { model.alert != nil })
         #expect(model.alert?.contains("two.txt") == true && model.alert?.contains("signed") == false)
+    }
+
+    @Test func cherryPickAsksOnlyAboutOtherPeoplesCommits() async throws {
+        let folder = Folder()
+        let r = folder.repo("pick", file: "a")
+        r.git("config", "user.name", "t")
+        r.git("config", "user.email", "t@example.com")
+        r.git("config", "commit.gpgsign", "false")
+        r.git("switch", "-q", "-c", "side")
+        r.commit("mine")
+        r.write("theirs")
+        r.git("add", "theirs")
+        r.git("commit", "-q", "--author", "Ada <ada@example.com>", "-m", "add theirs")
+        let model = RepoModel()
+        model.open(r.path, remember: false)
+        #expect(await until { model.log.count == 3 })
+        let ids = model.log.map(\.id) // theirs, mine, base
+        r.git("switch", "-q", "main")
+
+        model.cherryPick([ids[1]])
+        #expect(await until { FileManager.default.fileExists(atPath: r.path + "/mine") })
+        #expect(model.foreignPick == nil)
+
+        model.cherryPick([ids[0]])
+        #expect(await until { model.foreignPick != nil })
+        #expect(model.foreignPick?.commits.map(\.author) == ["Ada"])
+        #expect(!FileManager.default.fileExists(atPath: r.path + "/theirs"))
     }
 }

@@ -1,122 +1,114 @@
-import AppKit
 import OttoCore
 import SwiftUI
 
-/// One conflicted file: each region shows ours | theirs and an editable result.
-/// Resolve File splices the results in; bytes outside the regions are untouched.
+/// One conflicted file as a code editor: both sides above, the result below as text to edit freely.
+/// Accepting a side writes its lines into the result; Resolve File writes the result as it is shown.
 struct ConflictView: View {
     let model: RepoModel
     let path: String
+    let steps: DiffSteps
 
-    @State private var regions: [ConflictRegion] = []
-    /// One entry per region; nil = not decided yet.
-    @State private var results: [String?] = []
+    @State private var document: MergeDocument?
     @State private var loadError: String?
+    @State private var showBase = false
+
+    private var regions: [ConflictRegion] { document?.file.regions ?? [] }
+    private var left: Int { document?.state.left ?? 0 }
 
     var body: some View {
         VStack(spacing: 0) {
-            fileBar
+            header
             Divider()
             if let loadError {
                 ContentUnavailableView("Can't show conflicts", systemImage: "exclamationmark.triangle", description: Text(loadError))
+            } else if let document {
+                MergeEditor(document: document, labels: labels, proposals: proposals, showBase: showBase)
+                    .id(ObjectIdentifier(document))
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(regions.indices, id: \.self) { regionCard($0) }
-                    }
-                    .padding(12)
-                }
+                Color.clear
             }
         }
+        .background(Color(nsColor: .ottoPaper))
         .task(id: path) { await load() }
-        .onChange(of: model.proposals[path]?.answers) { applyProposals() }
+        .onAppear { steps.conflict = { go($0) } }
+        .onDisappear { steps.conflict = nil }
     }
 
-    private var fileBar: some View {
-        let ours = regions.first?.oursLabel ?? String(localized: "ours")
-        let theirs = regions.first?.theirsLabel ?? String(localized: "theirs")
-        return HStack {
-            Text("\(regions.count) conflicts").foregroundStyle(.secondary)
-            Spacer()
-            Button("Take \(ours)") { model.perform { try $0.resolveSide(path: path, side: .ours) } }
-                .help("Use our whole version of the file")
-            Button("Take \(theirs)") { model.perform { try $0.resolveSide(path: path, side: .theirs) } }
-                .help("Use their whole version of the file")
-            Button("Open in Editor") {
-                model.openInEditor(path)
+    /// The next or previous conflict; false past the last one, so F7 goes on to the next file.
+    private func go(_ direction: Int) -> Bool {
+        guard let document, regions.indices.contains(document.current + direction) else { return false }
+        document.current += direction
+        return true
+    }
+
+    /// The branches' names. Git calls ours HEAD; in a merge that is the current branch.
+    private var labels: (ours: String, theirs: String) {
+        let ours = regions.first?.oursLabel ?? "", theirs = regions.first?.theirsLabel ?? ""
+        return (ours == "HEAD" && model.operation?.kind == .merge && !model.branch.isEmpty ? model.branch : ours, theirs)
+    }
+
+    private var header: some View {
+        let url = URL(fileURLWithPath: path)
+        let folder = url.deletingLastPathComponent().relativePath
+        let current = document?.current ?? 0
+        let ours = labels.ours.isEmpty ? String(localized: "ours") : labels.ours
+        let theirs = labels.theirs.isEmpty ? String(localized: "theirs") : labels.theirs
+        return HStack(spacing: 10) {
+            (Text(url.lastPathComponent).fontWeight(.semibold)
+                + Text(folder == "." ? "" : "  \(folder)").foregroundStyle(.secondary))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left"))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(left == 0 ? Color.green : .secondary)
+                .lineLimit(1)
+                .opacity(document == nil ? 0 : 1)
+            Spacer(minLength: 0)
+            ControlGroup {
+                Button("Previous Conflict", systemImage: "chevron.up") { _ = go(-1) }
+                    .help("Previous conflict (⇧F7)")
+                    .disabled(current == 0)
+                Button("Next Conflict", systemImage: "chevron.down") { _ = go(1) }
+                    .help("Next conflict (F7)")
+                    .disabled(current >= regions.count - 1)
             }
+            .labelStyle(.iconOnly)
+            .fixedSize()
             aiButton
-            Button("Mark Resolved") { model.perform { try $0.markResolved(path: path) } }
-                .help("After editing the file yourself: stage it (refused while markers remain)")
+            Menu("Whole File", systemImage: "ellipsis") {
+                Button("Use Entire File from \(ours)") { model.perform { try $0.resolveSide(path: path, side: .ours) } }
+                    .help("Also drops what the other side changed outside the conflicts")
+                Button("Use Entire File from \(theirs)") { model.perform { try $0.resolveSide(path: path, side: .theirs) } }
+                    .help("Also drops what the other side changed outside the conflicts")
+                Divider()
+                if regions.contains(where: { $0.base != nil }) {
+                    Toggle("Show Base", isOn: $showBase)
+                }
+                Button("Open in Editor") { model.openInEditor(path) }
+                Button("Reload from Disk") {
+                    model.merges[path] = nil
+                    Task { await load() }
+                }
+                Button("Mark Resolved") { model.perform { try $0.markResolved(path: path) } }
+                    .help("After editing the file yourself: stage it (refused while markers remain)")
+            }
+            .labelStyle(.iconOnly)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Whole File")
             Button("Resolve File") {
-                let final = results.map { $0 ?? "" }
-                model.perform { try $0.resolveRegions(path: path, resolutions: final) }
+                guard let document else { return }
+                let (source, text) = (document.file.source, document.text)
+                model.perform { try $0.resolveText(path: path, source: source, text: text) }
             }
             .buttonStyle(.ottoProminent)
-            .disabled(results.isEmpty || results.contains(where: { $0 == nil }))
+            .fixedSize()
+            .disabled(document == nil || left > 0)
+            .help(left > 0 ? String(localized: "Decide every conflict first") : String(localized: "Write the result and mark the file resolved"))
         }
         .controlSize(.small)
-        .padding(8)
-    }
-
-    private func regionCard(_ i: Int) -> some View {
-        let r = regions[i]
-        let proposal = proposals.flatMap { $0.indices.contains(i) ? $0[i] : nil }
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Conflict \(i + 1)").font(.headline)
-                if let proposal { confidenceBadge(proposal) }
-            }
-            code(r.before, dim: true)
-            HStack(alignment: .top, spacing: 8) {
-                side(r.oursLabel, r.ours, tint: .blue)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Result").font(.caption.bold()).foregroundStyle(results[i] == nil ? .orange : .green)
-                    TextEditor(text: Binding(get: { results[i] ?? "" }, set: { results[i] = $0 }))
-                        .font(.system(size: 12, design: .monospaced))
-                        .frame(minHeight: 80)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(results[i] == nil ? Color.orange : Color.green.opacity(0.6)))
-                }
-                .frame(maxWidth: .infinity)
-                side(r.theirsLabel, r.theirs, tint: .purple)
-            }
-            if let proposal {
-                if let error = proposal.error {
-                    Label("AI couldn't resolve this one: \(error)", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                if !proposal.explanation.isEmpty {
-                    Label(proposal.explanation, systemImage: "sparkles").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if let base = r.base {
-                DisclosureGroup("Base (common ancestor)") { code(base, dim: true) }.font(.caption)
-            }
-            HStack {
-                Button("Use \(r.oursLabel)") { results[i] = r.ours }
-                Button("Use \(r.theirsLabel)") { results[i] = r.theirs }
-                Button("Both, \(r.oursLabel) first") { results[i] = r.ours + r.theirs }
-                Button("Both, \(r.theirsLabel) first") { results[i] = r.theirs + r.ours }
-                if let resolution = proposal?.resolution {
-                    Button("Use AI Proposal") { results[i] = resolution }
-                }
-            }
-            .controlSize(.small)
-            code(r.after, dim: true)
-        }
-        .padding(10)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func confidenceBadge(_ p: Proposal) -> some View {
-        let (text, color): (LocalizedStringKey, Color) = switch p.confidence {
-        case .high: ("AI: high confidence", .green)
-        case .medium: ("AI: medium confidence", .orange)
-        case .low: ("AI: low confidence, review carefully", .red)
-        }
-        return Text(text).font(.caption.bold()).foregroundStyle(color)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(color.opacity(0.12), in: Capsule())
+        .padding(.horizontal, 10)
+        .frame(height: 34)
     }
 
     @ViewBuilder private var aiButton: some View {
@@ -144,48 +136,30 @@ struct ConflictView: View {
         }
     }
 
-    private func side(_ label: String, _ text: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption.bold()).foregroundStyle(tint)
-            code(text, dim: false)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(4)
-                .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-        }
-    }
-
-    private func code(_ text: String, dim: Bool) -> some View {
-        Text(text.isEmpty ? " " : text)
-            .font(.system(size: 12, design: .monospaced))
-            .foregroundStyle(dim ? .secondary : .primary)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     /// The AI's answers, if they are for the conflicts shown.
     private var proposals: [Proposal]? {
         model.proposals[path].flatMap { $0.regions == regions && $0.answers.count == regions.count ? $0.answers : nil }
     }
 
-    /// Fills each undecided region with the AI proposal, where there is one. What was typed or picked
-    /// meanwhile stays; the button under the region takes the proposal instead.
-    private func applyProposals() {
-        for (i, p) in (proposals ?? []).enumerated() where results[i] == nil {
-            results[i] = p.resolution
-        }
-    }
-
+    /// Reads the file, or goes on with the result begun earlier when the file is still the same.
     private func load() async {
         guard let repo = model.repo else { return }
         let p = path
-        let result = await Task.detached { Result { try repo.conflictRegions(path: p) } }.value
+        let result = await Task.detached { Result { try repo.conflictFile(path: p) } }.value
+        guard !Task.isCancelled, model.repo === repo else { return }
         switch result {
-        case let .success(r):
-            regions = r
-            results = Array(repeating: nil, count: r.count)
+        case let .success(file):
+            let begun = model.merges[path].flatMap { $0.file == file ? $0 : nil }
+            let shown = begun ?? MergeDocument(path: path, file: file)
+            model.merges[path] = shown
+            if let direction = steps.entering?.direction { // stepped into: start at its first or last conflict
+                shown.current = direction < 0 ? max(file.regions.count - 1, 0) : 0
+            }
+            steps.entering = nil
+            document = shown
             loadError = nil
-            applyProposals()
         case let .failure(e):
+            document = nil
             loadError = e.message
         }
     }
@@ -199,32 +173,27 @@ struct OperationBanner: View {
     var body: some View {
         HStack {
             Image(systemName: "arrow.triangle.merge").foregroundStyle(.orange)
-            Text(title).fontWeight(.medium)
+            Text(state.title).fontWeight(.medium)
             Text(state.conflicted.isEmpty ? String(localized: "All conflicts resolved") : String(localized: "\(state.conflicted.count) files with conflicts"))
                 .foregroundStyle(.secondary)
             Spacer()
-            if !state.conflicted.isEmpty, model.aiBlocker == nil, let agent = model.preferredAgent {
-                let pending = state.conflicted.filter { model.proposals[$0] == nil }
-                Button("Resolve All with \(agent.name)", systemImage: "sparkles") { model.propose(pending, with: agent) }
-                    .help("Prepare AI proposals for every conflicted file; review each file, then Resolve File")
-                    .disabled(pending.isEmpty || !model.proposing.isEmpty)
-                if !model.proposing.isEmpty {
-                    ProgressView().controlSize(.small)
-                    Text("\(model.proposing.count) left").foregroundStyle(.secondary)
-                }
-            }
+            ResolveAllButton(model: model)
             Button("Abort", role: .destructive) { model.perform { try $0.abortOperation() } }
-            Button("Continue") { model.perform { try $0.continueOperation() } }
-                .buttonStyle(.ottoProminent)
-                .disabled(!state.conflicted.isEmpty)
+            if let first = model.unresolved.first {
+                Button("Resolve Conflicts") { withAnimation(.snappy) { model.merging = first } }.buttonStyle(.ottoProminent)
+            } else {
+                Button("Continue") { model.continueMerge() }.buttonStyle(.ottoProminent)
+            }
         }
         .controlSize(.small)
         .padding(8)
         .background(.orange.opacity(0.12))
     }
+}
 
-    private var title: LocalizedStringKey {
-        switch state.kind {
+extension OperationState {
+    var title: LocalizedStringKey {
+        switch kind {
         case .merge: "Merge in progress"
         case .rebase: "Rebase in progress"
         case .cherryPick: "Cherry-pick in progress"

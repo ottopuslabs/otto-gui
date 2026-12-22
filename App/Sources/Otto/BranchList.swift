@@ -1,7 +1,7 @@
 import OttoCore
 import SwiftUI
 
-/// Sidebar: Local, Remote (a folder per remote) and Tags, names with "/" in folders, then stashes; and
+/// Sidebar: pinned branches, Local, Remote (a folder per remote) and Tags, names with "/" in folders, then stashes; and
 /// a field above to filter them all. Click shows a branch's tip in the history, double-click checks it out,
 /// and dragging one branch onto a local branch merges or rebases.
 struct BranchList: View {
@@ -53,7 +53,7 @@ struct BranchList: View {
         .onChange(of: filters) { closedInResults = [] }
         .onChange(of: Head(repo: model.path, loaded: !model.branches.isEmpty, name: model.branches.first(where: \.isHead)?.name)) { old, new in
             guard old.repo == new.repo, old.loaded, let name = new.name else { return }
-            let hidden = closed.intersection(BranchTree.folders(of: name))
+            let hidden = closed.intersection(BranchTree.folders(of: name, pinned: model.pins.contains(Pins.key(name, remote: false))))
             if !hidden.isEmpty { remember(closed.subtracting(hidden)) }
         }
     }
@@ -84,10 +84,11 @@ struct BranchList: View {
 
     @ViewBuilder private var sections: some View {
         let filters = filters
-        let tree = cache.tree(.init(branches: model.branches, tags: model.tags, filters: filters, closed: closedNow))
+        let tree = cache.tree(.init(branches: model.branches, tags: model.tags, filters: filters, closed: closedNow, pinned: model.pins))
         let stashes = model.stashes.filter { BranchTree.matches($0.message, filters) }
         // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
         Section {
+            RefRows(rows: tree.pinned, toggle: toggle, targeted: { !$0.remote && $0.name == dropTarget }) { row($0, $1) }
             RefRows(rows: tree.local, toggle: toggle, targeted: { $0.name == dropTarget }) { row($0, $1) }
             RefRows(rows: tree.remote, toggle: toggle) { row($0, $1) }
             RefRows(rows: tree.tags, toggle: toggle) { tag, label in
@@ -101,7 +102,7 @@ struct BranchList: View {
                         Button("Merge \(tag.name) into \(model.branch)") { model.perform { try $0.merge(branch: tag.name) } }
                     }
             }
-            if !filters[1].isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
+            if !filters[1].isEmpty, tree.pinned.isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
                 Text("No branches match").foregroundStyle(.secondary)
             }
         }
@@ -175,6 +176,7 @@ struct BranchList: View {
         .contextMenu {
             Button("Checkout") { checkout(b) }.disabled(b.isHead)
             Button("New Branch from \(b.name)…") { newBranch(b.name) }
+            Button(model.pins.contains(Pins.key(b)) ? "Unpin" : "Pin") { withAnimation { model.togglePin(b) } }
             if !b.isHead {
                 Divider()
                 Button("Merge \(b.name) into \(model.branch)") { model.perform { try $0.merge(branch: b.name) } }
@@ -273,7 +275,7 @@ private struct RefRows<Ref, Content: View>: View {
                 // Closed, it stands in for what is inside.
                 Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
                 Spacer()
-                if !row.open || row.depth == 0 { // a top node always: how many there are, Rider-like
+                if !row.open || row.depth == 0 { // a top node always: how many there are
                     Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
@@ -371,7 +373,13 @@ struct RenameBranchSheet: View {
                     let work: @Sendable (RepoHandle) throws -> Void = { [branch, remote] in
                         try $0.renameBranch(name: branch.name, newName: new, remote: remote)
                     }
-                    if remote { model.sync("Renaming…", done: "Renamed", work) } else { model.perform(work) }
+                    // The pins go along, once it worked.
+                    let (repo, upstream) = (model.path, remote ? model.published(branch) : nil)
+                    let renamed: @MainActor () -> Void = { [model, branch] in
+                        model.copyPin(of: branch, to: new, in: repo)
+                        if let upstream, let name = upstream.remoteName { model.copyPin(of: upstream, to: "\(name)/\(new)", in: repo) }
+                    }
+                    if remote { model.sync("Renaming…", done: "Renamed", work, then: renamed) } else { model.perform(work, then: renamed) }
                     dismiss()
                 }
                 .disabled(new.isEmpty || new == branch.name || (remote && model.busy != nil))

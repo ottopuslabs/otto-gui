@@ -78,13 +78,7 @@ struct DetailPane: View {
             }
             diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
         }
-        .background { // also from the file list, and past files without a diff to show
-            let f7 = KeyEquivalent(Character(UnicodeScalar(NSF7FunctionKey)!))
-            Button("") { step(1) }.keyboardShortcut(f7, modifiers: []).hidden()
-            Button("") { step(-1) }.keyboardShortcut(f7, modifiers: .shift).hidden()
-            Button("") { step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).hidden()
-            Button("") { step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).hidden()
-        }
+        .background { StepKeys(step: step) } // also from the file list, and past files without a diff to show
     }
 
     private func id(of file: FileChange) -> String { "\(model.history.id ?? "") \(file.path)" }
@@ -134,7 +128,7 @@ struct DetailPane: View {
                 Color.clear
             }
         } else if let row = model.selected, row.kind == .conflicted {
-            ConflictView(model: model, path: row.path).id(row.path)
+            ConflictedFile(model: model, path: row.path)
         } else if let diff = model.diff, let row = model.diffRow, model.selected != nil {
             DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
                      onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true }, step: step)
@@ -198,7 +192,14 @@ struct DetailPane: View {
                                 Button(m == 1 ? String(localized: "Discard Changes…") : String(localized: "Discard \(m) Files…"), role: .destructive) { askDiscard(all) }
                             }
                         }
-                        .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleStage(row) })
+                        // A click opens a conflicted file's page; the arrow keys only pass over it.
+                        .simultaneousGesture(TapGesture(count: row.kind == .conflicted ? 1 : 2).onEnded {
+                            if row.kind != .conflicted {
+                                model.toggleStage(row)
+                            } else if NSEvent.modifierFlags.isDisjoint(with: [.command, .shift, .control]) {
+                                withAnimation(.snappy) { model.merging = row.path }
+                            }
+                        })
                 }
             } header: {
                 HStack {
@@ -284,6 +285,12 @@ struct CommitHeader: View {
                     GridRow {
                         Text("Author").foregroundStyle(.secondary)
                         Text("\(commit.author) <\(commit.email)>").textSelection(.enabled)
+                    }
+                    if commit.committer != commit.author { // e.g. cherry-picked by somebody else
+                        GridRow {
+                            Text("Committed by").foregroundStyle(.secondary)
+                            Text(commit.committer).textSelection(.enabled)
+                        }
                     }
                     GridRow {
                         Text("Date").foregroundStyle(.secondary)

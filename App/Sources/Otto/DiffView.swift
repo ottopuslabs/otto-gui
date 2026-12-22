@@ -111,11 +111,38 @@ struct DiffView: View {
     /// The file being opened by a step, and the end to start from: its first change (1) or last (-1).
     var entering: (id: String, direction: Int)?
 
+    /// A conflicted file's view steps from conflict to conflict instead.
+    var conflict: ((Int) -> Bool)?
+
     /// False when the file has no further change that way.
-    func go(_ direction: Int) -> Bool { table?.go(direction) ?? false }
+    func go(_ direction: Int) -> Bool { conflict?(direction) ?? table?.go(direction) ?? false }
 
     /// ↑ and ↓ go on from the diff, also after a click on the buttons.
     func takeFocus() { table?.takeFocus() }
+}
+
+/// F7 and ⌥⌘↓ step on, ⇧F7 and ⌥⌘↑ back. As a view of its own because SwiftUI's shortcuts don't tell
+/// F7 and ⇧F7 apart: of two buttons the same one gets both.
+struct StepKeys: NSViewRepresentable {
+    let step: (Int) -> Void
+
+    func makeNSView(context: Context) -> Keys { Keys() }
+    func updateNSView(_ view: Keys, context: Context) { view.step = step }
+
+    final class Keys: NSView {
+        var step: ((Int) -> Void)?
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let direction: Int
+            switch (event.specialKey, event.modifierFlags.intersection([.command, .option, .shift, .control])) {
+            case (.f7, []), (.downArrow, [.command, .option]): direction = 1
+            case (.f7, .shift), (.upArrow, [.command, .option]): direction = -1
+            default: return super.performKeyEquivalent(with: event)
+            }
+            step?(direction)
+            return true
+        }
+    }
 }
 
 /// NSTableView with fixed-height (or computed, when wrapping) rows: smooth with 20 000 lines,

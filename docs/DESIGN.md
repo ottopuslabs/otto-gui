@@ -1,11 +1,11 @@
 # Otto: AI odaklı, hızlı, native macOS Git istemcisi
 
 ## Context
-Tower gibi ama daha hafif ve hızlı bir Git GUI. Kod çoğunlukla AI agent'larla (Claude Code, Codex) yazılacak, bu yüzden uygulama şunları iyi yapmalı:
+Hafif ve hızlı bir Git GUI. Kod çoğunlukla AI agent'larla (Claude Code, Codex) yazılacak, bu yüzden uygulama şunları iyi yapmalı:
 - Agent'ın yaptığı değişiklikleri canlı göstermek ve hızlıca gözden geçirmek,
 - Hunk düzeyinde stage / discard etmek,
 - Geri almayı güvenli kılmak,
-- Rider'daki gibi merge conflict'leri AI ile çözdürmek.
+- Merge conflict'leri AI ile çözdürmek.
 
 AI çağrıları **kullanıcının kurulu `claude` / `codex` CLI'larının mevcut login'i** ile yapılır, API key gerekmez. Proje açık kaynak olacak ve şirket işlerinde de kullanılacak.
 
@@ -64,7 +64,7 @@ Proje sıfırdan, mevcut workspace içinde `git init` ile oluşturulacak (worksp
 **Okuma için `gix`, yazma için `git` CLI kullanılır.**
 - Okumalar (status, log, diff) sık çalışır ve hızlı olmalı. gitoxide saf Rust'tır ve libgit2'den hızlıdır.
 - **İstisna, diff:** dosya diff'i `git diff` çıktısından okunur. Böylece hunk'lar M2'de `git apply --cached` ile birebir stage edilebilir; CRLF ve filtre gibi kenar durumları git'te kalır. Okuma çağrıları `GIT_OPTIONAL_LOCKS=0` ile `index.lock` almaz.
-- Yazmalarda doğruluk önemli. Hook'lar, GPG/SSH imzalama, credential helper, LFS filtreleri ve `includeIf` config'i git CLI'da bedavaya gelir. Fork ve Tower da yazma işlemlerinde aynı yolu izler. Bunları yeniden yazmak "hatasız" hedefinin tam tersi olur.
+- Yazmalarda doğruluk önemli. Hook'lar, GPG/SSH imzalama, credential helper, LFS filtreleri ve `includeIf` config'i git CLI'da bedavaya gelir. Yaygın Git istemcileri de yazma işlemlerinde aynı yolu izler. Bunları yeniden yazmak "hatasız" hedefinin tam tersi olur.
 
 ## 3. Dizin yapısı (minimum dosya)
 

@@ -45,12 +45,32 @@
         }
       }
     },
+    "%@ has conflicts": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosyasında conflict var"
+          }
+        }
+      }
+    },
     "%@ is deleted for everybody who uses %@. ⌥⌘Z brings back %@, but not %@.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "%@, %@ kullanan herkes için silinir. ⌥⌘Z %@ branch’ini geri getirir, %@ branch’ini getirmez."
+          }
+        }
+      }
+    },
+    "%@ is resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ çözüldü"
           }
         }
       }
@@ -69,7 +89,7 @@
     "%lld": {
       "shouldTranslate": false
     },
-    "%lld conflicts": {
+    "%lld conflicts left": {
       "localizations": {
         "en": {
           "variations": {
@@ -77,13 +97,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld conflict"
+                  "value": "%lld conflict left"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld conflicts"
+                  "value": "%lld conflicts left"
                 }
               }
             }
@@ -95,13 +115,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld conflict"
+                  "value": "%lld conflict kaldı"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld conflict"
+                  "value": "%lld conflict kaldı"
                 }
               }
             }
@@ -159,6 +179,16 @@
         }
       }
     },
+    "%lld of %lld conflicts left": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık: %1$lld / %2$lld conflict"
+          }
+        }
+      }
+    },
     "+ Add Repository…": {
       "localizations": {
         "tr": {
@@ -191,6 +221,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bir repo başka bir editör kullanabilir: kenar çubuğunun altındaki adına tıkla."
+          }
+        }
+      }
+    },
+    "Adds a Co-authored-by line to the message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaja bir Co-authored-by satırı ekler"
+          }
+        }
+      }
+    },
+    "Adds “(cherry picked from commit …)” to the message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaja “(cherry picked from commit …)” satırını ekler"
           }
         }
       }
@@ -271,6 +321,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dosyaların ve diff’in üstünde"
+          }
+        }
+      }
+    },
+    "Accept All Left": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Soldan Al"
+          }
+        }
+      }
+    },
+    "Accept All Right": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Sağdan Al"
+          }
+        }
+      }
+    },
+    "Accept Both": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkisini de Al"
+          }
+        }
+      }
+    },
+    "Accept Current": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mevcudu Al"
+          }
+        }
+      }
+    },
+    "Accept Incoming": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geleni Al"
+          }
+        }
+      }
+    },
+    "Accept a side, or type here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir tarafı al ya da buraya yaz"
           }
         }
       }
@@ -374,6 +484,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu Repoda AI’ya İzin Ver"
+          }
+        }
+      }
+    },
+    "Also drops what the other side changed outside the conflicts": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer tarafın conflict dışında yaptığı değişiklikleri de atar"
           }
         }
       }
@@ -508,6 +628,26 @@
         }
       }
     },
+    "Back": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri"
+          }
+        }
+      }
+    },
+    "Back (Esc); results you have begun are kept": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri (Esc); başladığın sonuçlar saklanır"
+          }
+        }
+      }
+    },
     "Back to History": {
       "localizations": {
         "tr": {
@@ -528,12 +668,12 @@
         }
       }
     },
-    "Base (common ancestor)": {
+    "Base": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base (ortak ata)"
+            "value": "Base"
           }
         }
       }
@@ -568,12 +708,22 @@
         }
       }
     },
-    "Both, %@ first": {
+    "Both, current first": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İkisi de, önce %@"
+            "value": "İkisi de, önce mevcut"
+          }
+        }
+      }
+    },
+    "Both, incoming first": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkisi de, önce gelen"
           }
         }
       }
@@ -714,6 +864,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checkpoint’ler"
+          }
+        }
+      }
+    },
+    "Cherry-pick": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry-pick’le"
           }
         }
       }
@@ -1124,12 +1284,32 @@
         }
       }
     },
-    "Conflict %lld": {
+    "Committed by": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conflict %lld"
+            "value": "Commit’leyen"
+          }
+        }
+      }
+    },
+    "Conflict %lld of %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict %1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "Conflicts": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict’ler"
           }
         }
       }
@@ -1264,6 +1444,26 @@
         }
       }
     },
+    "Credit the original author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün yazarı belirt"
+          }
+        }
+      }
+    },
+    "Current": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mevcut"
+          }
+        }
+      }
+    },
     "Current Branch": {
       "localizations": {
         "tr": {
@@ -1290,6 +1490,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tarih"
+          }
+        }
+      }
+    },
+    "Decide every conflict first": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce her conflict’e karar ver"
           }
         }
       }
@@ -1604,6 +1814,16 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitti"
+          }
+        }
+      }
+    },
     "Download": {
       "localizations": {
         "tr": {
@@ -1640,6 +1860,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "E-posta"
+          }
+        }
+      }
+    },
+    "Empty the result and count this conflict as open again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonucu boşalt ve bu conflict’i yeniden açık say"
           }
         }
       }
@@ -1864,6 +2094,16 @@
         }
       }
     },
+    "Incoming": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelen"
+          }
+        }
+      }
+    },
     "Install Claude Code or the Codex CLI to use AI": {
       "localizations": {
         "tr": {
@@ -1930,6 +2170,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Büyük geçmişleri hızlı tut"
+          }
+        }
+      }
+    },
+    "Keep the original author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün yazarı koru"
           }
         }
       }
@@ -2010,6 +2260,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konum"
+          }
+        }
+      }
+    },
+    "Make me the author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazarı ben yap"
           }
         }
       }
@@ -2164,12 +2424,32 @@
         }
       }
     },
+    "Next Conflict": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki Conflict"
+          }
+        }
+      }
+    },
     "Next change, then the next file (F7, ⌥⌘↓)": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Sonraki değişiklik, sonra sonraki dosya (F7, ⌥⌘↓)"
+          }
+        }
+      }
+    },
+    "Next conflict (F7)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki conflict (F7)"
           }
         }
       }
@@ -2250,6 +2530,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Metin değişikliği yok"
+          }
+        }
+      }
+    },
+    "Note the original commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün commit’i belirt"
           }
         }
       }
@@ -2524,6 +2814,26 @@
         }
       }
     },
+    "Pin": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitle"
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitlenenler"
+          }
+        }
+      }
+    },
     "Pop": {
       "localizations": {
         "tr": {
@@ -2554,12 +2864,32 @@
         }
       }
     },
+    "Previous Conflict": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki Conflict"
+          }
+        }
+      }
+    },
     "Previous change, then the file before (⇧F7, ⌥⌘↑)": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Önceki değişiklik, sonra önceki dosya (⇧F7, ⌥⌘↑)"
+          }
+        }
+      }
+    },
+    "Previous conflict (⇧F7)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki conflict (⇧F7)"
           }
         }
       }
@@ -2694,6 +3024,16 @@
         }
       }
     },
+    "Reload from Disk": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskten Yeniden Yükle"
+          }
+        }
+      }
+    },
     "Remote": {
       "localizations": {
         "tr": {
@@ -2784,6 +3124,16 @@
         }
       }
     },
+    "Reopen": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Aç"
+          }
+        }
+      }
+    },
     "Replace the last commit; its message is filled in": {
       "localizations": {
         "tr": {
@@ -2854,6 +3204,16 @@
         }
       }
     },
+    "Resolve Conflicts": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict’leri Çöz"
+          }
+        }
+      }
+    },
     "Resolve File": {
       "localizations": {
         "tr": {
@@ -2880,6 +3240,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI ile Çöz"
+          }
+        }
+      }
+    },
+    "Resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çözüldü"
           }
         }
       }
@@ -2990,6 +3360,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tüm değişiklikleri, stage’lenmiş ve yeni dosyalar dahil, kenara ayırır. Kenar çubuğunda Stash’ler altında bulursun."
+          }
+        }
+      }
+    },
+    "Show Base": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base’i Göster"
           }
         }
       }
@@ -3344,12 +3724,32 @@
         }
       }
     },
-    "Take %@": {
+    "Take the current lines for every conflict in this file (⌥⌘←)": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al: %@"
+            "value": "Bu dosyadaki her conflict için mevcut satırları al (⌥⌘←)"
+          }
+        }
+      }
+    },
+    "Take the incoming lines for every conflict in this file (⌥⌘→)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu dosyadaki her conflict için gelen satırları al (⌥⌘→)"
+          }
+        }
+      }
+    },
+    "Take these lines into the result": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu satırları sonuca al"
           }
         }
       }
@@ -3483,6 +3883,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unified"
+          }
+        }
+      }
+    },
+    "Unpin": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitlemeyi Kaldır"
           }
         }
       }
@@ -3657,16 +4067,6 @@
         }
       }
     },
-    "Use %@": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kullan: %@"
-          }
-        }
-      }
-    },
     "Use AI Proposal": {
       "localizations": {
         "tr": {
@@ -3677,22 +4077,12 @@
         }
       }
     },
-    "Use our whole version of the file": {
+    "Use Entire File from %@": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dosyanın bizim sürümünün tamamını kullan"
-          }
-        }
-      }
-    },
-    "Use their whole version of the file": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dosyanın onların sürümünün tamamını kullan"
+            "value": "Dosyanın Tamamını Şuradan Al: %@"
           }
         }
       }
@@ -3733,6 +4123,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yenilikler"
+          }
+        }
+      }
+    },
+    "Whole File": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Dosya"
           }
         }
       }
@@ -3787,6 +4187,16 @@
         }
       }
     },
+    "Write the result and mark the file resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonucu yaz ve dosyayı çözüldü olarak işaretle"
+          }
+        }
+      }
+    },
     "Writes git's commit-graph in the background when it is missing or a day old.": {
       "localizations": {
         "tr": {
@@ -3803,6 +4213,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commit mesajı yazılıyor…"
+          }
+        }
+      }
+    },
+    "Written by someone else": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başkasının yazdıkları"
+          }
+        }
+      }
+    },
+    "You are recorded as the committer.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’leyen olarak sen kaydedilirsin."
           }
         }
       }
@@ -3914,6 +4344,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu repo için AI kapalı (git config otto.ai false)"
+          }
+        }
+      }
+    },
+    "core.conflict_changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed since its conflicts were shown. Reload it and try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, conflict’leri gösterildikten sonra değişti. Yeniden yükleyip tekrar dene."
           }
         }
       }
@@ -4313,6 +4759,16 @@
         }
       }
     },
+    "Your own commits in the selection keep their author and date.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçimdeki kendi commit’lerinin yazarı ve tarihi değişmez."
+          }
+        }
+      }
+    },
     "“%@” has no Git repository of its own": {
       "localizations": {
         "tr": {
@@ -4331,6 +4787,16 @@
     },
     "⌘↩": {
       "shouldTranslate": false
+    },
+    "⌥⌘Z brings the last resolved file back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥⌘Z son çözülen dosyayı geri getirir."
+          }
+        }
+      }
     },
     "⌥⌘Z undoes": {
       "localizations": {

@@ -34,7 +34,7 @@ pub use diff::{DiffLine, FileDiff, Hunk, LineKind, Span, SplitRow};
 pub use history::{CommitDetail, FileChange};
 pub use staging::HunkAction;
 pub use stash::StashRow;
-pub use rewrite::{Identity, RemoteRow, ResetMode};
+pub use rewrite::{ForeignCommit, Identity, PickOptions, RemoteRow, ResetMode};
 pub use repo::{ChangeKind, ChangeRow, Edge, EdgeKind, LogRow, LogScope, RepoHandle};
 pub use watch::{ChangeEvent, RepoObserver};
 pub use worktrees::WorktreeRow;

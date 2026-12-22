@@ -109,6 +109,8 @@ final class RepoModel {
     var stashing: [String]?
     /// The local branch the Rename sheet is open for.
     var renaming: BranchRow?
+    /// Commits by somebody else waiting for the cherry-pick sheet's answer.
+    var foreignPick: ForeignPick?
     /// A branch to delete that is on a remote, or has one there, waiting for confirmation.
     var deleting: (branch: BranchRow, force: Bool)?
     /// Which refs the history walks; remembered across launches.
@@ -133,6 +135,10 @@ final class RepoModel {
     /// but those toggled, or only those toggled. Kept per repository.
     private(set) var foldAll = false
     private(set) var foldToggled: Set<String> = []
+    /// The keys of the branches at the top of the sidebar. Kept per repository.
+    private(set) var pins: Set<String> = []
+    /// Where pins are kept; tests use their own.
+    @ObservationIgnored var pinStore = UserDefaults.standard
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
@@ -160,6 +166,14 @@ final class RepoModel {
     /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
     /// for: a rebase can stop on the same file again.
     var proposals: [String: (regions: [ConflictRegion], answers: [Proposal])] = [:]
+    /// Results being edited, per conflicted file.
+    var merges: [String: MergeDocument] = [:]
+    /// The conflicted file the merge page shows; nil while the window has its normal layout.
+    var merging: String?
+    /// The files that still have conflicts, and with them the ones resolved since the operation stopped.
+    private(set) var unresolved: [String] = []
+    private(set) var mergeFiles: [String] = []
+    @ObservationIgnored private var operating = false
     /// Files the agent is working on right now.
     var proposing: Set<String> = []
     var preferredAgentName: String {
@@ -201,6 +215,7 @@ final class RepoModel {
             let folds = UserDefaults.standard.dictionary(forKey: "folds")?[root] as? [String: Any]
             (foldAll, foldToggled) = (folds?["all"] as? Bool ?? false, Set(folds?["toggled"] as? [String] ?? []))
             repo.setFolds(all: foldAll, toggled: Array(foldToggled))
+            pins = Pins.load(root, from: pinStore)
             refresh()
             loadIdentity()
             try repo.watch(observer: WatchBridge(model: self))
@@ -227,6 +242,7 @@ final class RepoModel {
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
+        (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
     }
@@ -237,6 +253,21 @@ final class RepoModel {
     /// origin/main tracks that too, but it isn't the branch's own to rename or delete.
     func published(_ b: BranchRow) -> BranchRow? {
         branches.first { $0.remote && $0.name == b.upstream && $0.name == "\($0.remoteName ?? "")/\(b.name)" }
+    }
+
+    func togglePin(_ b: BranchRow) {
+        pins.formSymmetricDifference([Pins.key(b)])
+        Pins.save(pins, for: path, in: pinStore)
+    }
+
+    /// Pins `name` when `b`, renamed to it in the repository at `path`, was pinned. The old name keeps
+    /// its pin, for when the rename is undone. Another repository may be open by now.
+    func copyPin(of b: BranchRow, to name: String, in path: String) {
+        var pins = Pins.load(path, from: pinStore)
+        guard pins.contains(Pins.key(b)) else { return }
+        pins.insert(Pins.key(name, remote: b.remote))
+        Pins.save(pins, for: path, in: pinStore)
+        if path == self.path { self.pins = pins }
     }
 
     func refresh() { read(everything: true) }
@@ -310,7 +341,11 @@ final class RepoModel {
         do {
             let (branch, rows, log) = (try branch.get(), try rows.get(), try log?.get())
             self.branch = branch; self.rows = rows; self.error = nil
-            if let log {
+            // More pages landed while this read ran: its rows would throw a reader far down back to the
+            // top, so keep them and read again with the larger limit.
+            if log != nil, UInt32(self.log.count) > limit {
+                waiting = true
+            } else if let log {
                 self.log = log
                 logDone = log.count < limit
                 if let refs, tags != nil, checkpoints != nil { self.shown = (refs, scope) } // else read again next time
@@ -333,6 +368,18 @@ final class RepoModel {
                 }
             } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
+        }
+    }
+
+    /// Picks commits of your own at once; asks first when somebody else wrote any of them.
+    func cherryPick(_ ids: [String]) {
+        guard let repo else { return }
+        Task.detached {
+            let others = (try? repo.foreignCommits(ids: ids)) ?? [] // picking then fails with git's reason
+            await MainActor.run {
+                guard self.isOpen(repo) else { return }
+                if others.isEmpty { self.perform { try $0.cherryPick(ids: ids) } } else { self.foreignPick = ForeignPick(ids: ids, commits: others) }
+            }
         }
     }
 
@@ -373,7 +420,8 @@ final class RepoModel {
     }
 
     /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
-    func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+    func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void,
+              then success: (@MainActor () -> Void)? = nil) {
         guard busy == nil, let repo else { return }
         busy = String(localized: label)
         Task.detached {
@@ -381,7 +429,7 @@ final class RepoModel {
             if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
             let ok = (try? result.get()) != nil
             await MainActor.run {
-                if ok { self.announce(String(localized: done)) }
+                if ok { success?(); self.announce(String(localized: done)) }
                 self.busy = nil
                 self.refresh()
             }
@@ -393,6 +441,8 @@ final class RepoModel {
     private func reselect(in rows: [ChangeRow]) {
         let conflicted = Set(rows.filter { $0.kind == .conflicted }.map(\.path))
         proposals = proposals.filter { conflicted.contains($0.key) } // resolved: its answers are used up
+        if merges.keys.contains(where: { !conflicted.contains($0) }) { merges = merges.filter { conflicted.contains($0.key) } }
+        trackMerge(rows.filter { $0.kind == .conflicted }.map(\.path))
         // Staged files follow to the other side; files that went away drop out.
         marked = Set(marked.compactMap { p in
             rows.first { Pick($0) == p }.map(Pick.init) ?? rows.first { $0.path == p.path }.map(Pick.init)
@@ -402,6 +452,29 @@ final class RepoModel {
         // Same file and side with new line counts, else the file on the other side.
         selected = rows.first { $0.path == s.path && $0.staged == s.staged } ?? rows.first { $0.path == s.path }
             ?? listed.first { marked.contains(Pick($0)) } // gone: another picked file takes the diff
+    }
+
+    /// Keeps the merge page's files. A file resolved while it is shown makes room for the next one, and
+    /// the page closes when the operation is over.
+    private func trackMerge(_ conflicted: [String]) {
+        let before = unresolved
+        if unresolved != conflicted { unresolved = conflicted }
+        let new = conflicted.filter { !mergeFiles.contains($0) }
+        if !new.isEmpty { mergeFiles += new }
+        let over = operating && operation == nil
+        operating = operation != nil
+        if conflicted.isEmpty, over || (merging == nil && operation == nil) {
+            if !mergeFiles.isEmpty { mergeFiles = [] }
+            if merging != nil { merging = nil }
+        } else if let file = merging, !conflicted.contains(file), before.contains(file) || before.isEmpty {
+            let at = mergeFiles.firstIndex(of: file).map { $0 + 1 } ?? 0
+            if let next = (mergeFiles[at...] + mergeFiles[..<at]).first(where: conflicted.contains) { merging = next }
+        }
+    }
+
+    /// Finishes the operation, or goes on to the next conflicts of a rebase.
+    func continueMerge() {
+        perform({ try $0.continueOperation() }) { self.mergeFiles = [] }
     }
 
     func toggleStage(_ row: ChangeRow) {
@@ -674,6 +747,8 @@ struct RepoView: View {
     @State private var hardReset: String?
     @State private var searching = false
     @State private var sidebar = NavigationSplitViewVisibility.all
+    /// The sidebar as it was before the merge page.
+    @State private var sidebarBefore = NavigationSplitViewVisibility.all
     @State private var fullScreen = false
 
     var body: some View {
@@ -726,6 +801,9 @@ struct RepoView: View {
         .sheet(isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
             if let branch = model.renaming { RenameBranchSheet(model: model, branch: branch) }
         }
+        .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
+            if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
+        }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
     }
@@ -734,19 +812,31 @@ struct RepoView: View {
         NavigationSplitView(columnVisibility: $sidebar) {
             Sidebar(model: model) { newBranchStart = .some($0) }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+                .toolbar(removing: model.merging == nil ? nil : .sidebarToggle)
         } detail: {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding([.horizontal, .bottom], 10)
-                .padding(.top, 8) // clear of the toolbar
-                .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
-                .toolbar {
-                    Controls(model: model, newBranch: { newBranchStart = .some(nil) },
-                             addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
-                             back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
-                             sidebarHidden: sidebar == .detailOnly)
-                }
-                .modifier(Search(model: model, searching: $searching))
+            if let file = model.merging, model.repo != nil {
+                MergePage(model: model, path: file)
+                    .padding([.horizontal, .bottom], 10)
+                    .padding(.top, 8)
+                    .navigationTitle(Repositories.name(model.path))
+                    .toolbar { MergeControls(model: model, fullScreen: fullScreen) }
+            } else {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding([.horizontal, .bottom], 10)
+                    .padding(.top, 8) // clear of the toolbar
+                    .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
+                    .toolbar {
+                        Controls(model: model, newBranch: { newBranchStart = .some(nil) },
+                                 addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
+                                 back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
+                                 sidebarHidden: sidebar == .detailOnly)
+                    }
+                    .modifier(Search(model: model, searching: $searching))
+            }
+        }
+        .onChange(of: model.merging != nil) { _, merging in // the sidebar comes back as it was
+            if merging { sidebarBefore = sidebar; sidebar = .detailOnly } else { sidebar = sidebarBefore }
         }
         // In full screen the toolbar is a window of its own, grey unless told otherwise.
         .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .ottoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
@@ -759,7 +849,7 @@ struct RepoView: View {
         case let .open(id):
             model.history = .commit(id)
             withAnimation(.snappy) { focusDetail = true }
-        case let .cherryPick(ids): model.perform { try $0.cherryPick(ids: ids) }
+        case let .cherryPick(ids): model.cherryPick(ids)
         case let .reset(id, .hard): hardReset = id
         case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
         case let .newBranch(id): newBranchStart = .some(id)
@@ -871,7 +961,7 @@ enum WindowLayout: String {
 
 extension LogScope {
     init(stored: String?) {
-        self = switch stored { case "local": .local; case "current": .current; default: .all }
+        self = switch stored { case "all": .all; case "local": .local; default: .current } // Current: the checked-out branch
     }
 
     var stored: String {

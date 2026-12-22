@@ -164,8 +164,11 @@ fn watch_reports_worktree_and_refs_but_not_ignored_files() {
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     let (tx, rx) = mpsc::channel();
     repo.watch(Arc::new(Tx(Mutex::new(tx)))).unwrap();
-    std::thread::sleep(Duration::from_millis(300)); // let the watcher settle
-    while rx.try_recv().is_ok() {}
+    // The commit above can be reported after the watch began, on a busy Mac well after. Events come in
+    // order: once this file's is here and it is quiet, nothing from before is left.
+    fs::write(tmp.join("settled.txt"), "").unwrap();
+    while rx.recv_timeout(Duration::from_secs(10)).expect("the watcher reports a new file") != ChangeEvent::Worktree {}
+    while rx.recv_timeout(Duration::from_millis(500)).is_ok() {}
 
     fs::write(tmp.join("target/debug/out.bin"), "build output").unwrap();
     assert!(rx.recv_timeout(Duration::from_millis(800)).is_err(), "ignored file must not trigger a refresh");

@@ -10,9 +10,9 @@ struct BranchTreeTests {
     }
 
     static func tree(_ local: [String], remote: [BranchRow] = [], tags: [String] = [], filters: [String] = [], closed: Set<String> = [],
-                     head: String? = nil) -> BranchTree {
+                     head: String? = nil, pinned: Set<String> = []) -> BranchTree {
         BranchTree(.init(branches: local.map { branch($0, head: $0 == head) } + remote, tags: tags.map { TagRow(name: $0, id: $0) },
-                         filters: filters, closed: closed))
+                         filters: filters, closed: closed, pinned: pinned))
     }
 
     /// One line per row: indented, "▾" for an open node, "▸" and the count for a closed one, "*" where the checked-out branch is.
@@ -46,6 +46,38 @@ struct BranchTreeTests {
         let rows = Self.tree(["develop", "feature/login", "feature/search", "feature/ui/menu", "main"]).local
         #expect(Self.inside(rows) == ["develop", "▾ feature", "  feature/login", "  feature/search", "  ▾ ui", "    feature/ui/menu", "main"])
         #expect(rows.compactMap(\.ref?.name) == ["develop", "feature/login", "feature/search", "feature/ui/menu", "main"])
+    }
+
+    /// The checked-out branch is the first under Local; in a folder, the folder comes first and it leads it.
+    @Test func theCheckedOutBranchIsOnTop() {
+        let names = ["develop", "feature/login", "feature/search", "main"]
+        #expect(Self.inside(Self.tree(names, head: "main").local) == ["main", "develop", "▾ feature", "  feature/login", "  feature/search"])
+        #expect(Self.inside(Self.tree(names, head: "feature/search").local)
+            == ["▾ feature*", "  feature/search", "  feature/login", "develop", "main"])
+    }
+
+    /// Pinned branches have a node of their own, without folders, and leave Local and Remote.
+    @Test func pinnedBranchesAreAbove() {
+        let remote = ["origin/main", "origin/release/1"].map { Self.branch($0, remote: "origin") }
+        let pinned: Set = ["heads/main", "heads/feature/login", "remotes/origin/release/1", "heads/deleted"]
+        let tree = Self.tree(["develop", "feature/login", "feature/search", "main"], remote: remote, head: "main", pinned: pinned)
+        #expect(Self.lines(tree.pinned) == ["▾ Pinned*", "  main", "  feature/login", "  origin/release/1"]) // the checked-out one first
+        #expect(tree.pinned.first?.count == 3)
+        #expect(Self.inside(tree.local) == ["develop", "▾ feature", "  feature/search"])
+        #expect(Self.inside(tree.remote) == ["▾ origin", "  main"])
+        // Closed, filtered, and without pins: like the others.
+        #expect(Self.lines(Self.tree(["main"], closed: ["pinned//"], head: "main", pinned: pinned).pinned) == ["▸1 Pinned*"])
+        #expect(Self.inside(Self.tree(["feature/login", "main"], filters: ["LOG"], pinned: pinned).pinned) == ["feature/login"])
+        #expect(Self.tree(["develop"], pinned: pinned).pinned.isEmpty)
+        #expect(BranchTree.folders(of: "feature/login", pinned: true) == [tree.pinned[0].id])
+    }
+
+    @Test func aLocalAndARemoteBranchOfOneNameArePinnedApart() {
+        let remote = [Self.branch("origin/x", remote: "origin")]
+        let one = Self.tree(["origin/x"], remote: remote, pinned: ["remotes/origin/x"])
+        #expect(one.pinned.compactMap(\.ref?.remote) == [true] && one.local.count == 3 && one.remote.isEmpty)
+        let both = Self.tree(["origin/x"], remote: remote, pinned: ["heads/origin/x", "remotes/origin/x"]).pinned
+        #expect(both.count == 3 && Set(both.map(\.id)).count == 3)
     }
 
     @Test func aSingleBranchHasItsFolder() {
@@ -95,9 +127,9 @@ struct BranchTreeTests {
 
     @Test func aClosedFolderCountsAndShowsTheHead() {
         let names = ["bugfix/a", "feature/login", "feature/ui/menu", "feature/ui/sidebar", "main"]
-        #expect(Self.inside(Self.tree(names, closed: ["heads//feature//", "heads//bugfix//"], head: "feature/ui/menu").local) == ["▸1 bugfix", "▸3 feature*", "main"])
+        #expect(Self.inside(Self.tree(names, closed: ["heads//feature//", "heads//bugfix//"], head: "feature/ui/menu").local) == ["▸3 feature*", "▸1 bugfix", "main"])
         #expect(Self.inside(Self.tree(names, closed: ["heads//feature//ui//"], head: "feature/ui/menu").local)
-            == ["▾ bugfix", "  bugfix/a", "▾ feature*", "  feature/login", "  ▸2 ui*", "main"])
+            == ["▾ feature*", "  ▸2 ui*", "  feature/login", "▾ bugfix", "  bugfix/a", "main"])
     }
 
     /// The same folder name under a remote, or in the tags, opens and closes by itself.

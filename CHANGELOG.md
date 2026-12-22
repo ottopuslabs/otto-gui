@@ -2,6 +2,25 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.4.0
+
+### New
+
+- Conflicts have a page of their own: the conflicted files at the side and the open one as a code editor, with the current and incoming version above and the result below. The result is the whole file as text, with highlighting, line numbers and ⌘Z. Accept the current lines, the incoming ones, both or the AI's proposal with one click, or type. Accept All Left and Accept All Right (⌥⌘← and ⌥⌘→) take one side for every conflict in the file, and one ⌘Z takes that back. F7 and ⇧F7 step between conflicts, the panes scroll together, and Show Base adds the lines before either side changed them. Back or Esc returns to the window as it was and keeps what you have begun ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
+- Pin branches to the top of the sidebar: right-click a local or remote branch and choose Pin. Pins are kept per repository and follow a branch when you rename it in Otto ([#52](https://github.com/ottopuslabs/otto-gui/pull/52))
+- Cherry-pick a commit somebody else wrote and Otto asks first: keep the original author, or become the author and credit them with a `Co-authored-by` line, and note the original commit in the message if you like. The details of a commit show who committed it when that is not the author ([#53](https://github.com/ottopuslabs/otto-gui/issues/53))
+
+### Better
+
+- The history shows the current branch until you choose otherwise; All Branches and Local Branches are in the menu above the graph and in View ▸ History ([#37](https://github.com/ottopuslabs/otto-gui/issues/37))
+- With all or local branches shown, the checked-out branch comes first in the graph, above branches with newer commits ([#35](https://github.com/ottopuslabs/otto-gui/issues/35))
+- The checked-out branch is at the top of Local in the sidebar, and so is the folder it is in; when it is pinned, it leads Pinned instead ([#36](https://github.com/ottopuslabs/otto-gui/issues/36))
+
+### Fixed
+
+- F7 and ⇧F7 go in the direction they should: which way both went was decided anew at each start
+- A refresh while more of the history was loading no longer throws you back to the top ([#32](https://github.com/ottopuslabs/otto-gui/issues/32))
+
 ## 0.3.2
 
 ### Better
@@ -16,7 +35,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### Better
 
-- The sidebar groups branches as JetBrains IDEs do: Local, Remote (one folder per remote) and Tags, each with a count, open or closed as you left them. Local starts open, Remote and Tags closed ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
+- The sidebar groups branches in three parts: Local, Remote (one folder per remote) and Tags, each with a count, open or closed as you left them. Local starts open, Remote and Tags closed ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
 - All, local or current branches in the history: chosen from the small menu above the graph or View ▸ History (⌥⌘1, ⌥⌘2, ⌥⌘3), no longer from buttons in the sidebar ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
 - Branches in a folder show their full name (`release/0.3.0` under `release`), and folders indent less ([#27](https://github.com/ottopuslabs/otto-gui/issues/27))
 
@@ -30,7 +49,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 - Otto speaks Turkish: the app follows the language chosen in macOS, with English as the base. Git's own words (commit, branch, merge, stash…) stay as they are ([#23](https://github.com/ottopuslabs/otto-gui/issues/23))
 - Select several files with ⇧-click, ⌘-click or ⌘A, then stage, unstage, stash or discard them together with Space, ⌫ or the right-click menu ([#14](https://github.com/ottopuslabs/otto-gui/issues/14))
-- Collapse a merged branch in the history to a single line, as in JetBrains IDEs: click its line or arrow to open it again, or use View ▸ Collapse Linear Branches and Expand All. Kept per repository ([#20](https://github.com/ottopuslabs/otto-gui/issues/20))
+- Collapse a merged branch in the history to a single line: click its line or arrow to open it again, or use View ▸ Collapse Linear Branches and Expand All. Kept per repository ([#20](https://github.com/ottopuslabs/otto-gui/issues/20))
 - Otto tells you when a new version is out: a quiet notice in the toolbar with What's New, the update command for Homebrew or the download page, and Skip This Version. Otto ▸ Check for Updates… asks at any time; Settings turns the daily check off ([#13](https://github.com/ottopuslabs/otto-gui/issues/13))
 
 ### Better
