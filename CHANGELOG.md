@@ -2,6 +2,22 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.4.0
+
+### New
+
+- Resolve conflicts by hand in a three-pane merge editor: the whole file with ours, the result and theirs side by side, scrolling together. Take a side's lines with one click, both in either order or the AI's proposal, then edit the result. F7 and ⇧F7 step between conflicts, and Show Base shows the lines before either side changed them ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
+
+### Better
+
+- The history shows the current branch until you choose otherwise; All Branches and Local Branches are in the menu above the graph and in View ▸ History ([#37](https://github.com/ottopuslabs/otto-gui/issues/37))
+- With all or local branches shown, the checked-out branch comes first in the graph, above branches with newer commits ([#35](https://github.com/ottopuslabs/otto-gui/issues/35))
+- The checked-out branch is at the top of Local in the sidebar, and so is the folder it is in ([#36](https://github.com/ottopuslabs/otto-gui/issues/36))
+
+### Fixed
+
+- A refresh while more of the history was loading no longer throws you back to the top ([#32](https://github.com/ottopuslabs/otto-gui/issues/32))
+
 ## 0.3.2
 
 ### Better
