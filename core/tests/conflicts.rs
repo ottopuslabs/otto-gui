@@ -173,6 +173,47 @@ fn bytes_outside_the_regions_survive_crlf_and_diff3() {
 }
 
 #[test]
+fn a_result_is_written_as_shown_and_undo_brings_the_conflict_back() {
+    let (tmp, repo) = diverge(
+        "cf-text",
+        &[("f.txt", "head\r\nshared\r\ntail without newline")],
+        |d| fs::write(d.join("f.txt"), "head\r\nfeature\r\ntail without newline").unwrap(),
+        |d| fs::write(d.join("f.txt"), "head\r\nmain\r\ntail without newline").unwrap(),
+    );
+    repo.merge("feature".into()).unwrap();
+    let source = repo.conflict_file("f.txt".into()).unwrap().source;
+    assert_eq!(source.as_bytes(), fs::read(tmp.join("f.txt")).unwrap());
+
+    // Edited outside the conflict too, with a tab and a character outside ASCII.
+    let text = "HEAD\r\nboth\r\n\tçay\ntail without newline";
+    repo.resolve_text("f.txt".into(), source, text.into()).unwrap();
+    assert_eq!(fs::read(tmp.join("f.txt")).unwrap(), text.as_bytes());
+    assert!(repo.operation_state().unwrap().unwrap().conflicted.is_empty());
+    repo.undo().unwrap();
+    assert_eq!(repo.operation_state().unwrap().unwrap().conflicted, vec!["f.txt".to_string()]);
+    assert_eq!(repo.conflict_regions("f.txt".into()).unwrap()[0].ours, "main\r\n");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn a_result_is_refused_when_the_file_changed_or_markers_are_left() {
+    let (tmp, repo) = diverge("cf-text-stale", &[("f.txt", "a\nshared\nz\n")], |d| fs::write(d.join("f.txt"), "a\nfeature\nz\n").unwrap(), |d| fs::write(d.join("f.txt"), "a\nmain\nz\n").unwrap());
+    repo.merge("feature".into()).unwrap();
+    let source = repo.conflict_file("f.txt".into()).unwrap().source;
+    let e = repo.resolve_text("f.txt".into(), source.clone(), source.clone()).unwrap_err().to_string();
+    assert!(e.contains("conflict markers"), "{e}");
+
+    // An agent edits the file, outside the conflict, while its result is being written.
+    let edited = source.replace("a\n", "agent\n");
+    fs::write(tmp.join("f.txt"), &edited).unwrap();
+    let e = repo.resolve_text("f.txt".into(), source, "a\nx\nz\n".into()).unwrap_err().to_string();
+    assert!(e.contains("changed since"), "{e}");
+    assert_eq!(fs::read_to_string(tmp.join("f.txt")).unwrap(), edited, "the other edit is kept");
+    assert_eq!(repo.operation_state().unwrap().unwrap().conflicted, vec!["f.txt".to_string()]);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
 fn operations_that_cannot_start_or_finish_say_why() {
     let (tmp, repo) = deleted_by_us("cf-ops");
     assert!(repo.continue_operation().unwrap_err().to_string().contains("No merge or rebase in progress"));

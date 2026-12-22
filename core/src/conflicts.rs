@@ -42,6 +42,8 @@ pub struct ConflictRegion {
 /// cleanly; there is always one more of them than regions.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConflictFile {
+    /// The file as it was read, markers and all: resolve_text() refuses when it is no longer that.
+    pub source: String,
     pub texts: Vec<String>,
     pub regions: Vec<ConflictRegion>,
 }
@@ -121,7 +123,7 @@ fn first_lines(t: &str) -> String {
 }
 
 fn file(text: &str) -> Result<ConflictFile, CoreError> {
-    let mut file = ConflictFile { texts: Vec::new(), regions: Vec::new() };
+    let mut file = ConflictFile { source: text.into(), texts: Vec::new(), regions: Vec::new() };
     for s in parse(text)? {
         match s {
             Segment::Text(t) => file.texts.push(t),
@@ -255,6 +257,27 @@ impl RepoHandle {
             let text = std::fs::read_to_string(&file).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
             let resolved = splice(&text, &resolutions)?;
             std::fs::write(&file, resolved).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
+            git_write(dir, &["add", "--", &path], None)?;
+            Ok(recreate_conflict(kind, &path, &stages))
+        })
+    }
+
+    /// Writes `text` as the whole of `path`, byte for byte, and marks the file resolved. `source` is what
+    /// conflict_file() read: when the file is something else by now, nothing is written. Undo brings the
+    /// conflict back.
+    pub fn resolve_text(&self, path: String, source: String, text: String) -> Result<(), CoreError> {
+        if has_markers(&text) {
+            return Err(CoreError::coded("resolution_markers", &[], "A resolution still contains conflict markers"));
+        }
+        let kind = operation(&self.git_dir_path());
+        self.mutate(&format!("Resolve {path}"), |dir| {
+            let stages = is_unmerged(dir, &path)?;
+            let file = dir.join(&path);
+            let failed = |e: std::io::Error| CoreError::Git { msg: format!("{path}: {e}") };
+            if std::fs::read(&file).map_err(failed)? != source.as_bytes() {
+                return Err(CoreError::coded("conflict_changed", &[&path], format!("{path} changed since its conflicts were shown; reload it and try again")));
+            }
+            std::fs::write(&file, &text).map_err(failed)?;
             git_write(dir, &["add", "--", &path], None)?;
             Ok(recreate_conflict(kind, &path, &stages))
         })
@@ -404,7 +427,7 @@ mod tests {
         assert_eq!(f.regions, regions(FILE).unwrap());
         let joined = format!("{}X\n{}{}", f.texts[0], f.texts[1], f.texts[2]); // the second resolved to nothing
         assert_eq!(joined, splice(FILE, &["X\n".into(), "".into()]).unwrap(), "what the view shows is what Resolve File writes");
-        assert_eq!(file("plain\n").unwrap(), ConflictFile { texts: vec!["plain\n".into()], regions: vec![] });
+        assert_eq!(file("plain\n").unwrap(), ConflictFile { source: "plain\n".into(), texts: vec!["plain\n".into()], regions: vec![] });
     }
 
     #[test]
