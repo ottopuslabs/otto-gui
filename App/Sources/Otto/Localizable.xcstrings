@@ -225,6 +225,26 @@
         }
       }
     },
+    "Adds a Co-authored-by line to the message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaja bir Co-authored-by satırı ekler"
+          }
+        }
+      }
+    },
+    "Adds “(cherry picked from commit …)” to the message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaja “(cherry picked from commit …)” satırını ekler"
+          }
+        }
+      }
+    },
     "AI agent": {
       "localizations": {
         "tr": {
@@ -848,6 +868,16 @@
         }
       }
     },
+    "Cherry-pick": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry-pick’le"
+          }
+        }
+      }
+    },
     "Cherry-pick %lld Commits": {
       "localizations": {
         "en": {
@@ -1254,6 +1284,16 @@
         }
       }
     },
+    "Committed by": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’leyen"
+          }
+        }
+      }
+    },
     "Conflict %lld of %lld": {
       "localizations": {
         "tr": {
@@ -1400,6 +1440,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Burada oluşturmak dosyalarına dokunmaz; commit’lenecek değişiklik olarak görünürler."
+          }
+        }
+      }
+    },
+    "Credit the original author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün yazarı belirt"
           }
         }
       }
@@ -2124,6 +2174,16 @@
         }
       }
     },
+    "Keep the original author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün yazarı koru"
+          }
+        }
+      }
+    },
     "Later": {
       "localizations": {
         "tr": {
@@ -2200,6 +2260,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konum"
+          }
+        }
+      }
+    },
+    "Make me the author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazarı ben yap"
           }
         }
       }
@@ -2460,6 +2530,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Metin değişikliği yok"
+          }
+        }
+      }
+    },
+    "Note the original commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün commit’i belirt"
           }
         }
       }
@@ -4137,6 +4217,26 @@
         }
       }
     },
+    "Written by someone else": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başkasının yazdıkları"
+          }
+        }
+      }
+    },
+    "You are recorded as the committer.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’leyen olarak sen kaydedilirsin."
+          }
+        }
+      }
+    },
     "You have %@, the newest version.": {
       "localizations": {
         "tr": {
@@ -4655,6 +4755,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "kısaltıldı"
+          }
+        }
+      }
+    },
+    "Your own commits in the selection keep their author and date.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçimdeki kendi commit’lerinin yazarı ve tarihi değişmez."
           }
         }
       }

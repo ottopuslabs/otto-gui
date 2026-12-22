@@ -546,4 +546,31 @@ import Testing
         #expect(await until { model.alert != nil })
         #expect(model.alert?.contains("two.txt") == true && model.alert?.contains("signed") == false)
     }
+
+    @Test func cherryPickAsksOnlyAboutOtherPeoplesCommits() async throws {
+        let folder = Folder()
+        let r = folder.repo("pick", file: "a")
+        r.git("config", "user.name", "t")
+        r.git("config", "user.email", "t@example.com")
+        r.git("config", "commit.gpgsign", "false")
+        r.git("switch", "-q", "-c", "side")
+        r.commit("mine")
+        r.write("theirs")
+        r.git("add", "theirs")
+        r.git("commit", "-q", "--author", "Ada <ada@example.com>", "-m", "add theirs")
+        let model = RepoModel()
+        model.open(r.path, remember: false)
+        #expect(await until { model.log.count == 3 })
+        let ids = model.log.map(\.id) // theirs, mine, base
+        r.git("switch", "-q", "main")
+
+        model.cherryPick([ids[1]])
+        #expect(await until { FileManager.default.fileExists(atPath: r.path + "/mine") })
+        #expect(model.foreignPick == nil)
+
+        model.cherryPick([ids[0]])
+        #expect(await until { model.foreignPick != nil })
+        #expect(model.foreignPick?.commits.map(\.author) == ["Ada"])
+        #expect(!FileManager.default.fileExists(atPath: r.path + "/theirs"))
+    }
 }

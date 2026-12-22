@@ -109,6 +109,8 @@ final class RepoModel {
     var stashing: [String]?
     /// The local branch the Rename sheet is open for.
     var renaming: BranchRow?
+    /// Commits by somebody else waiting for the cherry-pick sheet's answer.
+    var foreignPick: ForeignPick?
     /// A branch to delete that is on a remote, or has one there, waiting for confirmation.
     var deleting: (branch: BranchRow, force: Bool)?
     /// Which refs the history walks; remembered across launches.
@@ -366,6 +368,18 @@ final class RepoModel {
                 }
             } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
+        }
+    }
+
+    /// Picks commits of your own at once; asks first when somebody else wrote any of them.
+    func cherryPick(_ ids: [String]) {
+        guard let repo else { return }
+        Task.detached {
+            let others = (try? repo.foreignCommits(ids: ids)) ?? [] // picking then fails with git's reason
+            await MainActor.run {
+                guard self.isOpen(repo) else { return }
+                if others.isEmpty { self.perform { try $0.cherryPick(ids: ids) } } else { self.foreignPick = ForeignPick(ids: ids, commits: others) }
+            }
         }
     }
 
@@ -787,6 +801,9 @@ struct RepoView: View {
         .sheet(isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } })) {
             if let branch = model.renaming { RenameBranchSheet(model: model, branch: branch) }
         }
+        .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
+            if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
+        }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
     }
@@ -832,7 +849,7 @@ struct RepoView: View {
         case let .open(id):
             model.history = .commit(id)
             withAnimation(.snappy) { focusDetail = true }
-        case let .cherryPick(ids): model.perform { try $0.cherryPick(ids: ids) }
+        case let .cherryPick(ids): model.cherryPick(ids)
         case let .reset(id, .hard): hardReset = id
         case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
         case let .newBranch(id): newBranchStart = .some(id)
