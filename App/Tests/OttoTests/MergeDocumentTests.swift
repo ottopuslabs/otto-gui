@@ -156,6 +156,34 @@ import Testing
         #expect(d.text == "a\n\nb\n\nc" && d.state.left == 2)
     }
 
+    @Test func showingTheBaseKeepsThePlaceAndMovesTheDividers() async throws {
+        let lines = (1...200).map { "line \($0)\n" }.joined()
+        let region = ConflictRegion(ours: "o\n", base: "b\n", theirs: "t\n", oursLabel: "HEAD", theirsLabel: "feature", before: "", after: "")
+        let d = MergeDocument(path: "f.ts", file: ConflictFile(source: "", texts: [lines, lines], regions: [region]))
+        func editor(_ base: Bool) -> MergeEditor { MergeEditor(document: d, labels: ("main", "feature"), proposals: nil, showBase: base) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: editor(false))
+        window.contentView = host
+        try await Task.sleep(for: .milliseconds(200))
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        let place = try #require(d.view?.enclosingScrollView).contentView.bounds.minY
+        #expect(place > 1000)
+        for base in [true, false] {
+            host.rootView = editor(base)
+            try await Task.sleep(for: .milliseconds(200))
+            let top = try #require(all(host).compactMap { $0 as? PaneSplit }.first { $0.isVertical })
+            let panes = top.arrangedSubviews.compactMap { $0 as? CodePane }
+            #expect(panes.count == (base ? 3 : 2))
+            #expect(d.view?.enclosingScrollView?.contentView.bounds.minY == place)
+            #expect(panes.allSatisfy { abs($0.blocks[0].minY - $0.scroll.contentView.bounds.minY - (panes[0].blocks[0].minY - panes[0].scroll.contentView.bounds.minY)) <= 1 })
+            #expect(panes[0].scroll.contentView.bounds.minY > 1000)
+            // AppKit draws each divider as a layer of its own.
+            let lines = (top.layer?.sublayers ?? []).filter { $0.frame.width == 1 }.map(\.frame.minX).sorted()
+            #expect(lines == panes.dropLast().map(\.frame.maxX))
+        }
+    }
+
     @Test func theSidesHaveShortcuts() async throws {
         let d = MergeDocument(path: "f.ts", file: Self.file())
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)

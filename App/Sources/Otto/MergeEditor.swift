@@ -73,7 +73,8 @@ struct MergeEditor: NSViewRepresentable {
 
         func update(labels: (ours: String, theirs: String), proposals: [Proposal]?, showBase: Bool) {
             self.proposals = proposals
-            if let base, showBase != (base.superview != nil) {
+            let toggled = base.map { showBase != ($0.superview != nil) } ?? false
+            if let base, toggled {
                 if showBase { top.insertArrangedSubview(base, at: 1) } else { base.removeFromSuperview() }
                 top.even()
             }
@@ -83,6 +84,12 @@ struct MergeEditor: NSViewRepresentable {
             result.title = .init(role: String(localized: "Result"), name: "")
             document.fill(proposals)
             refresh()
+            if toggled { // the base comes in at its top, which must not take the others there
+                syncing = true
+                outer.layoutSubtreeIfNeeded()
+                syncing = false
+                scrolled(result)
+            }
             if shown != document.current {
                 let first = shown == nil
                 shown = document.current
@@ -232,6 +239,7 @@ final class PaneSplit: NSSplitView {
         guard !placed, count > 1, length > 100 else { return }
         placed = true
         for i in 1..<count { setPosition(length * CGFloat(i) / CGFloat(count), ofDividerAt: i - 1) }
+        super.layout() // the lines drawn follow the panes only here
     }
 }
 
