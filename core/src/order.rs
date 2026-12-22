@@ -1,6 +1,7 @@
 //! The order of the history: every commit the tips reach, children above their parents, the same
-//! order as `git rev-list --topo-order`. It takes one read of each commit, after which it is a list
-//! that stays right for as long as the tips do (commits never change), so `log()` keeps it.
+//! order as `git rev-list --topo-order` except that HEAD comes first. It takes one read of each
+//! commit, after which it is a list that stays right for as long as the tips do (commits never
+//! change), so `log()` keeps it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -150,7 +151,7 @@ impl History {
     }
 
     /// A commit comes after its last child; a branch is followed down to where it started before the
-    /// next one. The newest tip is first.
+    /// next one. HEAD is first unless it has children; the other tips follow, newest first.
     fn sort(&mut self, r: &gix::Repository) {
         let mut children = vec![0u32; self.ids.len()];
         for &p in &self.parents {
@@ -158,7 +159,8 @@ impl History {
         }
         let time = |n: u32| r.find_commit(self.ids[n as usize]).ok().and_then(|c| c.time().ok()).map_or(0, |t| t.seconds);
         let mut ready: Vec<u32> = (0..self.ids.len() as u32).filter(|&n| children[n as usize] == 0).collect();
-        ready.sort_by_cached_key(|&n| time(n));
+        let head = self.head_index();
+        ready.sort_by_cached_key(|&n| (Some(n) == head, time(n))); // popped from the end
         let mut order = Vec::with_capacity(self.ids.len());
         while let Some(n) = ready.pop() {
             order.push(n);
