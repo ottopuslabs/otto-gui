@@ -39,6 +39,26 @@ pub struct RemoteRow {
     pub url: String,
 }
 
+/// A commit about to be cherry-picked that somebody else wrote.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForeignCommit {
+    pub id: String,
+    pub summary: String,
+    pub author: String,
+    pub email: String,
+}
+
+/// What a cherry-pick does with commits somebody else wrote.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Record)]
+pub struct PickOptions {
+    /// Their commits become yours, dated now. Off: they keep their author, as git does.
+    pub take_over: bool,
+    /// With `take_over`: name the original author in a Co-authored-by line.
+    pub credit: bool,
+    /// Add git's "(cherry picked from commit …)" line to every picked commit.
+    pub note_source: bool,
+}
+
 /// The empty tree: the "parent" of a root commit.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -69,6 +89,62 @@ pub(crate) fn index_tree(dir: &Path) -> Result<String, CoreError> {
     git(dir, &["write-tree"], &[])
         .map(|t| t.trim().to_string())
         .map_err(|_| CoreError::coded("resolve_first", &[], "Resolve the conflicts first"))
+}
+
+/// Name and email out of git's `Name <email> seconds zone`.
+fn split_ident(ident: &str) -> (&str, &str) {
+    let (name, rest) = ident.split_once('<').unwrap_or((ident, ""));
+    (name.trim(), rest.split_once('>').map_or("", |(email, _)| email))
+}
+
+/// The commits of `ids` whose author is neither by email (as written or by .mailmap) nor by name
+/// the one new commits get here. Web edits on GitHub carry another email but the same name.
+fn foreign(dir: &Path, ids: &[String]) -> Result<Vec<ForeignCommit>, CoreError> {
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    // Fails without a name and email; then every author is somebody else.
+    let me = git(dir, &["var", "GIT_AUTHOR_IDENT"], &[]).unwrap_or_default();
+    let (name, email) = split_ident(&me);
+    let same = |a: &str, b: &str| !b.is_empty() && a.to_lowercase() == b.to_lowercase();
+    let mut args = vec!["show", "-s", "--no-show-signature", "--format=%H%x00%an%x00%ae%x00%aE%x00%s"];
+    args.extend(ids.iter().map(String::as_str));
+    let mut found = vec![];
+    for line in git(dir, &args, &[])?.lines() {
+        let f: Vec<&str> = line.splitn(5, '\0').collect();
+        let &[id, author, raw, mapped, summary] = f.as_slice() else { continue };
+        if !same(author, name) && !same(raw, email) && !same(mapped, email) {
+            found.push(ForeignCommit { id: id.into(), summary: summary.into(), author: author.into(), email: raw.into() });
+        }
+    }
+    Ok(found)
+}
+
+/// A copy of commit `id` with the author and message the pick should end up with. Picking the copy
+/// instead of the original needs nothing afterwards, so the choice survives conflicts, --continue in
+/// a terminal and the commits still to come. Nothing refers to the copy; git collects it in time.
+fn stand_in(dir: &Path, id: &str, other: Option<&ForeignCommit>, options: PickOptions) -> Result<String, CoreError> {
+    let show = |format: &str| git(dir, &["show", "-s", "--no-show-signature", "--date=raw", &format!("--format={format}"), id], &[]);
+    let mut message = show("%B")?.trim_end().to_string() + "\n";
+    if let Some(o) = other.filter(|_| options.credit) {
+        let trailer = format!("Co-authored-by: {} <{}>", o.author, o.email);
+        let args = ["interpret-trailers", "--no-divider", "--if-exists", "addIfDifferent", "--trailer", &trailer];
+        message = git_write(dir, &args, Some(&message))?;
+    }
+    if options.note_source {
+        // Like git's own -x: the line joins the trailers when there are any.
+        let trailers = git_write(dir, &["interpret-trailers", "--no-divider", "--parse"], Some(&message))?;
+        if trailers.trim().is_empty() { message.push('\n') }
+        message.push_str(&format!("(cherry picked from commit {id})\n"));
+    }
+    let author = if other.is_some() { git(dir, &["var", "GIT_AUTHOR_IDENT"], &[])? } else { show("%an <%ae> %ad")? };
+    let committer = git(dir, &["var", "GIT_COMMITTER_IDENT"], &[])?;
+    let mut commit = format!("tree {}\n", show("%T")?.trim());
+    for parent in show("%P")?.split_whitespace() {
+        commit.push_str(&format!("parent {parent}\n"));
+    }
+    commit.push_str(&format!("author {}\ncommitter {}\n\n{message}", author.trim(), committer.trim()));
+    Ok(git_write(dir, &["hash-object", "-t", "commit", "-w", "--stdin"], Some(&commit))?.trim().to_string())
 }
 
 fn short(id: &str) -> &str {
@@ -103,6 +179,17 @@ impl RepoHandle {
     /// Applies `ids` on top of the current branch, oldest first whatever order they come in.
     /// Conflicts stop it like merge(); the banner continues or aborts.
     pub fn cherry_pick(&self, ids: Vec<String>) -> Result<(), CoreError> {
+        self.cherry_pick_with(ids, PickOptions::default())
+    }
+
+    /// The commits of `ids` somebody else wrote: what to ask about before picking them.
+    pub fn foreign_commits(&self, ids: Vec<String>) -> Result<Vec<ForeignCommit>, CoreError> {
+        foreign(&self.workdir_path()?, &ids)
+    }
+
+    /// cherry_pick() with a say in what happens to other people's commits. Your own ones keep
+    /// their author and date whatever is chosen.
+    pub fn cherry_pick_with(&self, ids: Vec<String>, options: PickOptions) -> Result<(), CoreError> {
         if ids.is_empty() {
             return Ok(());
         }
@@ -114,8 +201,18 @@ impl RepoHandle {
             let ordered = git(dir, &args, &[])?;
             let before = head(dir)?;
             none_in_progress(&git_dir)?;
+            let mut picks: Vec<String> = ordered.lines().map(String::from).collect();
             let mut pick = vec!["cherry-pick"];
-            pick.extend(ordered.lines());
+            if options.take_over {
+                let others = foreign(dir, &picks)?;
+                for id in &mut picks {
+                    let other = others.iter().find(|o| o.id == *id);
+                    if other.is_some() || options.note_source { *id = stand_in(dir, id, other, options)? }
+                }
+            } else if options.note_source {
+                pick.push("-x");
+            }
+            pick.extend(picks.iter().map(String::as_str));
             conflicts_are_fine(dir, git_write(dir, &pick, None))?;
             Ok(undo_start(&git_dir, OperationKind::CherryPick, &before))
         })

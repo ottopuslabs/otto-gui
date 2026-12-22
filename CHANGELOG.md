@@ -8,6 +8,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 - Resolve conflicts by hand in a three-pane merge editor: the whole file with ours, the result and theirs side by side, scrolling together. Take a side's lines with one click, both in either order or the AI's proposal, then edit the result. F7 and ⇧F7 step between conflicts, and Show Base shows the lines before either side changed them ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
 - Pin branches to the top of the sidebar: right-click a local or remote branch and choose Pin. Pins are kept per repository and follow a branch when you rename it in Otto ([#52](https://github.com/ottopuslabs/otto-gui/pull/52))
+- Cherry-pick a commit somebody else wrote and Otto asks first: keep the original author, or become the author and credit them with a `Co-authored-by` line, and note the original commit in the message if you like. The details of a commit show who committed it when that is not the author ([#53](https://github.com/ottopuslabs/otto-gui/issues/53))
 
 ### Better
 

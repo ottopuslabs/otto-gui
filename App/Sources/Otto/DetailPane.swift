@@ -285,6 +285,12 @@ struct CommitHeader: View {
                         Text("Author").foregroundStyle(.secondary)
                         Text("\(commit.author) <\(commit.email)>").textSelection(.enabled)
                     }
+                    if commit.committer != commit.author { // e.g. cherry-picked by somebody else
+                        GridRow {
+                            Text("Committed by").foregroundStyle(.secondary)
+                            Text(commit.committer).textSelection(.enabled)
+                        }
+                    }
                     GridRow {
                         Text("Date").foregroundStyle(.secondary)
                         Text(date.formatted(.relative(presentation: .named)))
