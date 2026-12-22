@@ -17,12 +17,12 @@ Agent'lar kısa sürede çok kod yazar. Otto o koda baktığın, iyisini tutup g
 - **Zaten kullandığın AI.** Commit mesajları ve conflict önerileri kurulu `claude` ya da `codex` CLI'ı ve onun
   oturumu üzerinden çalışır. Girilecek bir API anahtarı yok.
 
-### Her conflict için bir öneri
+### Conflict'ler için ayrı bir editör
 
-Otto iki tarafı ve AI'ın birleştirmesini, gerekçesi ve ne kadar emin olduğuyla birlikte gösterir. Sen
-bakmadan hiçbir şey stage edilmez.
+İki taraf üstte, düzenleyebileceğin sonuç altta durur. Bir tarafı ya da ikisini birden al, istersen AI'ından
+gerekçesi ve ne kadar emin olduğuyla birlikte bir öneri iste. Sen bakmadan hiçbir şey stage edilmez.
 
-![İki tarafı, ortada AI'ın sonucu ve altında açıklamasıyla bir merge conflict'i](docs/images/conflict.png)
+![Yanda conflict'li dosyalar, üstte birinin mevcut ve gelen hali, altta elle çözülmüş bir conflict'le sonuç](docs/images/conflict.png)
 
 ### İki düzen, açık ve koyu
 

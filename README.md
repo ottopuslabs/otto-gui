@@ -17,12 +17,12 @@ Agents write a lot of code quickly. Otto is where you look at it, keep what is g
 - **Use the AI you already have.** Commit messages and conflict proposals run through your installed
   `claude` or `codex` and its login. There is no API key to enter.
 
-### Conflicts, with a proposal for each one
+### Conflicts in an editor of their own
 
-Otto shows both sides and the AI's merge of them, with its reasons and how sure it is. Nothing is staged until
-you have looked at it.
+Both sides are above and the result below, as text you can edit. Take one side, both, or ask your AI for a
+proposal, with its reasons and how sure it is. Nothing is staged until you have looked at it.
 
-![A merge conflict with both sides, the AI's result between them and an explanation below](docs/images/conflict.png)
+![The conflicted files at the side, the current and incoming version of one above, and the result below, with a conflict resolved by hand](docs/images/conflict.png)
 
 ### Two layouts, light and dark
 
