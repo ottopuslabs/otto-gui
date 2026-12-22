@@ -305,6 +305,26 @@
         }
       }
     },
+    "Accept All Left": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Soldan Al"
+          }
+        }
+      }
+    },
+    "Accept All Right": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Sağdan Al"
+          }
+        }
+      }
+    },
     "Accept Both": {
       "localizations": {
         "tr": {
@@ -444,6 +464,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu Repoda AI’ya İzin Ver"
+          }
+        }
+      }
+    },
+    "Also drops what the other side changed outside the conflicts": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer tarafın conflict dışında yaptığı değişiklikleri de atar"
           }
         }
       }
@@ -3614,12 +3644,22 @@
         }
       }
     },
-    "Take %@": {
+    "Take the current lines for every conflict in this file (⌥⌘←)": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al: %@"
+            "value": "Bu dosyadaki her conflict için mevcut satırları al (⌥⌘←)"
+          }
+        }
+      }
+    },
+    "Take the incoming lines for every conflict in this file (⌥⌘→)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu dosyadaki her conflict için gelen satırları al (⌥⌘→)"
           }
         }
       }
@@ -3953,6 +3993,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI Önerisini Kullan"
+          }
+        }
+      }
+    },
+    "Use Entire File from %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyanın Tamamını Şuradan Al: %@"
           }
         }
       }

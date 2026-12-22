@@ -107,6 +107,13 @@ struct MergeState: Equatable {
     /// Decides conflict `i` with `text`, as one step for undo.
     func accept(_ i: Int, _ text: String) { replace(i, with: text, open: false) }
 
+    /// Decides every conflict with its text, as one step for undo. What merged cleanly stays.
+    func acceptAll(_ texts: [String]) {
+        undo.beginUndoGrouping()
+        for (i, text) in texts.enumerated() { accept(i, text) }
+        undo.endUndoGrouping()
+    }
+
     /// Counts conflict `i` as open again, with nothing in it.
     func reopen(_ i: Int) { replace(i, with: eol, open: true) }
 

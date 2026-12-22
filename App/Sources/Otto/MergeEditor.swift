@@ -46,6 +46,8 @@ struct MergeEditor: NSViewRepresentable {
             result = CodePane(storage: document.storage, ranges: document.state.ranges, syntax: syntax, color: NSColor.Fill.orange, eol: document.eol)
             super.init()
             document.view = result.code
+            ours.all = .init(label: "Accept All Left", help: "Take the current lines for every conflict in this file (⌥⌘←)", key: .leftArrow) { [weak self] in self?.decideAll(regions.map(\.ours)) }
+            theirs.all = .init(label: "Accept All Right", help: "Take the incoming lines for every conflict in this file (⌥⌘→)", key: .rightArrow) { [weak self] in self?.decideAll(regions.map(\.theirs)) }
             result.code.delegate = self
             result.marks.go = { [weak self] in self?.document.current = $0 }
 
@@ -123,6 +125,12 @@ struct MergeEditor: NSViewRepresentable {
             if let text { document.accept(i, text) } else { document.reopen(i) }
             result.code.setSelectedRange(NSRange(location: document.state.ranges[i].location, length: 0))
             document.current = i
+        }
+
+        private func decideAll(_ texts: [String]) {
+            result.code.window?.makeFirstResponder(result.code)
+            document.acceptAll(texts)
+            result.code.setSelectedRange(NSRange(location: document.state.ranges[document.current].location, length: 0))
         }
 
         // MARK: Editing
@@ -232,6 +240,12 @@ final class PaneSplit: NSSplitView {
 /// A title, line numbers and code, with the conflicts as tinted bands that have room for their actions on top.
 final class CodePane: NSView, NSLayoutManagerDelegate {
     struct Title: Equatable { var role = "", name = "" }
+    /// Takes this side for every conflict.
+    struct AcceptAll {
+        let label: LocalizedStringKey, help: LocalizedStringKey
+        let key: KeyEquivalent
+        let action: () -> Void
+    }
 
     static let titleHeight: CGFloat = 26, actionHeight: CGFloat = 26
     let scroll = NSScrollView()
@@ -256,7 +270,8 @@ final class CodePane: NSView, NSLayoutManagerDelegate {
     /// Lines per conflict, which decide the space around them.
     private var shape: [Int] = []
 
-    var title = Title() { didSet { if title != oldValue { titleView.rootView = PaneTitle(title: title, color: Color(nsColor: color)) } } }
+    var all: AcceptAll?
+    var title = Title() { didSet { if title != oldValue { titleView.rootView = PaneTitle(title: title, color: Color(nsColor: color), all: all) } } }
 
     /// `eol` makes the pane editable, with that line ending.
     init(storage: NSTextStorage, ranges: [NSRange], syntax: Syntax, color: NSColor, eol: String? = nil) {
@@ -615,6 +630,7 @@ final class MarkStrip: NSView {
 struct PaneTitle: View {
     let title: CodePane.Title
     let color: Color
+    var all: CodePane.AcceptAll?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -624,9 +640,17 @@ struct PaneTitle: View {
                 Text(title.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
+            if let all {
+                Button(all.label, action: all.action)
+                    .buttonStyle(InlineAction())
+                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .keyboardShortcut(all.key, modifiers: [.command, .option])
+                    .help(all.help)
+            }
         }
         .font(.caption)
-        .padding(.horizontal, 10)
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .ottoPaper))
         .overlay(alignment: .bottom) { Color(nsColor: .separatorColor).frame(height: 1) }

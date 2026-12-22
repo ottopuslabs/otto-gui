@@ -6,7 +6,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### New
 
-- Conflicts have a page of their own: the conflicted files at the side and the open one as a code editor, with the current and incoming version above and the result below. The result is the whole file as text, with highlighting, line numbers and ⌘Z. Accept the current lines, the incoming ones, both or the AI's proposal with one click, or type. F7 and ⇧F7 step between conflicts, the panes scroll together, and Show Base adds the lines before either side changed them. Back or Esc returns to the window as it was and keeps what you have begun ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
+- Conflicts have a page of their own: the conflicted files at the side and the open one as a code editor, with the current and incoming version above and the result below. The result is the whole file as text, with highlighting, line numbers and ⌘Z. Accept the current lines, the incoming ones, both or the AI's proposal with one click, or type. Accept All Left and Accept All Right (⌥⌘← and ⌥⌘→) take one side for every conflict in the file, and one ⌘Z takes that back. F7 and ⇧F7 step between conflicts, the panes scroll together, and Show Base adds the lines before either side changed them. Back or Esc returns to the window as it was and keeps what you have begun ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
 - Pin branches to the top of the sidebar: right-click a local or remote branch and choose Pin. Pins are kept per repository and follow a branch when you rename it in Otto ([#52](https://github.com/ottopuslabs/otto-gui/pull/52))
 
 ### Better

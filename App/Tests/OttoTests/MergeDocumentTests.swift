@@ -58,6 +58,19 @@ import Testing
         #expect(d.text == "a\n\nb\n\nc" && d.state.open == [true, true])
     }
 
+    @Test func oneSideForEveryConflictIsOneStep() {
+        let (d, c) = Self.editor()
+        step(d) { c.result.code.insertText("mine\n", replacementRange: NSRange(location: d.state.ranges[0].location, length: 0)) }
+        let before = (d.text, d.state)
+        d.acceptAll(d.file.regions.map(\.theirs))
+        #expect(d.text == "a\nt1\nb\nc" && d.state.left == 0)
+        d.undo.undo()
+        #expect(d.text == before.0 && d.state == before.1)
+        d.undo.redo()
+        step(d) { d.accept(1, "o3\n") } // each can still be changed
+        #expect(d.text == "a\nt1\nb\no3\nc" && d.state.left == 0)
+    }
+
     @Test func typingDecidesAConflictAndEditsElsewhereDoNot() {
         let (d, c) = Self.editor()
         let view = c.result.code
@@ -141,6 +154,24 @@ import Testing
         #expect(d.text == "a\no1\nb\n\nc" && d.undo.canUndo)
         d.undo.undo()
         #expect(d.text == "a\n\nb\n\nc" && d.state.left == 2)
+    }
+
+    @Test func theSidesHaveShortcuts() async throws {
+        let d = MergeDocument(path: "f.ts", file: Self.file())
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: MergeEditor(document: d, labels: ("main", "feature"), proposals: nil, showBase: false))
+        try await Task.sleep(for: .milliseconds(60))
+        func press(_ key: Int, _ code: UInt16) throws {
+            let text = String(UnicodeScalar(key)!)
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option, .function, .numericPad], timestamp: 0, windowNumber: window.windowNumber,
+                                                      context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+            #expect(window.performKeyEquivalent(with: event))
+        }
+        try press(NSLeftArrowFunctionKey, 123)
+        #expect(d.text == "a\no1\no2\nb\no3\nc")
+        try press(NSRightArrowFunctionKey, 124)
+        #expect(d.text == "a\nt1\nb\nc" && d.state.left == 0)
     }
 
     /// An edit that overlaps a conflict's edge, or two conflicts without text between them.

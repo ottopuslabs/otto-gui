@@ -76,8 +76,10 @@ struct ConflictView: View {
             .fixedSize()
             aiButton
             Menu("Whole File", systemImage: "ellipsis") {
-                Button("Take \(ours)") { model.perform { try $0.resolveSide(path: path, side: .ours) } }
-                Button("Take \(theirs)") { model.perform { try $0.resolveSide(path: path, side: .theirs) } }
+                Button("Use Entire File from \(ours)") { model.perform { try $0.resolveSide(path: path, side: .ours) } }
+                    .help("Also drops what the other side changed outside the conflicts")
+                Button("Use Entire File from \(theirs)") { model.perform { try $0.resolveSide(path: path, side: .theirs) } }
+                    .help("Also drops what the other side changed outside the conflicts")
                 Divider()
                 if regions.contains(where: { $0.base != nil }) {
                     Toggle("Show Base", isOn: $showBase)
