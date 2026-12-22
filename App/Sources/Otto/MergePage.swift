@@ -43,7 +43,6 @@ struct MergePage: View {
             ScrollView {
                 LazyVStack(spacing: 2) { ForEach(model.mergeFiles, id: \.self, content: row) }.padding(6)
             }
-            ResolveAllButton(model: model).controlSize(.small).padding(10)
         }
     }
 
