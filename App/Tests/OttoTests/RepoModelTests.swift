@@ -127,6 +127,50 @@ import Testing
         #expect(opened(a).pins == ["heads/trunk"])
     }
 
+    /// The merge page goes from a resolved file to the next, keeps what was begun in another, and closes
+    /// with the operation.
+    @Test func theMergePageFollowsTheConflicts() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.commit("two.txt")
+        func change(_ text: String) {
+            for f in ["one.txt", "two.txt"] { try! text.write(toFile: a.path + "/" + f, atomically: true, encoding: .utf8) }
+            a.git("commit", "-qam", text)
+        }
+        a.git("config", "user.name", "t")
+        a.git("config", "user.email", "t@example.com")
+        a.git("config", "commit.gpgsign", "false")
+        a.git("switch", "-qc", "side")
+        change("theirs\n")
+        a.git("switch", "-q", "main")
+        change("ours\n")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        model.perform { try $0.merge(branch: "side") }
+        #expect(await until { model.unresolved == ["one.txt", "two.txt"] && model.operation != nil })
+        #expect(model.merging == nil, "conflicts alone don't take over the window")
+
+        model.merging = "one.txt"
+        let repo = try #require(model.repo)
+        model.merges["two.txt"] = MergeDocument(path: "two.txt", file: try repo.conflictFile(path: "two.txt"))
+        model.perform { try $0.resolveSide(path: "one.txt", side: .ours) }
+        #expect(await until { model.merging == "two.txt" })
+        #expect(model.mergeFiles == ["one.txt", "two.txt"] && model.unresolved == ["two.txt"])
+        #expect(model.merges["two.txt"] != nil)
+
+        model.perform { try $0.resolveSide(path: "two.txt", side: .theirs) }
+        #expect(await until { model.unresolved.isEmpty })
+        #expect(model.merging == "two.txt" && model.merges.isEmpty, "the page stays, to continue from")
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.unresolved == ["two.txt"] })
+        #expect(model.mergeFiles.count == 2)
+        model.perform { try $0.resolveSide(path: "two.txt", side: .theirs) }
+        #expect(await until { model.unresolved.isEmpty })
+        model.continueMerge()
+        #expect(await until { model.merging == nil && model.operation == nil })
+        #expect(model.mergeFiles.isEmpty)
+    }
+
     @Test func aFolderInsideOpensTheRepository() {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")

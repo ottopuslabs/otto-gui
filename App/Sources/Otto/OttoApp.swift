@@ -164,6 +164,14 @@ final class RepoModel {
     /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
     /// for: a rebase can stop on the same file again.
     var proposals: [String: (regions: [ConflictRegion], answers: [Proposal])] = [:]
+    /// Results being edited, per conflicted file.
+    var merges: [String: MergeDocument] = [:]
+    /// The conflicted file the merge page shows; nil while the window has its normal layout.
+    var merging: String?
+    /// The files that still have conflicts, and with them the ones resolved since the operation stopped.
+    private(set) var unresolved: [String] = []
+    private(set) var mergeFiles: [String] = []
+    @ObservationIgnored private var operating = false
     /// Files the agent is working on right now.
     var proposing: Set<String> = []
     var preferredAgentName: String {
@@ -232,6 +240,7 @@ final class RepoModel {
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
+        (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
     }
@@ -418,6 +427,8 @@ final class RepoModel {
     private func reselect(in rows: [ChangeRow]) {
         let conflicted = Set(rows.filter { $0.kind == .conflicted }.map(\.path))
         proposals = proposals.filter { conflicted.contains($0.key) } // resolved: its answers are used up
+        if merges.keys.contains(where: { !conflicted.contains($0) }) { merges = merges.filter { conflicted.contains($0.key) } }
+        trackMerge(rows.filter { $0.kind == .conflicted }.map(\.path))
         // Staged files follow to the other side; files that went away drop out.
         marked = Set(marked.compactMap { p in
             rows.first { Pick($0) == p }.map(Pick.init) ?? rows.first { $0.path == p.path }.map(Pick.init)
@@ -427,6 +438,29 @@ final class RepoModel {
         // Same file and side with new line counts, else the file on the other side.
         selected = rows.first { $0.path == s.path && $0.staged == s.staged } ?? rows.first { $0.path == s.path }
             ?? listed.first { marked.contains(Pick($0)) } // gone: another picked file takes the diff
+    }
+
+    /// Keeps the merge page's files. A file resolved while it is shown makes room for the next one, and
+    /// the page closes when the operation is over.
+    private func trackMerge(_ conflicted: [String]) {
+        let before = unresolved
+        if unresolved != conflicted { unresolved = conflicted }
+        let new = conflicted.filter { !mergeFiles.contains($0) }
+        if !new.isEmpty { mergeFiles += new }
+        let over = operating && operation == nil
+        operating = operation != nil
+        if conflicted.isEmpty, over || (merging == nil && operation == nil) {
+            if !mergeFiles.isEmpty { mergeFiles = [] }
+            if merging != nil { merging = nil }
+        } else if let file = merging, !conflicted.contains(file), before.contains(file) || before.isEmpty {
+            let at = mergeFiles.firstIndex(of: file).map { $0 + 1 } ?? 0
+            if let next = (mergeFiles[at...] + mergeFiles[..<at]).first(where: conflicted.contains) { merging = next }
+        }
+    }
+
+    /// Finishes the operation, or goes on to the next conflicts of a rebase.
+    func continueMerge() {
+        perform({ try $0.continueOperation() }) { self.mergeFiles = [] }
     }
 
     func toggleStage(_ row: ChangeRow) {
@@ -699,6 +733,8 @@ struct RepoView: View {
     @State private var hardReset: String?
     @State private var searching = false
     @State private var sidebar = NavigationSplitViewVisibility.all
+    /// The sidebar as it was before the merge page.
+    @State private var sidebarBefore = NavigationSplitViewVisibility.all
     @State private var fullScreen = false
 
     var body: some View {
@@ -759,19 +795,31 @@ struct RepoView: View {
         NavigationSplitView(columnVisibility: $sidebar) {
             Sidebar(model: model) { newBranchStart = .some($0) }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+                .toolbar(removing: model.merging == nil ? nil : .sidebarToggle)
         } detail: {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding([.horizontal, .bottom], 10)
-                .padding(.top, 8) // clear of the toolbar
-                .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
-                .toolbar {
-                    Controls(model: model, newBranch: { newBranchStart = .some(nil) },
-                             addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
-                             back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
-                             sidebarHidden: sidebar == .detailOnly)
-                }
-                .modifier(Search(model: model, searching: $searching))
+            if let file = model.merging, model.repo != nil {
+                MergePage(model: model, path: file)
+                    .padding([.horizontal, .bottom], 10)
+                    .padding(.top, 8)
+                    .navigationTitle(Repositories.name(model.path))
+                    .toolbar { MergeControls(model: model, fullScreen: fullScreen) }
+            } else {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding([.horizontal, .bottom], 10)
+                    .padding(.top, 8) // clear of the toolbar
+                    .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
+                    .toolbar {
+                        Controls(model: model, newBranch: { newBranchStart = .some(nil) },
+                                 addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
+                                 back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
+                                 sidebarHidden: sidebar == .detailOnly)
+                    }
+                    .modifier(Search(model: model, searching: $searching))
+            }
+        }
+        .onChange(of: model.merging != nil) { _, merging in // the sidebar comes back as it was
+            if merging { sidebarBefore = sidebar; sidebar = .detailOnly } else { sidebar = sidebarBefore }
         }
         // In full screen the toolbar is a window of its own, grey unless told otherwise.
         .toolbarBackground(fullScreen ? AnyShapeStyle(Color(nsColor: .ottoCanvas)) : AnyShapeStyle(.clear), for: .windowToolbar)
