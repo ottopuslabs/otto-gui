@@ -275,7 +275,7 @@ private struct RefRows<Ref, Content: View>: View {
                 // Closed, it stands in for what is inside.
                 Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
                 Spacer()
-                if !row.open || row.depth == 0 { // a top node always: how many there are, Rider-like
+                if !row.open || row.depth == 0 { // a top node always: how many there are
                     Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }

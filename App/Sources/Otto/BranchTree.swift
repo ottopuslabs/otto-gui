@@ -63,7 +63,7 @@ struct BranchTree {
         var pinned: Set<String> = []
     }
 
-    /// Each starts with its top node, as in JetBrains IDEs: Local, Remote (a folder per remote in it), Tags.
+    /// Each starts with its top node: Local, Remote (a folder per remote in it), Tags.
     /// Pinned branches, local and remote, are above them and without folders; not in Local or Remote as well.
     let pinned: [RefRow<BranchRow>]
     let local: [RefRow<BranchRow>]

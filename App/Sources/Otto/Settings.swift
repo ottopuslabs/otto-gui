@@ -122,7 +122,7 @@ struct RepositoryCommands: Commands {
                         .disabled(model?.repo == nil)
                 }
             }
-            // Merged branches as one line each, like a JetBrains IDE's Git log.
+            // Merged branches as one line each.
             Button("Collapse Linear Branches") { model?.setFolds(all: true) }
                 .disabled(model?.repo == nil || model?.foldAll == true && model?.foldToggled.isEmpty == true)
             Button("Expand All") { model?.setFolds(all: false) }

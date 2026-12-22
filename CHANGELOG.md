@@ -35,7 +35,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### Better
 
-- The sidebar groups branches as JetBrains IDEs do: Local, Remote (one folder per remote) and Tags, each with a count, open or closed as you left them. Local starts open, Remote and Tags closed ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
+- The sidebar groups branches in three parts: Local, Remote (one folder per remote) and Tags, each with a count, open or closed as you left them. Local starts open, Remote and Tags closed ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
 - All, local or current branches in the history: chosen from the small menu above the graph or View ▸ History (⌥⌘1, ⌥⌘2, ⌥⌘3), no longer from buttons in the sidebar ([#26](https://github.com/ottopuslabs/otto-gui/issues/26))
 - Branches in a folder show their full name (`release/0.3.0` under `release`), and folders indent less ([#27](https://github.com/ottopuslabs/otto-gui/issues/27))
 
@@ -49,7 +49,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 - Otto speaks Turkish: the app follows the language chosen in macOS, with English as the base. Git's own words (commit, branch, merge, stash…) stay as they are ([#23](https://github.com/ottopuslabs/otto-gui/issues/23))
 - Select several files with ⇧-click, ⌘-click or ⌘A, then stage, unstage, stash or discard them together with Space, ⌫ or the right-click menu ([#14](https://github.com/ottopuslabs/otto-gui/issues/14))
-- Collapse a merged branch in the history to a single line, as in JetBrains IDEs: click its line or arrow to open it again, or use View ▸ Collapse Linear Branches and Expand All. Kept per repository ([#20](https://github.com/ottopuslabs/otto-gui/issues/20))
+- Collapse a merged branch in the history to a single line: click its line or arrow to open it again, or use View ▸ Collapse Linear Branches and Expand All. Kept per repository ([#20](https://github.com/ottopuslabs/otto-gui/issues/20))
 - Otto tells you when a new version is out: a quiet notice in the toolbar with What's New, the update command for Homebrew or the download page, and Skip This Version. Otto ▸ Check for Updates… asks at any time; Settings turns the daily check off ([#13](https://github.com/ottopuslabs/otto-gui/issues/13))
 
 ### Better
