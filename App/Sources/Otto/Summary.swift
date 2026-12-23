@@ -73,15 +73,23 @@ struct SummaryBox: View {
     let model: RepoModel
     let checkpoint: String
     let session: SummarySession
+    /// Not when what it is in does.
+    let scrolls: Bool
+
+    private var outdated: Bool { model.comparison.map { $0.tree != session.tree } == true }
 
     var body: some View {
         if let summary = session.result {
             VStack(alignment: .leading, spacing: 8) {
-                ViewThatFits(in: .vertical) {
+                if scrolls {
+                    ViewThatFits(in: .vertical) {
+                        content(summary)
+                        ScrollView { content(summary) }.scrollIndicatorsFlash(onAppear: true)
+                    }
+                    .frame(maxHeight: 360)
+                } else {
                     content(summary)
-                    ScrollView { content(summary) }.scrollIndicatorsFlash(onAppear: true)
                 }
-                .frame(maxHeight: 360)
                 HStack {
                     Menu("Use Summary") {
                         Button("Copy") {
@@ -91,6 +99,11 @@ struct SummaryBox: View {
                         Button("Use as Commit Message") { model.useAsCommitMessage(summary) }
                     }
                     .fixedSize()
+                    if outdated {
+                        Button("Summarize with AI", systemImage: "arrow.clockwise") { model.summarize() }.labelStyle(.iconOnly)
+                            .disabled(model.aiBlocker != nil || model.comparison?.files.isEmpty != false)
+                            .help(model.aiBlocker ?? String(localized: "Have an agent tell what changed since this checkpoint"))
+                    }
                     Button("Close Summary", systemImage: "xmark") { model.closeSummary(of: checkpoint) }.labelStyle(.iconOnly).help("Close the summary")
                 }
                 .controlSize(.small)
@@ -125,7 +138,7 @@ struct SummaryBox: View {
                 .buttonStyle(.plain)
                 .help(point.files.joined(separator: "\n"))
             }
-            if model.comparison.map({ $0.tree != session.tree }) == true {
+            if outdated {
                 Label("Files changed after this summary.", systemImage: "clock.arrow.circlepath").foregroundStyle(.secondary)
             }
             if !summary.cut.isEmpty {

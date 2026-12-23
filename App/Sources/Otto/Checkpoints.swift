@@ -91,10 +91,25 @@ extension Checkpoint {
 struct CheckpointHeader: View {
     let model: RepoModel
     let checkpoint: Checkpoint
+    /// Beside the files, not above them: low, so that all of it scrolls.
+    let wide: Bool
     /// The new files as they were when asked: only those the question names are deleted.
     @State private var restoring: [String]?
 
     var body: some View {
+        if wide {
+            ScrollViewReader { scroll in
+                ScrollView { content }
+                    .onChange(of: model.summaries[checkpoint.id]?.result == nil) { _, none in
+                        if !none { withAnimation { scroll.scrollTo("summary", anchor: .top) } }
+                    }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Changes since \(checkpoint.label)").font(.headline).textSelection(.enabled)
@@ -116,8 +131,9 @@ struct CheckpointHeader: View {
                 Button("Done") { model.history = .uncommitted }
                     .help("Back to the uncommitted changes (⌘1)")
             }
-            if let session = model.summaries[checkpoint.id] { SummaryBox(model: model, checkpoint: checkpoint.id, session: session) }
-            if model.summaries[checkpoint.id].map({ $0.result != nil && $0.tree != model.comparison?.tree }) ?? true {
+            if let session = model.summaries[checkpoint.id] {
+                SummaryBox(model: model, checkpoint: checkpoint.id, session: session, scrolls: !wide).id("summary")
+            } else {
                 Button("Summarize with AI", systemImage: "text.quote") { model.summarize() }
                     .disabled(model.aiBlocker != nil || model.comparison?.files.isEmpty != false)
                     .help(model.aiBlocker ?? String(localized: "Have an agent tell what changed since this checkpoint"))

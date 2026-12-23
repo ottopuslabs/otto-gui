@@ -58,7 +58,8 @@ struct DetailPane: View {
                         if let stash = model.stashes.first(where: { model.history == .stash($0.id) }) {
                             StashHeader(model: model, stash: stash)
                         } else if let checkpoint = model.checkpoints.first(where: { model.history == .checkpoint($0.id) }) {
-                            CheckpointHeader(model: model, checkpoint: checkpoint).layoutPriority(1) // a summary gets what the files can spare
+                            CheckpointHeader(model: model, checkpoint: checkpoint, wide: wide)
+                                .layoutPriority(wide ? 0 : 1) // stacked, a summary gets what the files can spare
                         } else if case let .branch(base) = model.history {
                             BranchHeader(model: model, base: base)
                         } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
