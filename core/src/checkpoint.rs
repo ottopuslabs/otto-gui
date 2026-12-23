@@ -22,7 +22,10 @@ use crate::{
 };
 
 const PREFIX: &str = "refs/otto/checkpoints/";
+/// Of the checkpoints Otto takes itself, the newest are kept, and only for so long. The user's own stay
+/// until they are deleted.
 const KEEP: usize = 50;
+const KEEP_SECONDS: i64 = 30 * 24 * 60 * 60;
 /// In a checkpoint's message, the branch it was taken on. Those of Otto 0.4 and older don't have it.
 const BRANCH: &str = "Branch: ";
 
@@ -119,10 +122,19 @@ fn list(workdir: &Path) -> Result<Vec<(String, Checkpoint)>, CoreError> {
 }
 
 fn prune(workdir: &Path) -> Result<(), CoreError> {
-    for (r, _) in list(workdir)?.into_iter().skip(KEEP) {
-        git_write(workdir, &["update-ref", "-d", &r], None)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
+    let automatic = list(workdir)?.into_iter().filter(|(_, c)| c.automatic).enumerate();
+    let old = automatic.filter(|(i, (_, c))| *i >= KEEP || now - c.time > KEEP_SECONDS).map(|(_, (r, _))| r);
+    delete_refs(workdir, &old.collect::<Vec<_>>())
+}
+
+/// All of them or, when one can't be deleted, none.
+fn delete_refs(workdir: &Path, refs: &[String]) -> Result<(), CoreError> {
+    if refs.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let input: String = refs.iter().map(|r| format!("delete {r}\n")).collect();
+    git_write(workdir, &["update-ref", "--stdin"], Some(&input)).map(drop)
 }
 
 /// Files in the working tree that git doesn't track, that `tree` (the working tree) has and checkpoint `id` doesn't.
@@ -170,6 +182,18 @@ impl RepoHandle {
         let dir = self.workdir_path()?;
         let id = snapshot(&dir, &self.git_dir_path(), &label)?;
         list(&dir)?.into_iter().map(|(_, c)| c).find(|c| c.id == id).ok_or_else(|| CoreError::Git { msg: "checkpoint not found".into() })
+    }
+
+    /// Deletes checkpoints; the files are untouched. Undoable.
+    pub fn delete_checkpoints(&self, ids: Vec<String>) -> Result<(), CoreError> {
+        self.mutate(if ids.len() == 1 { "Delete Checkpoint" } else { "Delete Checkpoints" }, |dir| {
+            let gone: Vec<_> = list(dir)?.into_iter().filter(|(_, c)| ids.contains(&c.id)).collect();
+            if gone.is_empty() {
+                return Err(CoreError::Git { msg: "checkpoint not found".into() });
+            }
+            delete_refs(dir, &gone.iter().map(|(r, _)| r.clone()).collect::<Vec<_>>())?;
+            Ok(gone.iter().map(|(r, c)| argv(&["update-ref", r, &c.id])).collect())
+        })
     }
 
     /// What changed since checkpoint `id`, whether it was committed meanwhile or not. Touches neither

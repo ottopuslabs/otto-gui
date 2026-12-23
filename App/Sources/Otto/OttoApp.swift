@@ -148,6 +148,8 @@ final class RepoModel {
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
+    /// The list of checkpoints is open, to delete some.
+    var managingCheckpoints = false
     /// The open repository's folder; empty before one is open.
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
@@ -860,6 +862,7 @@ struct RepoView: View {
         .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
         }
+        .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
     }

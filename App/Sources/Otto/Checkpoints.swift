@@ -22,6 +22,61 @@ struct CheckpointItems: View {
                 }
             }
         }
+        if !model.checkpoints.isEmpty {
+            Divider()
+            Button("Manage Checkpoints…") { model.managingCheckpoints = true }
+        }
+    }
+}
+
+/// All checkpoints, to delete some of them.
+struct CheckpointsSheet: View {
+    let model: RepoModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: Set<String> = []
+
+    var body: some View {
+        let own = model.checkpoints.filter { !$0.automatic }
+        let automatic = model.checkpoints.filter(\.automatic)
+        let old = model.checkpoints.filter { $0.date < Date().addingTimeInterval(-7 * 24 * 60 * 60) }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Checkpoints").font(.headline)
+            List(selection: $picked) {
+                if !own.isEmpty { Section("Yours") { rows(own) } }
+                if !automatic.isEmpty { Section("Taken by Otto") { rows(automatic) } }
+            }
+            .onDeleteCommand(perform: delete)
+            .overlay { if model.checkpoints.isEmpty { Text("No checkpoints").foregroundStyle(.secondary) } }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Text("Yours stay until you delete them. The ones Otto takes itself are deleted after 30 days. Your files are not affected, and ⌥⌘Z undoes it.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Select Older Than a Week") { picked = Set(old.map(\.id)) }.disabled(old.isEmpty)
+                Spacer()
+                Button("Delete", role: .destructive, action: delete).disabled(picked.isEmpty)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 460, height: 420)
+    }
+
+    private func rows(_ checkpoints: [Checkpoint]) -> some View {
+        ForEach(checkpoints, id: \.id) { cp in
+            HStack {
+                Text(cp.label).lineLimit(1)
+                Spacer()
+                Text(cp.moment).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+    }
+
+    private func delete() {
+        // Not those that went meanwhile.
+        let ids = model.checkpoints.map(\.id).filter(picked.contains)
+        picked = []
+        if !ids.isEmpty { model.perform { try $0.deleteCheckpoints(ids: ids) } }
     }
 }
 
@@ -54,6 +109,8 @@ struct CheckpointHeader: View {
                 Button("Restore…") { restoring = model.comparison?.untracked ?? [] }
                     .help("Bring the files back to this checkpoint")
                     .disabled(model.comparison?.files.isEmpty ?? true)
+                Button("Delete") { model.perform { [id = checkpoint.id] in try $0.deleteCheckpoints(ids: [id]) } }
+                    .help("Delete this checkpoint; the files stay as they are (⌥⌘Z undoes it)")
                 Button("Done") { model.history = .uncommitted }
                     .help("Back to the uncommitted changes (⌘1)")
             }

@@ -1674,6 +1674,16 @@
         }
       }
     },
+    "Delete this checkpoint; the files stay as they are (⌥⌘Z undoes it)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu checkpoint’i sil; dosyalar olduğu gibi kalır (⌥⌘Z geri alır)"
+          }
+        }
+      }
+    },
     "Deleted": {
       "localizations": {
         "tr": {
@@ -2404,6 +2414,16 @@
         }
       }
     },
+    "Manage Checkpoints…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint’leri Yönet…"
+          }
+        }
+      }
+    },
     "Mark Resolved": {
       "localizations": {
         "tr": {
@@ -2600,6 +2620,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu checkpoint’ten beri değişiklik yok"
+          }
+        }
+      }
+    },
+    "No checkpoints": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint yok"
           }
         }
       }
@@ -3534,6 +3564,16 @@
         }
       }
     },
+    "Select Older Than a Week": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir Haftadan Eskileri Seç"
+          }
+        }
+      }
+    },
     "Set all changes aside for later (⇧⌘S)": {
       "localizations": {
         "tr": {
@@ -3980,6 +4020,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu satırları sonuca al"
+          }
+        }
+      }
+    },
+    "Taken by Otto": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto’nun aldıkları"
           }
         }
       }
@@ -5074,6 +5124,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "⌥⌘Z geri alır"
+          }
+        }
+      }
+    },
+    "Yours": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seninkiler"
+          }
+        }
+      }
+    },
+    "Yours stay until you delete them. The ones Otto takes itself are deleted after 30 days. Your files are not affected, and ⌥⌘Z undoes it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seninkiler sen silene kadar durur. Otto’nun kendi aldıkları 30 gün sonra silinir. Dosyaların etkilenmez, ⌥⌘Z geri alır."
           }
         }
       }

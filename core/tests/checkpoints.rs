@@ -2,7 +2,11 @@
 
 mod common;
 
-use std::fs;
+use std::{
+    fs,
+    process::Command,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use common::{commit_file, fresh_repo, git, git_out};
 use otto_core::{ChangeKind, CheckpointChanges, RepoHandle};
@@ -160,5 +164,59 @@ fn restoring_deletes_only_the_new_files_it_was_given() {
     assert_eq!(read("new/deep/ö [1].txt").as_deref(), Some("agent\n"));
     assert_eq!(read("mine.txt").as_deref(), Some("agent\n"));
     assert!(read("staged.txt").is_some());
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn deleting_checkpoints_can_be_undone() {
+    let tmp = fresh_repo("cp-remove");
+    commit_file(&tmp, "a.txt", "one\n", "init");
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let ids: Vec<_> = ["1", "2", "3"].map(|l| repo.create_checkpoint(l.into()).unwrap().id).to_vec();
+    let labels = || repo.checkpoints().unwrap().into_iter().map(|c| c.label).collect::<Vec<_>>();
+    repo.delete_checkpoints(vec![ids[0].clone(), ids[2].clone()]).unwrap();
+    assert_eq!(labels(), ["2"]);
+    assert!(repo.delete_checkpoints(vec![ids[0].clone()]).is_err(), "gone already");
+    // Also after the branch has moved.
+    commit_file(&tmp, "a.txt", "two\n", "more");
+    assert_eq!(repo.undo().unwrap(), "Delete Checkpoints");
+    assert_eq!(labels(), ["3", "2", "1"]);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn only_ottos_own_checkpoints_are_cleaned_up() {
+    let tmp = fresh_repo("cp-prune");
+    commit_file(&tmp, "a.txt", "one\n", "init");
+    // One ref per age in days, as snapshot() names them.
+    let take = |label: &str, days: u64| {
+        let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap() - Duration::from_secs(days * 24 * 60 * 60);
+        let out = Command::new("git")
+            .args(["-c", "user.name=Otto", "-c", "user.email=otto@localhost", "commit-tree", "HEAD^{tree}", "-m", label])
+            .env("GIT_COMMITTER_DATE", format!("@{} +0000", at.as_secs()))
+            .current_dir(&tmp)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let id = String::from_utf8(out.stdout).unwrap();
+        git(&tmp, &["update-ref", &format!("refs/otto/checkpoints/{}", at.as_nanos()), id.trim()]);
+    };
+    take("Before discarding", 31);
+    take("mine, old", 400);
+    for _ in 0..55 {
+        take("mine", 2);
+    }
+    take("Before discarding", 29);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    repo.create_checkpoint("now".into()).unwrap();
+    let list = repo.checkpoints().unwrap();
+    assert_eq!(list.iter().filter(|c| c.automatic).count(), 1, "the one of 31 days is gone");
+    assert_eq!(list.iter().filter(|c| !c.automatic).count(), 57, "the user's own all stay");
+
+    for _ in 0..52 {
+        take("Before discarding", 1);
+    }
+    repo.create_checkpoint("again".into()).unwrap();
+    assert_eq!(repo.checkpoints().unwrap().iter().filter(|c| c.automatic).count(), 50);
     fs::remove_dir_all(&tmp).unwrap();
 }

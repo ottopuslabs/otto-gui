@@ -424,9 +424,13 @@ import Testing
         model.perform { _ = try $0.undo() }
         #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] })
 
-        // Gone, like after fifty newer ones: back to the changes.
-        for cp in model.checkpoints { a.git("-c", "alias.drop=!git for-each-ref --points-at=\(cp.id) --format='delete %(refname)' refs/otto | git update-ref --stdin", "drop") }
+        // Deleted: back to the changes. Undo brings the checkpoint back.
+        let all = model.checkpoints.map(\.id)
+        model.perform { try $0.deleteCheckpoints(ids: all) }
         #expect(await until { model.history == .uncommitted && model.comparison == nil })
+        #expect(await until { model.checkpoints.isEmpty })
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.checkpoints.map(\.id) == all })
     }
 
     @Test func steppingQuicklyEndsOnTheCommitTheArrowRestsOn() async {
