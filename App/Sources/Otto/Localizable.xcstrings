@@ -129,6 +129,46 @@
         }
       }
     },
+    "%lld files changed": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file changed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files changed"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosya değişti"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosya değişti"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files with conflicts": {
       "localizations": {
         "en": {
@@ -518,6 +558,16 @@
         }
       }
     },
+    "and %lld more": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ve %lld tane daha"
+          }
+        }
+      }
+    },
     "And every pattern in a repository's .ottoignore.": {
       "localizations": {
         "tr": {
@@ -628,6 +678,16 @@
         }
       }
     },
+    "Automatic Checkpoints": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik Checkpoint’ler"
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "tr": {
@@ -664,6 +724,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geçmişe dön (Esc)"
+          }
+        }
+      }
+    },
+    "Back to the uncommitted changes (⌘1)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenmemiş değişikliklere dön (⌘1)"
           }
         }
       }
@@ -768,6 +838,16 @@
         }
       }
     },
+    "Bring the files back to this checkpoint": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyaları bu checkpoint’e döndür"
+          }
+        }
+      }
+    },
     "Can't read repository": {
       "localizations": {
         "tr": {
@@ -794,6 +874,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "İptal"
+          }
+        }
+      }
+    },
+    "Changes since %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sonrası değişiklikler"
           }
         }
       }
@@ -1584,6 +1674,16 @@
         }
       }
     },
+    "Delete this checkpoint; the files stay as they are (⌥⌘Z undoes it)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu checkpoint’i sil; dosyalar olduğu gibi kalır (⌥⌘Z geri alır)"
+          }
+        }
+      }
+    },
     "Deleted": {
       "localizations": {
         "tr": {
@@ -2094,6 +2194,46 @@
         }
       }
     },
+    "Includes %lld commits": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Includes %lld commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Includes %lld commits"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit dahil"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit dahil"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Incoming": {
       "localizations": {
         "tr": {
@@ -2270,6 +2410,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yazarı ben yap"
+          }
+        }
+      }
+    },
+    "Manage Checkpoints…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint’leri Yönet…"
           }
         }
       }
@@ -2460,6 +2610,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eşleşen branch yok"
+          }
+        }
+      }
+    },
+    "No changes since this checkpoint": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu checkpoint’ten beri değişiklik yok"
+          }
+        }
+      }
+    },
+    "No checkpoints": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint yok"
           }
         }
       }
@@ -3254,6 +3424,66 @@
         }
       }
     },
+    "Restore": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle"
+          }
+        }
+      }
+    },
+    "Restore and Delete %lld New Files": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restore and Delete %lld New File"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restore and Delete %lld New Files"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geri Yükle ve %lld Yeni Dosyayı Sil"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geri Yükle ve %lld Yeni Dosyayı Sil"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Restore and Keep New Files": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle, Yeni Dosyalar Kalsın"
+          }
+        }
+      }
+    },
     "Restore File as of This Commit": {
       "localizations": {
         "tr": {
@@ -3264,12 +3494,22 @@
         }
       }
     },
-    "Restore working tree to…": {
+    "Restore the files to %@?": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çalışma dizinini şuna döndür…"
+            "value": "Dosyalar şuna döndürülsün mü: %@?"
+          }
+        }
+      }
+    },
+    "Restore…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle…"
           }
         }
       }
@@ -3324,6 +3564,16 @@
         }
       }
     },
+    "Select Older Than a Week": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir Haftadan Eskileri Seç"
+          }
+        }
+      }
+    },
     "Set all changes aside for later (⇧⌘S)": {
       "localizations": {
         "tr": {
@@ -3370,6 +3620,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Base’i Göster"
+          }
+        }
+      }
+    },
+    "Show changes since": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şundan beri değişenleri göster"
+          }
+        }
+      }
+    },
+    "Show Changes Since %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Sonrası Değişiklikleri Göster"
           }
         }
       }
@@ -3754,6 +4024,26 @@
         }
       }
     },
+    "Taken by Otto": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto’nun aldıkları"
+          }
+        }
+      }
+    },
+    "Taken on %@: the difference between the branches is included": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde alındı: iki branch arasındaki fark da dahil"
+          }
+        }
+      }
+    },
     "The %lld staged files in the selection are left as they are. A checkpoint is taken first, and ⌥⌘Z brings the changes back.": {
       "localizations": {
         "en": {
@@ -3790,6 +4080,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "The files go back to what they were then. Commits and staged changes are kept. ⌥⌘Z undoes it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalar o anki haline döner. Commit’lere ve stage’lenmiş değişikliklere dokunulmaz. ⌥⌘Z geri alır."
+          }
+        }
+      }
+    },
+    "The files go back to what they were then. Commits and staged changes are kept. ⌥⌘Z undoes it.\n\nAdded since, and not in git yet:\n%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalar o anki haline döner. Commit’lere ve stage’lenmiş değişikliklere dokunulmaz. ⌥⌘Z geri alır.\n\nO zamandan beri eklenen, henüz git’e girmemiş dosyalar:\n%@"
           }
         }
       }
@@ -4113,6 +4423,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gönderilenler"
+          }
+        }
+      }
+    },
+    "What you or an agent changed in the files after this checkpoint, committed or not.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu checkpoint’ten sonra senin veya bir ajanın dosyalarda değiştirdikleri, commit’lenmiş olsun olmasın."
           }
         }
       }
@@ -4804,6 +5124,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "⌥⌘Z geri alır"
+          }
+        }
+      }
+    },
+    "Yours": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seninkiler"
+          }
+        }
+      }
+    },
+    "Yours stay until you delete them. The ones Otto takes itself are deleted after 30 days. Your files are not affected, and ⌥⌘Z undoes it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seninkiler sen silene kadar durur. Otto’nun kendi aldıkları 30 gün sonra silinir. Dosyaların etkilenmez, ⌥⌘Z geri alır."
           }
         }
       }

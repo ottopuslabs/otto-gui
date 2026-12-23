@@ -2,7 +2,8 @@ import AppKit
 import OttoCore
 import SwiftUI
 
-/// Below the history: the working tree (files, commit box, diff) or the selected commit (header, files, diff).
+/// Below the history: the working tree (files, commit box, diff) or the selected commit, stash or
+/// checkpoint (header, files, diff).
 struct DetailPane: View {
     @Bindable var model: RepoModel
     /// The unstaged files a discard is asked for, and how many staged ones in the selection it leaves alone.
@@ -54,6 +55,8 @@ struct DetailPane: View {
                     } else {
                         if let stash = model.stashes.first(where: { model.history == .stash($0.id) }) {
                             StashHeader(model: model, stash: stash)
+                        } else if let checkpoint = model.checkpoints.first(where: { model.history == .checkpoint($0.id) }) {
+                            CheckpointHeader(model: model, checkpoint: checkpoint)
                         } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                         Divider()
                         List(model.commitFiles, id: \.self,
@@ -122,6 +125,12 @@ struct DetailPane: View {
             if let diff = model.commitDiff, let file = model.commitDiffFile, model.commitFile != nil {
                 DiffView(diff: diff, path: file.path, row: nil, id: id(of: file), steps: steps, openInEditor: { model.openInEditor(file.path) },
                          onHunk: { _, _, _ in }, onFocus: { model.reading = true }, step: step)
+            } else if case .checkpoint = model.history {
+                if model.comparison?.files.isEmpty == true {
+                    ContentUnavailableView("No changes since this checkpoint", systemImage: "checkmark.circle")
+                } else {
+                    Color.clear
+                }
             } else if model.commit != nil, model.commitFiles.isEmpty {
                 ContentUnavailableView("No file changes", systemImage: "doc")
             } else {

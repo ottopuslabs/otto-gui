@@ -71,15 +71,7 @@ struct Controls: ToolbarContent {
                     model.perform { _ = try $0.createCheckpoint(label: label) }
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
-                if !model.checkpoints.isEmpty {
-                    Section("Restore working tree to…") {
-                        ForEach(model.checkpoints, id: \.id) { cp in
-                            Button("\(cp.label), \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
-                                model.perform { try $0.restoreCheckpoint(id: cp.id) }
-                            }
-                        }
-                    }
-                }
+                CheckpointItems(model: model)
             }
             .menuIndicator(.hidden)
             .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")

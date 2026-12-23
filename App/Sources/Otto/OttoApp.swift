@@ -37,15 +37,17 @@ extension ChangeRow {
     var pick: RepoModel.Pick { .init(self) }
 }
 
-/// What the window shows: the working tree, a commit from the history, or a stash from the sidebar.
+/// What the window shows: the working tree, a commit from the history, a stash from the sidebar, or
+/// what changed since a checkpoint.
 enum HistorySelection: Hashable {
     case uncommitted
     case commit(String)
     case stash(String)
+    case checkpoint(String)
 
-    /// The commit whose files are shown; a stash is one too.
+    /// The commit whose files are shown, or compared with: stashes and checkpoints are commits too.
     var id: String? {
-        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id): id }
+        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id), let .checkpoint(id): id }
     }
 }
 
@@ -90,6 +92,10 @@ final class RepoModel {
     }
     var commit: CommitDetail?
     var commitFiles: [FileChange] = []
+    /// What changed since the checkpoint shown; `commitFiles` are its files. Nil while it is first read.
+    private(set) var comparison: CheckpointChanges?
+    /// Something changed while the first comparison was read, so it may be out of date already.
+    @ObservationIgnored private var outdated = false
     var commitFile: FileChange? { didSet { if commitFile != oldValue { loadCommitDiff() } } }
     var commitDiff: FileDiff?
     /// The file `commitDiff` is of: the last one until the next one's diff is read.
@@ -142,6 +148,8 @@ final class RepoModel {
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
+    /// The list of checkpoints is open, to delete some.
+    var managingCheckpoints = false
     /// The open repository's folder; empty before one is open.
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
@@ -302,6 +310,24 @@ final class RepoModel {
         self.rows = rows
         self.operation = operation
         reselect(in: rows)
+        await recompare(repo)
+    }
+
+    /// Follows the working tree while a comparison is shown: the open file stays open. Part of the
+    /// reads above, so however often an agent writes, one runs at a time.
+    private func recompare(_ repo: RepoHandle) async {
+        guard isOpen(repo), case let .checkpoint(id) = history else { return }
+        guard let old = comparison else { outdated = true; return }
+        let generation = commitGeneration
+        // Fails when a file goes away halfway: what is shown stays until the next change.
+        let read = await Task.detached { try? repo.checkpointChanges(id: id) }.value
+        guard let new = read, new != old, isOpen(repo), generation == commitGeneration else { return }
+        comparison = new
+        guard new.tree != old.tree else { return }
+        commitFiles = new.files
+        diffed = nil
+        let file = new.files.first { $0.path == commitFile?.path } ?? new.files.first
+        if file == commitFile { loadCommitDiff() } else { commitFile = file }
     }
 
     private func readEverything(_ repo: RepoHandle) async {
@@ -338,6 +364,7 @@ final class RepoModel {
         if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
         // Applied with its removal, deleted, or taken by another tool: back to the changes.
         if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
+        if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
         do {
             let (branch, rows, log) = (try branch.get(), try rows.get(), try log?.get())
             self.branch = branch; self.rows = rows; self.error = nil
@@ -352,6 +379,7 @@ final class RepoModel {
             }
             reselect(in: rows)
         } catch { self.error = error.message }
+        await recompare(repo)
     }
 
     /// Runs a write off the main thread; a failure becomes an alert. Refreshes afterwards
@@ -537,10 +565,12 @@ final class RepoModel {
     func loadCommit() {
         commitGeneration += 1
         let generation = commitGeneration
+        (comparison, outdated) = (nil, false)
         guard let repo, let id = history.id else {
             (commit, commitFiles, commitFile, commitDiff) = (nil, [], nil, nil)
             return
         }
+        if case .checkpoint = history { loadComparison(repo, id, generation); return }
         let history = history
         // ↓ held: steps come every ~60 ms. A step soon after another waits a moment and is dropped
         // if the next one arrives, so only the commit the arrow rests on is read and drawn.
@@ -555,7 +585,7 @@ final class RepoModel {
             let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
             // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).
             let first = files.first
-            let diff = first.flatMap { try? Self.readDiff(repo, history, $0) }
+            let diff = first.flatMap { try? Self.readDiff(repo, history, nil, $0) }
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
                 (self.commit, self.commitFiles) = (detail, files)
@@ -565,23 +595,51 @@ final class RepoModel {
         }
     }
 
+    /// The first read of what changed since checkpoint `id`; `recompare` keeps it up to date.
+    private func loadComparison(_ repo: RepoHandle, _ id: String, _ generation: Int) {
+        (commit, commitFiles, commitFile) = (nil, [], nil)
+        Task.detached {
+            let result = Result { try repo.checkpointChanges(id: id) }
+            let files = (try? result.get().files) ?? []
+            let diff = files.first.flatMap { try? Self.readDiff(repo, .checkpoint(id), try? result.get().tree, $0) }
+            await MainActor.run {
+                guard generation == self.commitGeneration else { return }
+                switch result {
+                case let .success(changes):
+                    let outdated = self.outdated
+                    (self.comparison, self.commitFiles, self.outdated) = (changes, files, false)
+                    (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, files.first, files.first.map { (generation, $0) })
+                    self.commitFile = files.first
+                    if outdated { self.refreshStatus() }
+                case let .failure(e):
+                    self.alert = e.message
+                    self.history = .uncommitted
+                }
+            }
+        }
+    }
+
     /// The commit and file `commitDiff` was read for, so selecting that file doesn't read it again.
     private var diffed: (generation: Int, file: FileChange)?
 
-    private nonisolated static func readDiff(_ repo: RepoHandle, _ history: HistorySelection, _ file: FileChange) throws -> FileDiff? {
-        guard let id = history.id else { return nil }
-        return try history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+    private nonisolated static func readDiff(_ repo: RepoHandle, _ history: HistorySelection, _ tree: String?, _ file: FileChange) throws -> FileDiff? {
+        switch history {
+        case .uncommitted: nil
+        case let .commit(id): try repo.commitFileDiff(id: id, file: file)
+        case let .stash(id): try repo.stashFileDiff(id: id, file: file)
+        case let .checkpoint(id): try tree.map { try repo.checkpointFileDiff(id: id, tree: $0, file: file) }
+        }
     }
 
     func loadCommitDiff() {
         guard let repo, history.id != nil, let file = commitFile else { commitDiff = nil; return }
         let generation = commitGeneration
         if let d = diffed, d.generation == generation, d.file == file { return }
-        let history = history
+        let (history, tree) = (history, comparison?.tree)
         Task.detached {
-            let diff = try? Self.readDiff(repo, history, file)
+            let diff = try? Self.readDiff(repo, history, tree, file)
             await MainActor.run {
-                if generation == self.commitGeneration, self.commitFile == file {
+                if generation == self.commitGeneration, self.comparison?.tree == tree, self.commitFile == file {
                     (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, file, (generation, file))
                 }
             }
@@ -804,6 +862,7 @@ struct RepoView: View {
         .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
         }
+        .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
     }

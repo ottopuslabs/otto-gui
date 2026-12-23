@@ -62,15 +62,18 @@ struct DiffView: View {
         let lines = diff.hunks.flatMap(\.lines)
         let added = lines.filter { $0.kind == .added }.count, removed = lines.filter { $0.kind == .removed }.count
         return HStack(spacing: 10) {
-            (Text(url.lastPathComponent).fontWeight(.semibold)
-                + Text(folder == "." ? "" : "  \(folder)").foregroundStyle(.secondary))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            // In a narrow window the folder gives way first, then the name.
+            HStack(spacing: 6) {
+                Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                if folder != "." { Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+            }
+            .help(path)
             HStack(spacing: 4) {
                 Text("+\(added)").foregroundStyle(.green)
                 Text("−\(removed)").foregroundStyle(.red)
             }
             .font(.callout.monospacedDigit())
+            .fixedSize()
             if diff.truncated {
                 Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(lines.count) lines are shown")
             }

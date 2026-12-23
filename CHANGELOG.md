@@ -2,6 +2,13 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- See what changed since a checkpoint: pick one in the toolbar's Checkpoints menu and Otto lists the files changed since, committed or not, with their diffs, and keeps the list up to date while an agent works. Restoring a checkpoint is now a button there and asks first, also whether to delete the files added since that git doesn't track yet; the ones Otto takes itself are under Automatic Checkpoints ([#41](https://github.com/ottopuslabs/otto-gui/issues/41))
+- Delete checkpoints: one with Delete where its changes are shown, several with Manage Checkpoints… in the same menu. ⌥⌘Z brings them back. The ones Otto takes itself are now deleted after 30 days and no longer push out yours, which stay until you delete them ([#41](https://github.com/ottopuslabs/otto-gui/issues/41))
+
 ## 0.4.0
 
 ### New
