@@ -77,6 +77,64 @@ import Testing
         #expect(model.reviews[.uncommitted] == nil)
     }
 
+    @Test func filesWithTheMostSeriousSuggestionsComeFirst() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.write("b.txt"); a.write("c.txt"); a.write("d.txt")
+        let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")]
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.rows.count == 3 })
+        let set = model.bySeverity
+        defer { model.bySeverity = set }
+        model.bySeverity = true
+        model.review(with: agent(folder, answer([("b.txt", 1, "small"), ("d.txt", 1, "big")])
+            .replacingOccurrences(of: #""high","title":"small""#, with: #""low","title":"small""#)))
+        #expect(await base.until { model.reviews[.uncommitted]?.running == false })
+        #expect(model.listed.map(\.path) == ["d.txt", "b.txt", "c.txt"])
+        (model.selected, model.revealed) = (nil, nil)
+        model.stepSuggestion(1)
+        #expect(model.selected?.path == "d.txt")
+        model.bySeverity = false
+        #expect(model.listed.map(\.path) == ["b.txt", "c.txt", "d.txt"])
+    }
+
+    @Test func aCheckpointsChangesAreSummarized() async throws {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        let model = RepoModel()
+        let fake = agent(folder, #"echo '{"title":"New files","text":"","points":[{"text":"Both","files":["b.txt","c.txt"]}]}'"#)
+        model.agents = [fake]
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.repo != nil })
+        let id = try #require(try model.repo?.createCheckpoint(label: "before")).id
+        a.write("b.txt"); a.write("c.txt")
+        model.history = .checkpoint(id)
+        #expect(await base.until { model.commitFiles.count == 2 && model.comparison != nil })
+
+        model.summarize(with: fake)
+        #expect(await base.until { model.summaries[id]?.result != nil })
+        let summary = try #require(model.summaries[id]?.result)
+        model.commitFile = nil
+        model.openNext(of: summary.points[0].files)
+        #expect(model.commitFile?.path == "b.txt")
+        model.openNext(of: summary.points[0].files)
+        #expect(model.commitFile?.path == "c.txt")
+
+        // A failure leaves the summary; stopping ends the agent.
+        model.summarize(with: agent(folder, "exit 1"))
+        #expect(await base.until { model.alert != nil })
+        #expect(model.summaries[id]?.result?.title == "New files")
+        model.summarize(with: agent(folder, "sleep 5"))
+        let running = model.summaries[id]?.stop
+        model.closeSummary(of: id)
+        #expect(running?.stopped() == true && model.summaries[id] == nil)
+
+        model.useAsCommitMessage(summary)
+        #expect(model.drafts[model.path]?.summary == "New files" && model.drafts[model.path]?.details == "- Both")
+        #expect(model.history == .uncommitted)
+    }
+
     @Test func theBranchsChangesFollowItsCommits() async {
         let folder = RepoModelTests.Folder()
         let a = folder.repo("a", file: "one.txt")

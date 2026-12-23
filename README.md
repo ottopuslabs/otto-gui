@@ -45,8 +45,10 @@ brew install --cask ottopuslabs/tap/otto@0.1.1     # one specific version
 Or download `Otto-<version>.dmg` from [Releases](https://github.com/ottopuslabs/otto-gui/releases) and drag
 Otto to Applications; see **First launch** below.
 
-Otto checks GitHub for a newer release once a day: one request for the public release list, with only
-`User-Agent: Otto/<version>`. Turn it off in Settings ▸ Check for updates automatically.
+Otto looks for a newer release once a day: one request for `https://ottogui.app/releases.json`, with only
+`User-Agent: Otto/<version>`. It carries no identifier and nothing about you or your Mac; we count these
+requests to know roughly how many people use Otto and which versions. If the site can't be reached, and for
+release candidates, it asks GitHub's public release list the same way. Turn it off in Settings ▸ Check for updates automatically.
 
 Every version keeps its own release page and cask, so older versions stay installable.
 

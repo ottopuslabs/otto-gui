@@ -3058,12 +3058,12 @@
         }
       }
     },
-    "GitHub didn't answer. Check the connection and try again.": {
+    "Neither ottogui.app nor GitHub answered. Check the connection and try again.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "GitHub yanıt vermedi. Bağlantını kontrol edip tekrar dene."
+            "value": "Ne ottogui.app ne de GitHub yanıt verdi. Bağlantını kontrol edip tekrar dene."
           }
         }
       }
@@ -3871,12 +3871,12 @@
         }
       }
     },
-    "Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.": {
+    "Once a day Otto asks ottogui.app for the latest release, or GitHub when the site can't be reached. Only Otto's version is sent. Otto ▸ Check for Updates… works either way.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otto günde bir kez GitHub’dan son sürümü sorar. Başka bir şey gönderilmez. Otto ▸ Güncellemeleri Denetle… her durumda çalışır."
+            "value": "Otto günde bir kez ottogui.app’ten son sürümü sorar, siteye ulaşamazsa GitHub’a sorar. Yalnızca Otto’nun sürümü gönderilir. Otto ▸ Güncellemeleri Denetle… her durumda çalışır."
           }
         }
       }

@@ -16,6 +16,10 @@ User-visible changes per version. The release workflow uses the matching section
 - Open a pull request without leaving Otto: from the current branch, or a new one started from the branch you choose, with the files you check committed first. On GitHub and GitLab Otto uses your sign-in in their command line tools (`gh`, `glab`) and posts the suggestions you kept on their lines, from your account. On other sites, or without those tools, it pushes the branch and opens the site's page for the pull request. Signing as Otto Agent is a switch: with it, comments are headed Otto Agent and the commit names it as co-author ([#40](https://github.com/ottopuslabs/otto-gui/issues/40), [#43](https://github.com/ottopuslabs/otto-gui/issues/43))
 - Cancel a review or a pull request while it is under way. Nothing is pushed before you click, and until the push a cancelled or failed pull request leaves branch, index and files as they were. After it, Otto says what is on the remote and offers to delete the branch there, or to close the pull request ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
 
+### Changed
+
+- The daily update check asks ottogui.app first, and GitHub when the site can't be reached or for release candidates. It still sends only Otto's version, and tells us roughly how many people use Otto ([#30](https://github.com/ottopuslabs/otto-gui/issues/30))
+
 ### Fixed
 
 - When Claude can't answer, because its sign-in expired for example, the message says so instead of showing raw data

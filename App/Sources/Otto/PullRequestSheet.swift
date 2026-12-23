@@ -388,7 +388,7 @@ struct PullRequestSheet: View {
         }
     }
 
-    private func draft(_ paths: [String]) -> PullRequestDraft {
+    private func makeDraft(_ paths: [String]) -> PullRequestDraft {
         var fromBase = true, pick: String?
         if newBranch {
             if case .branch = source { fromBase = false }
@@ -400,7 +400,7 @@ struct PullRequestSheet: View {
 
     private func write() {
         guard let repo = model.repo, let agent = model.preferredAgent, let remote = setup?.remote else { return }
-        let (stop, draft) = (StopSignal(), draft(chosen))
+        let (stop, draft) = (StopSignal(), makeDraft(chosen))
         (writing, problem) = (stop, nil)
         Task.detached {
             let result = Result { try repo.writePullRequest(draft: draft, remote: remote, agent: agent, stop: stop) }
@@ -421,7 +421,7 @@ struct PullRequestSheet: View {
         guard let repo = model.repo, setup != nil else { return }
         let paths = chosen
         (working, problem, stop, stopping, submitted) = (true, nil, StopSignal(), false, files)
-        let draft = draft(paths)
+        let draft = makeDraft(paths)
         let (already, comments, agent, signed, stop) = (opened, kept.map(\.comment), agent, signed, stop)
         Task.detached {
             let result: Result<PullRequestOutcome, Error> = Result { try already.map { PullRequestOutcome.open(pullRequest: $0) } ?? repo.openPullRequest(draft: draft, stop: stop) }

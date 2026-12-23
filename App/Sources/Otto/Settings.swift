@@ -55,7 +55,7 @@ struct SettingsView: View {
                 }
                 Section("Updates") {
                     Toggle("Check for updates automatically", isOn: $autoUpdate)
-                    Text("Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.")
+                    Text("Once a day Otto asks ottogui.app for the latest release, or GitHub when the site can't be reached. Only Otto's version is sent. Otto ▸ Check for Updates… works either way.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Performance") {
