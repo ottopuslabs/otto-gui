@@ -101,7 +101,7 @@ struct CheckpointHeader: View {
             ScrollViewReader { scroll in
                 ScrollView { content }
                     .onChange(of: model.summaries[checkpoint.id]?.result == nil) { _, none in
-                        if !none { withAnimation { scroll.scrollTo("summary", anchor: .top) } }
+                        if !none { scroll.scrollTo("summary", anchor: .top) }
                     }
             }
         } else {

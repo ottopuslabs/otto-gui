@@ -81,6 +81,15 @@ struct SummaryBox: View {
     var body: some View {
         if let summary = session.result {
             VStack(alignment: .leading, spacing: 8) {
+                if outdated {
+                    HStack {
+                        Label("Files changed after this summary.", systemImage: "clock.arrow.circlepath").font(.callout).foregroundStyle(.secondary)
+                        Button("Summarize with AI", systemImage: "arrow.clockwise") { model.summarize() }.labelStyle(.iconOnly)
+                            .disabled(model.aiBlocker != nil || model.comparison?.files.isEmpty != false)
+                            .help(model.aiBlocker ?? String(localized: "Have an agent tell what changed since this checkpoint"))
+                    }
+                    .controlSize(.small)
+                }
                 if scrolls {
                     ViewThatFits(in: .vertical) {
                         content(summary)
@@ -99,11 +108,6 @@ struct SummaryBox: View {
                         Button("Use as Commit Message") { model.useAsCommitMessage(summary) }
                     }
                     .fixedSize()
-                    if outdated {
-                        Button("Summarize with AI", systemImage: "arrow.clockwise") { model.summarize() }.labelStyle(.iconOnly)
-                            .disabled(model.aiBlocker != nil || model.comparison?.files.isEmpty != false)
-                            .help(model.aiBlocker ?? String(localized: "Have an agent tell what changed since this checkpoint"))
-                    }
                     Button("Close Summary", systemImage: "xmark") { model.closeSummary(of: checkpoint) }.labelStyle(.iconOnly).help("Close the summary")
                 }
                 .controlSize(.small)
@@ -137,9 +141,6 @@ struct SummaryBox: View {
                 }
                 .buttonStyle(.plain)
                 .help(point.files.joined(separator: "\n"))
-            }
-            if outdated {
-                Label("Files changed after this summary.", systemImage: "clock.arrow.circlepath").foregroundStyle(.secondary)
             }
             if !summary.cut.isEmpty {
                 Label("\(summary.cut.count) files read only in part", systemImage: "scissors").foregroundStyle(.secondary)
