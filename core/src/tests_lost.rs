@@ -331,6 +331,13 @@ fn lost(files: &[Pair]) -> Vec<LostTest> {
     out
 }
 
+/// Whether `lost_tests` could find anything in a change of these files. Asks nobody, so it saves git's
+/// work on every refresh where no code changed.
+#[uniffi::export]
+pub fn may_lose_tests(paths: Vec<String>) -> bool {
+    paths.iter().any(|p| lang(p).is_some())
+}
+
 #[uniffi::export]
 impl RepoHandle {
     /// Tests a change deletes, takes out or switches off, in the order of the files. Empty when the

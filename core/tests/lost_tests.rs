@@ -89,3 +89,10 @@ fn moved_renamed_and_stricter_tests_are_fine() {
     assert!(lost(&repo, ChangeScope::Uncommitted).contains(&hit("test_cart.py", TestLoss::Removed, "test_empty")));
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn only_code_can_lose_tests() {
+    let may = |paths: &[&str]| otto_core::may_lose_tests(paths.iter().map(|p| p.to_string()).collect());
+    assert!(may(&["README.md", "src/a.rs"]));
+    assert!(!may(&["README.md", "notes.txt"]) && !may(&[]));
+}

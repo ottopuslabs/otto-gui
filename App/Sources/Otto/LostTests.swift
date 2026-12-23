@@ -1,6 +1,25 @@
 import OttoCore
 import SwiftUI
 
+extension RepoHandle {
+    /// The tests that a change of `files` loses. git is asked only when code changed that was there before.
+    func lostTests<T>(_ scope: ChangeScope, among files: [T], path: (T) -> String, kind: (T) -> ChangeKind) -> [LostTest] {
+        let before = files.filter { ![ChangeKind.added, .untracked].contains(kind($0)) }.map(path)
+        return mayLoseTests(paths: before) ? (try? lostTests(scope: scope)) ?? [] : []
+    }
+
+    func lostTests(_ scope: ChangeScope, among files: [FileChange]) -> [LostTest] {
+        lostTests(scope, among: files, path: \.path, kind: \.kind)
+    }
+
+    /// The uncommitted changes, those that lost tests first.
+    func statusWithLostTests() throws -> ([ChangeRow], [LostTest]) {
+        let rows = try status()
+        let lost = lostTests(.uncommitted, among: rows, path: \.path, kind: \.kind)
+        return (lost.leading(rows, path: \.path), lost)
+    }
+}
+
 extension [LostTest] {
     func of(_ path: String) -> [LostTest] { filter { $0.path == path } }
 
