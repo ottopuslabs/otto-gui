@@ -3,8 +3,10 @@
 //! so they are safe while an agent is working. Discard takes one automatically.
 
 use std::{
+    collections::HashSet,
     ffi::OsStr,
     fs,
+    io::ErrorKind,
     path::Path,
     process,
     sync::atomic::{AtomicU64, Ordering},
@@ -41,6 +43,8 @@ pub struct CheckpointChanges {
     pub tree: String,
     /// Changed since, committed or not, new files included.
     pub files: Vec<FileChange>,
+    /// The new files among them that git doesn't track: restoring leaves them unless told to delete them.
+    pub untracked: Vec<String>,
     /// Commits made since on the branch; 0 when another one is checked out.
     pub commits: u32,
     /// The branch the checkpoint was taken on, when another one is checked out now: the changes are
@@ -121,6 +125,38 @@ fn prune(workdir: &Path) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// Files in the working tree that git doesn't track, that `tree` (the working tree) has and checkpoint `id` doesn't.
+fn new_untracked(dir: &Path, id: &str, tree: &str) -> Result<Vec<String>, CoreError> {
+    let names = |filter: &str| git(dir, &["diff-tree", "-r", "-z", "--no-renames", "--name-only", filter, id, tree], &[]);
+    let added = names("--diff-filter=A")?;
+    if added.is_empty() {
+        return Ok(vec![]);
+    }
+    let others = git(dir, &["ls-files", "-z", "--others", "--exclude-standard"], &[])?;
+    let others: HashSet<&str> = others.split('\0').collect();
+    // Only the case of its name changed: on a Mac's disk that is the checkpoint's own file.
+    let gone: HashSet<String> = names("--diff-filter=D")?.split('\0').map(str::to_lowercase).collect();
+    Ok(added
+        .split('\0')
+        .filter(|p| !p.is_empty() && others.contains(p) && !gone.contains(&p.to_lowercase()))
+        .map(String::from)
+        .collect())
+}
+
+/// Deletes a file and the folders that leaves empty.
+fn delete(workdir: &Path, path: &str) -> std::io::Result<()> {
+    match fs::remove_file(workdir.join(path)) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    for folder in Path::new(path).ancestors().skip(1).filter(|p| !p.as_os_str().is_empty()) {
+        if fs::remove_dir(workdir.join(folder)).is_err() {
+            break; // not empty
+        }
+    }
+    Ok(())
+}
+
 #[uniffi::export]
 impl RepoHandle {
     /// Newest first.
@@ -143,6 +179,7 @@ impl RepoHandle {
         let dir = self.workdir_path()?;
         let tree = write_tree(&dir, &self.git_dir_path())?;
         let files = changes_between(&dir, &id, &tree)?;
+        let untracked = new_untracked(&dir, &id, &tree)?;
         let message = git(&dir, &["show", "-s", "--format=%b", &id], &[])?;
         let now = branch(&dir)?;
         let taken_on = message.lines().find_map(|l| l.strip_prefix(BRANCH)).map(str::trim).filter(|b| !b.is_empty() && *b != now);
@@ -155,7 +192,7 @@ impl RepoHandle {
             git(&dir, &["rev-list", "--count", &range], &[])?.trim().parse().unwrap_or(0)
         };
         let taken_on = taken_on.map(|b| b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
-        Ok(CheckpointChanges { tree, files, commits, taken_on })
+        Ok(CheckpointChanges { tree, files, untracked, commits, taken_on })
     }
 
     /// Diff of one file from `checkpoint_changes`, which also gave `tree`.
@@ -164,12 +201,24 @@ impl RepoHandle {
     }
 
     /// Makes the working tree match checkpoint `id` (the index is untouched). Undoable:
-    /// the current state is snapshotted first.
-    pub fn restore_checkpoint(&self, id: String) -> Result<(), CoreError> {
+    /// the current state is snapshotted first. New files git doesn't track stay, except those in
+    /// `delete`, which come from `CheckpointChanges.untracked`: only what the user was shown goes.
+    pub fn restore_checkpoint(&self, id: String, delete: Vec<String>) -> Result<(), CoreError> {
         let git_dir = self.git_dir_path();
+        let mut failed = vec![];
         self.mutate("Restore Checkpoint", |dir| {
             let before = snapshot(dir, &git_dir, "Before restoring checkpoint")?;
             git_write(dir, &["restore", &format!("--source={id}"), "--worktree", "--", "."], None)?;
+            if !delete.is_empty() {
+                // Asked again after the restore, which may have brought back a .gitignore: a file that was
+                // ignored when the checkpoint was taken isn't new.
+                let new = new_untracked(dir, &id, &before)?;
+                for path in new.iter().filter(|p| delete.contains(p)) {
+                    if let Err(e) = self::delete(dir, path) {
+                        failed.push(format!("{path}: {e}"));
+                    }
+                }
+            }
             let mut undo = vec![argv(&["restore", &format!("--source={before}"), "--worktree", "--", "."])];
             // Files the restore brought back that didn't exist before: untracked ones need `clean`.
             let added = git(dir, &["diff", "--name-only", "--no-renames", "--diff-filter=A", &before, &id], &[])?;
@@ -179,6 +228,8 @@ impl RepoHandle {
                 undo.push(clean);
             }
             Ok(undo)
-        })
+        })?;
+        // The restore itself is done and can be undone.
+        if failed.is_empty() { Ok(()) } else { Err(CoreError::Git { msg: format!("Couldn't delete {}", failed.join(", ")) }) }
     }
 }

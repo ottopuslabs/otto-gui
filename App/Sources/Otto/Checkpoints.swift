@@ -36,7 +36,8 @@ extension Checkpoint {
 struct CheckpointHeader: View {
     let model: RepoModel
     let checkpoint: Checkpoint
-    @State private var restoring = false
+    /// The new files as they were when asked: only those the question names are deleted.
+    @State private var restoring: [String]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -50,7 +51,7 @@ struct CheckpointHeader: View {
                 if let changes = model.comparison { summary(changes) }
             }
             HStack {
-                Button("Restore…") { restoring = true }
+                Button("Restore…") { restoring = model.comparison?.untracked ?? [] }
                     .help("Bring the files back to this checkpoint")
                     .disabled(model.comparison?.files.isEmpty ?? true)
                 Button("Done") { model.history = .uncommitted }
@@ -59,11 +60,32 @@ struct CheckpointHeader: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .confirmationDialog("Restore the files to \(checkpoint.label)?", isPresented: $restoring) {
-            Button("Restore", role: .destructive) { model.perform { [id = checkpoint.id] in try $0.restoreCheckpoint(id: id) } }
-        } message: {
-            Text("Files git tracks go back to what they were then; new files it doesn't track yet stay. Commits and staged changes are kept. ⌥⌘Z undoes it.")
+        .confirmationDialog("Restore the files to \(checkpoint.label)?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                            presenting: restoring) { new in
+            if new.isEmpty {
+                Button("Restore", role: .destructive) { restore() }
+            } else {
+                Button("Restore and Keep New Files") { restore() }
+                Button("Restore and Delete \(new.count) New Files", role: .destructive) { restore(delete: new) }
+            }
+        } message: { new in
+            if new.isEmpty {
+                Text("The files go back to what they were then. Commits and staged changes are kept. ⌥⌘Z undoes it.")
+            } else {
+                Text("The files go back to what they were then. Commits and staged changes are kept. ⌥⌘Z undoes it.\n\nAdded since, and not in git yet:\n\(names(new))")
+            }
         }
+    }
+
+    private func restore(delete: [String] = []) {
+        model.perform { [id = checkpoint.id] in try $0.restoreCheckpoint(id: id, delete: delete) }
+    }
+
+    /// One per line, the first few.
+    private func names(_ files: [String]) -> String {
+        let shown = files.count > 8 ? 7 : files.count
+        let more = files.count > shown ? [String(localized: "and \(files.count - shown) more")] : []
+        return (files.prefix(shown) + more).joined(separator: "\n")
     }
 
     @ViewBuilder private func summary(_ changes: CheckpointChanges) -> some View {

@@ -413,8 +413,14 @@ import Testing
         #expect(await until { model.commitFile?.path == "c.txt" && text() == ["more"] }) // the open file stays open
 
         // Restored: what git tracks is as it was, and undo brings the agent's work back.
-        model.perform { try $0.restoreCheckpoint(id: id) }
+        #expect(model.comparison?.untracked == ["c.txt"])
+        model.perform { try $0.restoreCheckpoint(id: id, delete: []) }
         #expect(await until { model.commitFiles.map(\.path) == ["c.txt"] })
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] })
+        // Or with the new files deleted.
+        model.perform { try $0.restoreCheckpoint(id: id, delete: ["c.txt"]) }
+        #expect(await until { model.comparison?.files.isEmpty == true })
         model.perform { _ = try $0.undo() }
         #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] })
 

@@ -558,6 +558,16 @@
         }
       }
     },
+    "and %lld more": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ve %lld tane daha"
+          }
+        }
+      }
+    },
     "And every pattern in a repository's .ottoignore.": {
       "localizations": {
         "tr": {
@@ -2054,16 +2064,6 @@
         }
       }
     },
-    "Files git tracks go back to what they were then; new files it doesn't track yet stay. Commits and staged changes are kept. ⌥⌘Z undoes it.": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git’in izlediği dosyalar o anki haline döner, henüz izlemediği yeni dosyalar kalır. Commit’lere ve stage’lenmiş değişikliklere dokunulmaz. ⌥⌘Z geri alır."
-          }
-        }
-      }
-    },
     "Filter Branches": {
       "localizations": {
         "tr": {
@@ -3404,6 +3404,56 @@
         }
       }
     },
+    "Restore and Delete %lld New Files": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restore and Delete %lld New File"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Restore and Delete %lld New Files"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geri Yükle ve %lld Yeni Dosyayı Sil"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geri Yükle ve %lld Yeni Dosyayı Sil"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Restore and Keep New Files": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle, Yeni Dosyalar Kalsın"
+          }
+        }
+      }
+    },
     "Restore File as of This Commit": {
       "localizations": {
         "tr": {
@@ -3980,6 +4030,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "The files go back to what they were then. Commits and staged changes are kept. ⌥⌘Z undoes it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalar o anki haline döner. Commit’lere ve stage’lenmiş değişikliklere dokunulmaz. ⌥⌘Z geri alır."
+          }
+        }
+      }
+    },
+    "The files go back to what they were then. Commits and staged changes are kept. ⌥⌘Z undoes it.\n\nAdded since, and not in git yet:\n%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalar o anki haline döner. Commit’lere ve stage’lenmiş değişikliklere dokunulmaz. ⌥⌘Z geri alır.\n\nO zamandan beri eklenen, henüz git’e girmemiş dosyalar:\n%@"
           }
         }
       }

@@ -111,8 +111,54 @@ fn ottos_own_checkpoints_are_told_apart() {
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     let mine = repo.create_checkpoint("mine".into()).unwrap();
     fs::write(tmp.join("a.txt"), "two\n").unwrap();
-    repo.restore_checkpoint(mine.id).unwrap();
+    repo.restore_checkpoint(mine.id, vec![]).unwrap();
     let list: Vec<_> = repo.checkpoints().unwrap().into_iter().map(|c| (c.label, c.automatic)).collect();
     assert_eq!(list, [("Before restoring checkpoint".to_string(), true), ("mine".to_string(), false)]);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn restoring_deletes_only_the_new_files_it_was_given() {
+    let tmp = fresh_repo("cp-delete");
+    fs::write(tmp.join(".gitignore"), "secret\n").unwrap();
+    git(&tmp, &["add", "."]);
+    commit_file(&tmp, "a.txt", "one\n", "init");
+    let write = |path: &str, text: &str| {
+        fs::create_dir_all(tmp.join(path).parent().unwrap()).unwrap();
+        fs::write(tmp.join(path), text).unwrap();
+    };
+    write("mine.txt", "mine\n"); // untracked before the checkpoint
+    write("Case.txt", "mine\n");
+    write("secret", "key\n"); // ignored then
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let cp = repo.create_checkpoint("cp".into()).unwrap();
+
+    write(".gitignore", "");
+    write("mine.txt", "agent\n");
+    write("new/deep/ö [1].txt", "agent\n");
+    write("kept.txt", "agent\n");
+    write("staged.txt", "agent\n");
+    git(&tmp, &["add", "staged.txt"]);
+    fs::rename(tmp.join("Case.txt"), tmp.join("case.txt")).unwrap();
+    let c = repo.checkpoint_changes(cp.id.clone()).unwrap();
+    assert_eq!(c.untracked, ["kept.txt", "new/deep/ö [1].txt", "secret"]);
+
+    // Everything but kept.txt, and names that aren't new are not taken at their word.
+    let read = |path: &str| fs::read_to_string(tmp.join(path)).ok();
+    write("later.txt", "after the question\n");
+    let ask = ["new/deep/ö [1].txt", "secret", "mine.txt", "a.txt", "../outside"].map(String::from).to_vec();
+    repo.restore_checkpoint(cp.id.clone(), ask).unwrap();
+    assert!(!tmp.join("new").exists(), "the file and its empty folders are gone");
+    assert_eq!(read("mine.txt").as_deref(), Some("mine\n"));
+    assert_eq!(read("a.txt").as_deref(), Some("one\n"));
+    assert_eq!(read("secret").as_deref(), Some("key\n"), "ignored when the checkpoint was taken");
+    assert!(read("kept.txt").is_some() && read("later.txt").is_some());
+    assert!(read("Case.txt").is_some());
+    assert!(read("staged.txt").is_none(), "git tracks it, so the restore itself removes it");
+
+    repo.undo().unwrap();
+    assert_eq!(read("new/deep/ö [1].txt").as_deref(), Some("agent\n"));
+    assert_eq!(read("mine.txt").as_deref(), Some("agent\n"));
+    assert!(read("staged.txt").is_some());
     fs::remove_dir_all(&tmp).unwrap();
 }

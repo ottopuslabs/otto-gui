@@ -205,7 +205,7 @@ fn checkpoint_restore_and_undo() {
     fs::remove_file(tmp.join("untracked.txt")).unwrap();
     fs::write(tmp.join("junk.txt"), "junk").unwrap();
 
-    repo.restore_checkpoint(cp.id).unwrap();
+    repo.restore_checkpoint(cp.id, vec![]).unwrap();
     assert_eq!(read("a.txt").as_deref(), Some("v2"));
     assert_eq!(read("untracked.txt").as_deref(), Some("keep me"));
     assert_eq!(read("junk.txt").as_deref(), Some("junk"), "files newer than the checkpoint are left alone");
