@@ -47,7 +47,7 @@ fn local_exists(dir: &Path, name: &str) -> bool {
 }
 
 /// The remotes, longest name first, so "origin/x" isn't taken for remote "origin" when a remote "origin/x" exists.
-fn remotes(dir: &Path) -> Result<Vec<String>, CoreError> {
+pub(crate) fn remotes(dir: &Path) -> Result<Vec<String>, CoreError> {
     let mut remotes: Vec<String> = git(dir, &["remote"], &[])?.lines().map(String::from).collect();
     remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
     Ok(remotes)

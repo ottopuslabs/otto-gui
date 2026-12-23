@@ -13,6 +13,8 @@ struct DetailPane: View {
     @AppStorage("filesWidth") private var filesWidth = 320.0
     @AppStorage("filesHeight") private var filesHeight = 230.0
     @State private var steps = DiffSteps()
+    /// The suggestion being edited.
+    @State private var editing: ReviewItem?
 
     var body: some View {
         let outer = wide ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
@@ -57,11 +59,14 @@ struct DetailPane: View {
                             StashHeader(model: model, stash: stash)
                         } else if let checkpoint = model.checkpoints.first(where: { model.history == .checkpoint($0.id) }) {
                             CheckpointHeader(model: model, checkpoint: checkpoint)
+                        } else if case let .branch(base) = model.history {
+                            BranchHeader(model: model, base: base)
                         } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                         Divider()
                         List(model.commitFiles, id: \.self,
                              selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
-                            FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
+                            FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed,
+                                    suggestions: model.suggestions(for: file.path).count)
                                 .contextMenu { fileMenu(file) }
                         }
                         .scrollContentBackground(.hidden)
@@ -79,8 +84,16 @@ struct DetailPane: View {
             } else {
                 SplitHandle(value: $filesWidth, axis: .horizontal, range: 240...560)
             }
-            diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
+            VStack(spacing: 0) {
+                if let review = model.reviews[model.history] {
+                    ReviewBar(model: model, review: review)
+                    Divider()
+                }
+                diff.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
         }
+        .sheet(item: $editing) { item in SuggestionEditor(item: item) { model.edit(item.id, $0) } }
         .background { StepKeys(step: step) } // also from the file list, and past files without a diff to show
     }
 
@@ -124,7 +137,9 @@ struct DetailPane: View {
         if model.history != .uncommitted {
             if let diff = model.commitDiff, let file = model.commitDiffFile, model.commitFile != nil {
                 DiffView(diff: diff, path: file.path, row: nil, id: id(of: file), steps: steps, openInEditor: { model.openInEditor(file.path) },
-                         onHunk: { _, _, _ in }, onFocus: { model.reading = true }, step: step)
+                         onHunk: { _, _, _ in }, suggestions: suggestions(for: file.path), onFocus: { model.reading = true }, step: step)
+            } else if case .branch = model.history, model.commitFiles.isEmpty {
+                ContentUnavailableView("No committed changes on this branch", systemImage: "checkmark.circle")
             } else if case .checkpoint = model.history {
                 if model.comparison?.files.isEmpty == true {
                     ContentUnavailableView("No changes since this checkpoint", systemImage: "checkmark.circle")
@@ -140,11 +155,22 @@ struct DetailPane: View {
             ConflictedFile(model: model, path: row.path)
         } else if let diff = model.diff, let row = model.diffRow, model.selected != nil {
             DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
-                     onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true }, step: step)
+                     onHunk: { model.applyHunk($0, lines: $1, action: $2) }, suggestions: suggestions(for: row.path),
+                     onFocus: { model.reading = true }, step: step)
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
             ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
+        }
+    }
+
+    private func suggestions(for path: String) -> Suggestions {
+        Suggestions(items: model.suggestions(for: path), revealed: model.revealed) { item, action in
+            switch action {
+            case .keep: model.keep(item.id)
+            case .edit: editing = item
+            case .dismiss: model.dismiss(item.id)
+            }
         }
     }
 
@@ -183,6 +209,7 @@ struct DetailPane: View {
                 // in sight or not, on each change to find its tag (80 ms per click with 600 files).
                 ForEach(rows, id: \.pick) { row in
                     FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed,
+                            suggestions: model.suggestions(for: row.path).count,
                             action: (staged ? String(localized: "Unstage") : String(localized: "Stage"), staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
                         .contextMenu {
                             // On a picked file the menu is for the whole selection, else for this file only.
@@ -231,6 +258,8 @@ struct FileRow: View {
     let kind: ChangeKind
     let added: UInt32?
     let removed: UInt32?
+    /// How many suggestions a review has for it.
+    var suggestions = 0
     /// Shown instead of the line counts while the pointer is over the row: (title, symbol, run).
     var action: (String, String, () -> Void)? // title is already localized
     @State private var hovering = false
@@ -252,6 +281,11 @@ struct FileRow: View {
             }
             .help(oldPath.map { "\($0) → \(path)" } ?? path)
             Spacer(minLength: 4)
+            if suggestions > 0 {
+                Label("\(suggestions)", systemImage: "text.bubble")
+                    .labelStyle(.titleAndIcon).font(.caption.monospacedDigit())
+                    .help("\(suggestions) suggestions")
+            }
             if hovering, let (title, symbol, run) = action {
                 Button(title, systemImage: symbol, action: run)
                     .labelStyle(.iconOnly)

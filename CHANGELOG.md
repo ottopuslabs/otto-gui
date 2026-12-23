@@ -8,6 +8,12 @@ User-visible changes per version. The release workflow uses the matching section
 
 - See what changed since a checkpoint: pick one in the toolbar's Checkpoints menu and Otto lists the files changed since, committed or not, with their diffs, and keeps the list up to date while an agent works. Restoring a checkpoint is now a button there and asks first, also whether to delete the files added since that git doesn't track yet; the ones Otto takes itself are under Automatic Checkpoints ([#41](https://github.com/ottopuslabs/otto-gui/issues/41))
 - Delete checkpoints: one with Delete where its changes are shown, several with Manage Checkpoints… in the same menu. ⌥⌘Z brings them back. The ones Otto takes itself are now deleted after 30 days and no longer push out yours, which stay until you delete them ([#41](https://github.com/ottopuslabs/otto-gui/issues/41))
+- Review with AI: the speech bubble in the toolbar has Claude or Codex review the uncommitted changes, a commit, or everything on the branch. Suggestions appear as cards under the lines they are about, with how serious they are and, for small fixes, the code; keep, edit or dismiss each. Files kept from AI are not sent and are named, and the review changes nothing in the repository ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- Open a pull request on GitHub without leaving Otto: from the current branch, or a new one started from the branch you choose, with the files you check committed first. The suggestions you kept are posted on their lines as one review from your account, each headed Otto Agent. It uses your sign-in in the GitHub CLI (`gh`); nothing is pushed before you click, and when a step before that fails, branch, index and files are as they were ([#40](https://github.com/ottopuslabs/otto-gui/issues/40), [#43](https://github.com/ottopuslabs/otto-gui/issues/43))
+
+### Fixed
+
+- When Claude can't answer, because its sign-in expired for example, the message says so instead of showing raw data
 
 ## 0.4.0
 

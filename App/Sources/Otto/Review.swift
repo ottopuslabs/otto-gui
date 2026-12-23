@@ -1,0 +1,373 @@
+import OttoCore
+import SwiftUI
+
+/// An agent's suggestion on a changed line, and what the user made of it.
+struct ReviewItem: Identifiable, Equatable {
+    enum State { case open, kept, posted }
+    let id = UUID()
+    var comment: ReviewComment
+    var state = State.open
+}
+
+/// One run of an agent over the changes shown.
+struct ReviewSession {
+    let id = UUID()
+    let agent: String
+    var running = true
+    var items: [ReviewItem] = []
+    /// Files the agent didn't get, and those it got in part.
+    var withheld: [String] = []
+    var cut: [String] = []
+}
+
+enum SuggestionAction { case keep, edit, dismiss }
+
+/// What a diff shows of a review.
+struct Suggestions {
+    var items: [ReviewItem] = []
+    var revealed: UUID?
+    var act: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
+}
+
+extension RepoModel {
+    /// What a review of the window's content would be of. Stashes and checkpoints have none.
+    var reviewTarget: ReviewTarget? {
+        switch history {
+        case .uncommitted: rows.isEmpty ? nil : .uncommitted
+        case let .commit(id): .commit(id: id)
+        case let .branch(base): commitFiles.isEmpty ? nil : .branch(base: base)
+        case .stash, .checkpoint: nil
+        }
+    }
+
+    var canReview: Bool { reviewTarget != nil && aiBlocker == nil && reviews[history]?.running != true }
+
+    func suggestions(for path: String) -> [ReviewItem] {
+        reviews[history]?.items.filter { $0.comment.path == path } ?? []
+    }
+
+    /// Has `agent` (the preferred one if nil) review what the window shows.
+    func review(with agent: AgentKind? = nil) {
+        guard let repo, let target = reviewTarget, reviews[history]?.running != true else { return }
+        if let why = aiBlocker { alert = why; return }
+        guard let agent = agent ?? preferredAgent else { return }
+        let (shown, before) = (history, reviews[history])
+        let session = ReviewSession(agent: agent.name)
+        reviews[shown] = session
+        Task.detached {
+            let result = Result { try repo.review(target: target, agent: agent) }
+            await MainActor.run {
+                // Stopped, or another repository is open.
+                guard self.isOpen(repo), self.reviews[shown]?.id == session.id else { return }
+                switch result {
+                case let .success(review):
+                    var done = session
+                    done.running = false
+                    done.items = review.comments.map { ReviewItem(comment: $0) }
+                    (done.withheld, done.cut) = (review.withheld, review.cut)
+                    self.reviews[shown] = done
+                case let .failure(e):
+                    self.reviews[shown] = before
+                    self.alert = e.message
+                }
+            }
+        }
+    }
+
+    private func change(_ id: UUID, _ edit: (inout ReviewItem) -> Void) {
+        guard let i = reviews[history]?.items.firstIndex(where: { $0.id == id }) else { return }
+        edit(&reviews[history]!.items[i])
+    }
+
+    /// Keeps a suggestion for the pull request, or takes that back.
+    func keep(_ id: UUID) { change(id) { $0.state = $0.state == .kept ? .open : .kept } }
+    func edit(_ id: UUID, _ comment: ReviewComment) { change(id) { ($0.comment, $0.state) = (comment, .kept) } }
+    func dismiss(_ id: UUID) { reviews[history]?.items.removeAll { $0.id == id } }
+    func keepAll() {
+        for item in reviews[history]?.items ?? [] where item.state == .open { keep(item.id) }
+    }
+
+    private var shownPaths: Set<String> { Set(history == .uncommitted ? rows.map(\.path) : commitFiles.map(\.path)) }
+
+    /// Suggestions for files that are no longer among the changes, committed meanwhile for example.
+    var strayed: Int { reviews[history]?.items.filter { !shownPaths.contains($0.comment.path) }.count ?? 0 }
+
+    /// Goes to the next (1) or previous (-1) suggestion, in whichever file it is.
+    func stepSuggestion(_ direction: Int) {
+        let paths = shownPaths
+        let items = reviews[history]?.items.filter { paths.contains($0.comment.path) } ?? []
+        guard !items.isEmpty else { return }
+        let next = items.firstIndex { $0.id == revealed }.map { ($0 + direction + items.count) % items.count } ?? (direction > 0 ? 0 : items.count - 1)
+        reading = true
+        let path = items[next].comment.path
+        if history == .uncommitted {
+            if selected?.path != path { selected = listed.first { $0.path == path } }
+        } else if commitFile?.path != path {
+            commitFile = commitFiles.first { $0.path == path }
+        }
+        revealed = items[next].id
+    }
+
+    /// Shows what the checked-out branch changed since it left the default one.
+    func showBranchChanges() {
+        guard let repo else { return }
+        Task.detached {
+            let base = try? repo.defaultBase()
+            await MainActor.run {
+                guard self.isOpen(repo) else { return }
+                if let base { self.history = .branch(base: base) } else { self.alert = String(localized: "There is no other branch to compare this one with.") }
+            }
+        }
+    }
+}
+
+/// The toolbar's menu: review what the window shows, or what the branch changed.
+struct ReviewMenu: View {
+    let model: RepoModel
+
+    var body: some View {
+        Menu("Review with AI", systemImage: "text.bubble") {
+            Button(title) { model.review() }
+                .disabled(!model.canReview)
+            Button("Show Changes on This Branch") { model.showBranchChanges() }
+            if model.agents.count > 1 {
+                Picker("Agent", selection: Binding(get: { model.preferredAgent?.name ?? "" }, set: { model.preferredAgentName = $0 })) {
+                    ForEach(model.agents, id: \.name) { Text(verbatim: $0.name).tag($0.name) }
+                }
+            }
+            Divider()
+            Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
+        }
+        .help(model.aiBlocker ?? String(localized: "Have an agent review these changes, or open a pull request"))
+    }
+
+    private var title: LocalizedStringKey {
+        switch model.history {
+        case .commit: "Review This Commit"
+        case .branch: "Review Changes on This Branch"
+        default: "Review Uncommitted Changes"
+        }
+    }
+}
+
+/// Above the files the branch changed.
+struct BranchHeader: View {
+    let model: RepoModel
+    let base: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Changes on \(model.branch)").font(.headline).textSelection(.enabled)
+                Text("Everything committed since it left the branch below.").font(.callout).foregroundStyle(.secondary)
+            }
+            Picker("Compared with", selection: Binding(get: { base }, set: { model.history = .branch(base: $0) })) {
+                ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
+            }
+            HStack {
+                Button("Review with AI") { model.review() }
+                    .disabled(!model.canReview)
+                    .help(model.aiBlocker ?? "")
+                Button("Done") { model.history = .uncommitted }.help("Back to the uncommitted changes (⌘1)")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var names: [String] {
+        let all = model.branches.map(\.name).filter { $0 != model.branch }
+        return all.contains(base) ? all : [base] + all
+    }
+}
+
+/// Above the diff while there is a review: how far it is, and what to do with all of it.
+struct ReviewBar: View {
+    let model: RepoModel
+    let review: ReviewSession
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            bar(short: false)
+            bar(short: true)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .frame(height: 38)
+    }
+
+    private func bar(short: Bool) -> some View {
+        HStack(spacing: 8) {
+            OttoMark().frame(width: 18, height: 18).accessibilityHidden(true)
+            if review.running {
+                ProgressView()
+                Text("\(review.agent) is reviewing…").lineLimit(1)
+                Spacer(minLength: 0)
+                Button("Stop") { model.reviews[model.history] = nil }.help("Drop this review")
+            } else {
+                status(short: short)
+                Spacer(minLength: 0)
+                if !review.items.isEmpty {
+                    ControlGroup {
+                        Button("Previous Suggestion", systemImage: "chevron.up") { model.stepSuggestion(-1) }.help("Previous suggestion")
+                        Button("Next Suggestion", systemImage: "chevron.down") { model.stepSuggestion(1) }.help("Next suggestion")
+                    }
+                    .labelStyle(.iconOnly).fixedSize()
+                    if !short {
+                        Button("Keep All") { model.keepAll() }.fixedSize()
+                            .disabled(!review.items.contains { $0.state == .open })
+                            .help("Keep every suggestion for the pull request")
+                        Button("Open Pull Request…") { model.openingPullRequest = true }.fixedSize().disabled(model.operation != nil)
+                    }
+                }
+                Button("Review Again", systemImage: "arrow.clockwise") { model.review() }
+                    .labelStyle(.iconOnly).help("Review again; replaces these suggestions")
+                    .disabled(!model.canReview)
+                Button("Close Review", systemImage: "xmark") { model.reviews[model.history] = nil }
+                    .labelStyle(.iconOnly).help("Close the review and drop its suggestions")
+            }
+        }
+    }
+
+    @ViewBuilder private func status(short: Bool) -> some View {
+        let kept = review.items.filter { $0.state == .kept }.count
+        HStack(spacing: 8) {
+            if review.items.isEmpty {
+                Text("\(review.agent) has no suggestions")
+            } else {
+                Text("\(review.items.count) suggestions").fontWeight(.medium)
+                if kept > 0 { Text("\(kept) kept").foregroundStyle(.secondary) }
+            }
+            if !review.withheld.isEmpty {
+                Label("\(review.withheld.count) files not sent", systemImage: "hand.raised")
+                    .foregroundStyle(.secondary)
+                    .help(String(localized: "Kept from AI by .ottoignore or Otto's own list:") + "\n" + review.withheld.joined(separator: "\n"))
+            }
+            if !review.cut.isEmpty {
+                Label("\(review.cut.count) files sent in part", systemImage: "scissors")
+                    .foregroundStyle(.secondary)
+                    .help(String(localized: "Too large to send whole:") + "\n" + review.cut.joined(separator: "\n"))
+            }
+            if !short, model.strayed > 0 { Text("\(model.strayed) in files no longer listed").foregroundStyle(.secondary) }
+        }
+        .font(.callout)
+        .lineLimit(1)
+    }
+}
+
+/// A suggestion as it appears under its line.
+struct SuggestionCard: View {
+    let item: ReviewItem
+    /// False when its line isn't in the diff it is shown with.
+    let placed: Bool
+    let act: (SuggestionAction) -> Void
+
+    var body: some View {
+        let c = item.comment
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(c.severity.name)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.ink(on: Color(nsColor: c.severity.tint)))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color(nsColor: c.severity.tint), in: Capsule())
+                Text(verbatim: c.title).fontWeight(.semibold).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            if !placed {
+                Text("For line \(Int(c.line)), which is not in this diff").font(.callout).foregroundStyle(.secondary)
+            }
+            if !c.body.isEmpty {
+                Text(verbatim: c.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            if let code = c.suggestion {
+                Text(verbatim: code)
+                    .font(Font(DiffMetrics.textFont))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityLabel(Text("Suggested code: \(code)"))
+            }
+            if item.state == .posted {
+                Label("Posted", systemImage: "checkmark").font(.callout).foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    if item.state == .kept {
+                        Button("Kept", systemImage: "checkmark") { act(.keep) }.buttonStyle(.ottoProminent).help("Don't keep it after all")
+                    } else {
+                        Button("Keep") { act(.keep) }.help("Post it with the pull request")
+                    }
+                    Button("Edit…") { act(.edit) }
+                    Button("Dismiss") { act(.dismiss) }
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: 760, alignment: .leading)
+        .background(Color(nsColor: .ottoPanel), in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)) }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tint(.ottoAccent)
+    }
+}
+
+extension Severity {
+    var name: String {
+        switch self {
+        case .high: String(localized: "High", comment: "Severity of a suggestion")
+        case .medium: String(localized: "Medium", comment: "Severity of a suggestion")
+        case .low: String(localized: "Low", comment: "Severity of a suggestion")
+        }
+    }
+
+    var tint: NSColor {
+        switch self { case .high: .Fill.red; case .medium: .Fill.orange; case .low: .systemGray }
+    }
+}
+
+/// Changes a suggestion's words or code. Saving keeps it.
+struct SuggestionEditor: View {
+    let item: ReviewItem
+    let save: (ReviewComment) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var text = ""
+    @State private var code = ""
+
+    var body: some View {
+        Form {
+            TextField("Title", text: $title)
+            Section("Explanation") { TextEditor(text: $text).font(.body).frame(minHeight: 80) }
+            if item.comment.suggestion != nil {
+                Section {
+                    TextEditor(text: $code).font(Font(DiffMetrics.textFont)).frame(minHeight: 80)
+                } header: {
+                    Text("Suggested code")
+                } footer: {
+                    Text("Leave it empty to post the comment without code.").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    var c = item.comment
+                    (c.title, c.body) = (title.trimmingCharacters(in: .whitespacesAndNewlines), text.trimmingCharacters(in: .whitespacesAndNewlines))
+                    if code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { (c.suggestion, c.original) = (nil, nil) } else { c.suggestion = code }
+                    save(c)
+                    dismiss()
+                }
+                .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .onAppear { (title, text, code) = (item.comment.title, item.comment.body, item.comment.suggestion ?? "") }
+    }
+}
