@@ -47,7 +47,7 @@ fn local_exists(dir: &Path, name: &str) -> bool {
 }
 
 /// The remotes, longest name first, so "origin/x" isn't taken for remote "origin" when a remote "origin/x" exists.
-fn remotes(dir: &Path) -> Result<Vec<String>, CoreError> {
+pub(crate) fn remotes(dir: &Path) -> Result<Vec<String>, CoreError> {
     let mut remotes: Vec<String> = git(dir, &["remote"], &[])?.lines().map(String::from).collect();
     remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
     Ok(remotes)
@@ -102,6 +102,11 @@ impl RemoteBranch {
     fn name(&self) -> String {
         format!("{}/{}", self.remote, self.branch)
     }
+}
+
+/// Deletes `branch` on `remote` if it is still at commit `id` there.
+pub(crate) fn delete_on_remote(dir: &Path, remote: &str, branch: &str, id: &str) -> Result<(), CoreError> {
+    RemoteBranch { remote: remote.into(), branch: branch.into(), id: id.into() }.delete(dir)
 }
 
 /// `git branch -m`, which takes the upstream setting along. Returns the command that undoes it.

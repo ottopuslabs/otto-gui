@@ -1,0 +1,141 @@
+import AppKit
+import OttoCore
+import SwiftUI
+import Testing
+@testable import Otto
+
+/// Reviews in the window, with a script for an agent.
+@MainActor @Suite(.serialized) struct ReviewTests {
+    private let base = RepoModelTests()
+
+    private func agent(_ folder: RepoModelTests.Folder, _ body: String) -> AgentKind {
+        let script = folder.url.appending(path: "agent.sh")
+        try! "#!/bin/sh\ncat > /dev/null\ncase \"$OTTO_SCHEMA\" in *confirmed*) echo '{\"confirmed\":[1,2]}'; exit;; esac\n\(body)\n".write(to: script, atomically: true, encoding: .utf8)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return .custom(command: script.path)
+    }
+
+    private func answer(_ comments: [(String, Int, String)]) -> String {
+        let list = comments.map { #"{"path":"\#($0.0)","line":\#($0.1),"start_line":\#($0.1),"side":"new","severity":"high","title":"\#($0.2)","body":"b","suggestion":""}"# }
+        return "cat <<'JSON'\n{\"comments\":[\(list.joined(separator: ","))]}\nJSON"
+    }
+
+    @Test func suggestionsAreKeptEditedAndDismissed() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.write("b.txt"); a.write("c.txt")
+        let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.rows.count == 2 })
+        model.review(with: agent(folder, answer([("b.txt", 1, "first"), ("c.txt", 1, "second")])))
+        #expect(model.reviews[.uncommitted]?.running == true)
+        #expect(await base.until { model.reviews[.uncommitted]?.running == false })
+        #expect(model.suggestions(for: "b.txt").map(\.comment.title) == ["first"])
+
+        model.stepSuggestion(-1)
+        #expect(model.selected?.path == "c.txt" && model.revealed == model.suggestions(for: "c.txt").first?.id)
+        model.stepSuggestion(1)
+        #expect(model.selected?.path == "b.txt", "goes round")
+
+        let first = model.suggestions(for: "b.txt")[0]
+        model.keep(first.id)
+        #expect(model.suggestions(for: "b.txt")[0].state == .kept)
+        model.keep(first.id)
+        #expect(model.suggestions(for: "b.txt")[0].state == .open)
+        var words = first.comment
+        words.title = "better words"
+        model.edit(first.id, words)
+        #expect(model.suggestions(for: "b.txt")[0].comment.title == "better words" && model.suggestions(for: "b.txt")[0].state == .kept)
+        model.dismiss(model.suggestions(for: "c.txt")[0].id)
+        #expect(model.reviews[.uncommitted]?.items.count == 1)
+
+        // Another repository has none of it.
+        model.open(folder.repo("other", file: "x.txt").path, remember: false)
+        #expect(model.reviews.isEmpty)
+    }
+
+    @Test func aFailedOrStoppedReviewLeavesWhatWasThere() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.write("b.txt")
+        let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.rows.count == 1 })
+        model.review(with: agent(folder, answer([("b.txt", 1, "first")])))
+        #expect(await base.until { model.reviews[.uncommitted]?.running == false })
+        model.review(with: agent(folder, "exit 1"))
+        #expect(await base.until { model.alert != nil })
+        #expect(model.suggestions(for: "b.txt").count == 1)
+
+        model.review(with: agent(folder, "sleep 1\n" + answer([("b.txt", 1, "late")])))
+        let running = model.reviews[.uncommitted]?.stop
+        model.closeReview()
+        #expect(running?.stopped() == true)
+        try? await Task.sleep(for: .seconds(2))
+        #expect(model.reviews[.uncommitted] == nil)
+    }
+
+    @Test func theBranchsChangesFollowItsCommits() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.git("switch", "-q", "-c", "work")
+        a.commit("two.txt")
+        let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.branch == "work" })
+        model.showBranchChanges()
+        #expect(await base.until { model.history == .branch(base: "main") && model.commitDiff != nil })
+        #expect(model.commitFiles.map(\.path) == ["two.txt"])
+        a.commit("a.txt")
+        model.refresh()
+        #expect(await base.until { model.commitFiles.map(\.path) == ["a.txt", "two.txt"] })
+        #expect(model.commitFile?.path == "two.txt", "the open file stays open")
+    }
+
+    @Test func cardsSitUnderTheirLineAndDontCutTheChange() throws {
+        func line(_ kind: LineKind, _ old: UInt32?, _ new: UInt32?, _ text: String) -> DiffLine {
+            DiffLine(kind: kind, oldLine: old, newLine: new, text: text, noEol: false, crlf: false, spans: [])
+        }
+        let lines = [line(.context, 1, 1, "a"), line(.added, nil, 2, "b"), line(.added, nil, 3, "c"), line(.context, 2, 4, "d")]
+        let split = [SplitRow(left: 0, right: 0), SplitRow(left: nil, right: 1), SplitRow(left: nil, right: 2), SplitRow(left: 3, right: 3)]
+        func item(_ n: UInt32, _ code: String) -> ReviewItem {
+            ReviewItem(comment: ReviewComment(path: "f", line: n, removed: false, code: code, severity: .high, title: "t", body: "", suggestion: nil, original: nil))
+        }
+        let table = DiffTable.Coordinator()
+        table.diff = FileDiff(binary: false, truncated: false, hunks: [Hunk(header: "@@", lines: lines, split: split)])
+        table.suggestions = [item(2, "b"), item(9, "gone")]
+        for isSplit in [false, true] {
+            table.split = isSplit
+            table.rebuild()
+            let cards = table.items.indices.filter { if case .suggestion = table.items[$0] { true } else { false } }
+            #expect(cards == [0, 4], "the one without a line on top, the other under line 2")
+            #expect(table.changes == [3..<6], "one change, card included")
+        }
+    }
+
+    @Test func aBranchNameComesFromTheTitle() {
+        #expect(PullRequestSheet.slug("Fix the login (again)!") == "fix-the-login-again")
+        #expect(PullRequestSheet.slug("Giriş ışığı: çöz") == "giris-isigi-coz")
+        #expect(PullRequestSheet.slug("  ") == "")
+    }
+
+    @Test func suggestionsAreCopiedAsMarkdown() {
+        func comment(_ title: String, _ code: String?) -> ReviewComment {
+            ReviewComment(path: "a.txt", line: 3, removed: false, code: "", severity: .low, title: title, body: "Why", suggestion: code, original: nil)
+        }
+        #expect(PullRequestSheet.markdown([comment("One", nil), comment("Two", "x\ny")]) == "**`a.txt`:3 One**\n\nWhy\n\n**`a.txt`:3 Two**\n\nWhy\n\n    x\n    y")
+    }
+
+    /// The card and the bar draw at a usable size in a narrow pane.
+    @Test func cardsGrowWithTheirText() {
+        func height(_ body: String, _ width: CGFloat) -> CGFloat {
+            let c = ReviewComment(path: "f", line: 1, removed: false, code: "", severity: .low, title: "Title", body: body, suggestion: nil, original: nil)
+            return NSHostingController(rootView: SuggestionCard(item: ReviewItem(comment: c), placed: true) { _ in }).sizeThatFits(in: CGSize(width: width, height: 10_000)).height
+        }
+        let long = String(repeating: "some words ", count: 40)
+        #expect(height(long, 300) > height(long, 700) && height(long, 700) > height("", 700))
+    }
+}

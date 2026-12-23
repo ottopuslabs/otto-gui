@@ -56,6 +56,8 @@ struct Controls: ToolbarContent {
             .disabled(model.repo == nil || model.busy != nil)
         }
         if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
+        ToolbarItem(placement: .primaryAction) { ReviewMenu(model: model).menuIndicator(.hidden).disabled(model.repo == nil) }
+        if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
         ToolbarItemGroup(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])

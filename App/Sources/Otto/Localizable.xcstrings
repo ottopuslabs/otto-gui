@@ -65,6 +65,26 @@
         }
       }
     },
+    "%@ is on %@ already. No pull request was opened. Delete the branch there, or leave it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ artık %2$@ üzerinde. Pull request açılmadı. Oradaki branch’i silebilir ya da bırakabilirsin."
+          }
+        }
+      }
+    },
+    "%@ is pushed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ push’landı"
+          }
+        }
+      }
+    },
     "%@ is resolved": {
       "localizations": {
         "tr": {
@@ -85,6 +105,16 @@
         }
       },
       "shouldTranslate": false
+    },
+    "%@/%@ is deleted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@/%2$@ silindi"
+          }
+        }
+      }
     },
     "%lld": {
       "shouldTranslate": false
@@ -229,6 +259,46 @@
         }
       }
     },
+    "%lld suggestions posted.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld suggestion posted."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld suggestions posted."
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld öneri yazıldı."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld öneri yazıldı."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "+ Add Repository…": {
       "localizations": {
         "tr": {
@@ -245,12 +315,262 @@
     "+%u": {
       "shouldTranslate": false
     },
+    "%@ has no suggestions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bir öneride bulunmadı"
+          }
+        }
+      }
+    },
+    "%@ is reviewing…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ inceliyor…"
+          }
+        }
+      }
+    },
+    "%lld files not sent": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file not sent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files not sent"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosya gönderilmedi"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosya gönderilmedi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files sent in part": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file sent in part"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files sent in part"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyanın bir kısmı gönderildi"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyanın bir kısmı gönderildi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld in files no longer listed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tanesi artık listede olmayan dosyalarda"
+          }
+        }
+      }
+    },
+    "%lld kept": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld saklandı"
+          }
+        }
+      }
+    },
+    "%lld kept suggestions are posted as comments.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kept suggestion is posted as a comment."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kept suggestions are posted as comments."
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sakladığın %lld öneri yorum olarak yazılır."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sakladığın %lld öneri yorum olarak yazılır."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of them are in the review's text: their line is not part of the pull request.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld of them is in the review's text: its line is not part of the pull request."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld of them are in the review's text: their line is not part of the pull request."
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tanesi review’un metninde: satırı pull request’in parçası değil."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tanesi review’un metninde: satırı pull request’in parçası değil."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld suggestions": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld suggestion"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld suggestions"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld öneri"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld öneri"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A checkpoint is taken first, and ⌥⌘Z brings the changes back.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Önce bir checkpoint alınır, ⌥⌘Z değişiklikleri geri getirir."
+          }
+        }
+      }
+    },
+    "A pull request needs two branches: choose a new branch, or another one to merge into.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request için iki branch gerekir: yeni bir branch ya da başka bir hedef seç."
           }
         }
       }
@@ -281,6 +601,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mesaja “(cherry picked from commit …)” satırını ekler"
+          }
+        }
+      }
+    },
+    "After the push, the page for a new pull request opens in your browser. To have Otto open it and post suggestions, install the GitHub CLI and run `gh auth login`.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push’tan sonra yeni pull request sayfası tarayıcında açılır. Otto’nun açıp önerileri yazması için GitHub CLI’ı kur ve `gh auth login` çalıştır."
+          }
+        }
+      }
+    },
+    "After the push, the page for a new pull request opens in your browser. To have Otto open it and post suggestions, install the GitLab CLI and run `glab auth login`.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push’tan sonra yeni pull request sayfası tarayıcında açılır. Otto’nun açıp önerileri yazması için GitLab CLI’ı kur ve `glab auth login` çalıştır."
+          }
+        }
+      }
+    },
+    "After the push, the site's page opens in your browser and you open the pull request there.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push’tan sonra sitenin sayfası tarayıcında açılır, pull request’i orada açarsın."
+          }
+        }
+      }
+    },
+    "Agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajan"
           }
         }
       }
@@ -808,6 +1168,16 @@
         }
       }
     },
+    "Branch name": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch adı"
+          }
+        }
+      }
+    },
     "Branches in the history: %@ (⌥⌘1, ⌥⌘2, ⌥⌘3)": {
       "localizations": {
         "tr": {
@@ -848,6 +1218,16 @@
         }
       }
     },
+    "Can't open a pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request açılamıyor"
+          }
+        }
+      }
+    },
     "Can't read repository": {
       "localizations": {
         "tr": {
@@ -874,6 +1254,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "İptal"
+          }
+        }
+      }
+    },
+    "Changes on %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’indeki değişiklikler"
           }
         }
       }
@@ -1161,6 +1551,66 @@
         }
       }
     },
+    "Close and Delete %@/%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapat ve %1$@/%2$@ Branch’ini Sil"
+          }
+        }
+      }
+    },
+    "Close Pull Request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request’i Kapat"
+          }
+        }
+      }
+    },
+    "Close pull request #%@?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%@ numaralı pull request kapatılsın mı?"
+          }
+        }
+      }
+    },
+    "Close Pull Request…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request’i Kapat…"
+          }
+        }
+      }
+    },
+    "Close Review": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İncelemeyi Kapat"
+          }
+        }
+      }
+    },
+    "Close the review and drop its suggestions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İncelemeyi kapat, önerileri sil"
+          }
+        }
+      }
+    },
     "Codex": {
       "shouldTranslate": false
     },
@@ -1190,6 +1640,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daraltılmış"
+          }
+        }
+      }
+    },
+    "Comments come from your account, each headed “Otto Agent”, and the commit names it as co-author.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorumlar senin hesabından, “Otto Agent” başlığıyla yazılır; commit’te ortak yazar olarak adı geçer."
           }
         }
       }
@@ -1304,12 +1764,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.": {
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md. Suggestions leave your Mac only when you open a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
           }
         }
       }
@@ -1384,6 +1844,16 @@
         }
       }
     },
+    "Compared with": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karşılaştırılan"
+          }
+        }
+      }
+    },
     "Conflict %lld of %lld": {
       "localizations": {
         "tr": {
@@ -1400,6 +1870,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conflict’ler"
+          }
+        }
+      }
+    },
+    "Contains every commit the branch has and %@ doesn't.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch’te olup %@ içinde olmayan bütün commit’leri içerir."
           }
         }
       }
@@ -1470,6 +1950,176 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commit id’sinin tamamını kopyala"
+          }
+        }
+      }
+    },
+    "core.no_common_commit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This branch and %@ have no commit in common"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch ile %@ arasında ortak commit yok"
+          }
+        }
+      }
+    },
+    "core.nothing_to_review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no text changes to review"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İncelenecek metin değişikliği yok"
+          }
+        }
+      }
+    },
+    "core.pr_detached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No branch is checked out. Choose a new branch for the pull request."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout’ta bir branch yok. Pull request için yeni branch seç."
+          }
+        }
+      }
+    },
+    "core.pr_empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ has no commits that %2$@ doesn't have"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ branch’inde %2$@ içinde olmayan commit yok"
+          }
+        }
+      }
+    },
+    "core.pr_not_opened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ was pushed, but the pull request was not opened: %2$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ push’landı ama pull request açılamadı: %2$@"
+          }
+        }
+      }
+    },
+    "core.pr_same_branch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pull request can't go from %@ to itself. Choose a new branch, or another base."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request %@ branch’inden kendisine açılamaz. Yeni branch ya da başka hedef seç."
+          }
+        }
+      }
+    },
+    "core.pr_unsure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped, and everything here is as before. %1$@ can't be reached, so check there whether %2$@ arrived."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durduruldu, buradaki her şey önceki halinde. %1$@ yanıt vermiyor; %2$@ oraya ulaştı mı, sitesinden bak."
+          }
+        }
+      }
+    },
+    "core.pr_untitled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give the pull request a title"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’e bir başlık ver"
+          }
+        }
+      }
+    },
+    "core.review_unusable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's answer was not a review. Try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajanın yanıtı bir inceleme değildi. Tekrar dene."
+          }
+        }
+      }
+    },
+    "core.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped. Everything is as before."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durduruldu. Her şey önceki halinde."
           }
         }
       }
@@ -1574,6 +2224,16 @@
         }
       }
     },
+    "Current branch: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulunduğun branch: %@"
+          }
+        }
+      }
+    },
     "Date": {
       "localizations": {
         "tr": {
@@ -1630,6 +2290,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%2$@ üzerindeki %1$@ silinsin mi?"
+          }
+        }
+      }
+    },
+    "Delete %@/%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@/%2$@ Branch’ini Sil"
           }
         }
       }
@@ -1914,6 +2584,26 @@
         }
       }
     },
+    "Dismiss": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldır"
+          }
+        }
+      }
+    },
+    "Don't keep it after all": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saklamaktan vazgeç"
+          }
+        }
+      }
+    },
     "Done": {
       "localizations": {
         "tr": {
@@ -1930,6 +2620,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "İndir"
+          }
+        }
+      }
+    },
+    "Drop this review": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu incelemeyi bırak"
           }
         }
       }
@@ -1954,6 +2654,16 @@
         }
       }
     },
+    "Edit…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düzenle…"
+          }
+        }
+      }
+    },
     "Email": {
       "localizations": {
         "tr": {
@@ -1970,6 +2680,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sonucu boşalt ve bu conflict’i yeniden açık say"
+          }
+        }
+      }
+    },
+    "Everything committed since it left the branch below.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aşağıdaki branch’ten ayrıldığından beri commit’lenen her şey."
+          }
+        }
+      }
+    },
+    "Everything is in your name only; nothing mentions Otto.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her şey yalnızca senin adınla gider; Otto’nun adı geçmez."
           }
         }
       }
@@ -2034,6 +2764,16 @@
         }
       }
     },
+    "Explanation": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açıklama"
+          }
+        }
+      }
+    },
     "Fetch": {
       "localizations": {
         "tr": {
@@ -2094,6 +2834,16 @@
         }
       }
     },
+    "For line %lld, which is not in this diff": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld. satır için; bu satır bu diff’te yok"
+          }
+        }
+      }
+    },
     "Force Delete (unmerged)": {
       "localizations": {
         "tr": {
@@ -2120,6 +2870,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zorla Kaldır (değişikliklerini atar)"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaynak"
           }
         }
       }
@@ -2180,6 +2940,27 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub yanıt vermedi. Bağlantını kontrol edip tekrar dene."
+          }
+        }
+      }
+    },
+    "Have an agent review these changes, or open a pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu değişiklikleri bir ajana incelet ya da pull request aç"
+          }
+        }
+      }
+    },
+    "High": {
+      "comment": "Severity of a suggestion",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüksek"
           }
         }
       }
@@ -2264,6 +3045,16 @@
         }
       }
     },
+    "Into": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedef"
+          }
+        }
+      }
+    },
     "It is deleted for everybody who uses %@. ⌥⌘Z can't undo this.": {
       "localizations": {
         "tr": {
@@ -2274,12 +3065,52 @@
         }
       }
     },
+    "It is not merged. It stays on the site as closed, with its comments. Your branch and commits here stay too.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge edilmez. Yorumlarıyla birlikte sitede kapalı olarak kalır. Buradaki branch’in ve commit’lerin de kalır."
+          }
+        }
+      }
+    },
     "It lies in the repository %@. Creating one here leaves your files as they are; they show up as changes to commit.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Bu klasör %@ reposunun içinde. Burada oluşturmak dosyalarına dokunmaz; commit’lenecek değişiklik olarak görünürler."
+          }
+        }
+      }
+    },
+    "It was open before Otto could stop. No suggestions were posted, or only some of them.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto duramadan açılmıştı. Öneriler yazılmadı ya da yalnızca bir kısmı yazıldı."
+          }
+        }
+      }
+    },
+    "Keep": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sakla"
+          }
+        }
+      }
+    },
+    "Keep All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Sakla"
           }
         }
       }
@@ -2304,6 +3135,16 @@
         }
       }
     },
+    "Keep every suggestion for the pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bütün önerileri pull request için sakla"
+          }
+        }
+      }
+    },
     "Keep large histories fast": {
       "localizations": {
         "tr": {
@@ -2324,6 +3165,26 @@
         }
       }
     },
+    "Kept": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saklandı"
+          }
+        }
+      }
+    },
+    "Kept from AI by .ottoignore or Otto's own list:": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI’a kapalı (.ottoignore ya da Otto’nun kendi listesi):"
+          }
+        }
+      }
+    },
     "Later": {
       "localizations": {
         "tr": {
@@ -2340,6 +3201,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yerleşim"
+          }
+        }
+      }
+    },
+    "Leave it empty to post the comment without code.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorumu kodsuz yazmak için boş bırak."
           }
         }
       }
@@ -2404,6 +3275,27 @@
         }
       }
     },
+    "Looking at the remote…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote’a bakılıyor…"
+          }
+        }
+      }
+    },
+    "Low": {
+      "comment": "Severity of a suggestion",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düşük"
+          }
+        }
+      }
+    },
     "Make me the author": {
       "localizations": {
         "tr": {
@@ -2430,6 +3322,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Çözüldü Say"
+          }
+        }
+      }
+    },
+    "Medium": {
+      "comment": "Severity of a suggestion",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orta"
           }
         }
       }
@@ -2524,6 +3427,16 @@
         }
       }
     },
+    "New branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni branch"
+          }
+        }
+      }
+    },
     "New Branch Here…": {
       "localizations": {
         "tr": {
@@ -2604,6 +3517,26 @@
         }
       }
     },
+    "Next Suggestion": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki Öneri"
+          }
+        }
+      }
+    },
+    "Next suggestion": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki öneri"
+          }
+        }
+      }
+    },
     "No branches match": {
       "localizations": {
         "tr": {
@@ -2630,6 +3563,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checkpoint yok"
+          }
+        }
+      }
+    },
+    "No committed changes on this branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch’te commit’lenmiş değişiklik yok"
           }
         }
       }
@@ -2690,6 +3633,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Henüz ad yok"
+          }
+        }
+      }
+    },
+    "No suggestions are posted: you kept none.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneri yazılmaz: hiçbirini saklamadın."
           }
         }
       }
@@ -2854,6 +3807,56 @@
         }
       }
     },
+    "Open Page Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sayfayı Yeniden Aç"
+          }
+        }
+      }
+    },
+    "Open Pull Request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request Aç"
+          }
+        }
+      }
+    },
+    "Open Pull Request…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request Aç…"
+          }
+        }
+      }
+    },
+    "Open the pull request on the page in your browser.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’i tarayıcındaki sayfada aç."
+          }
+        }
+      }
+    },
+    "Open the pull request on the site of your remote.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’i remote’unun sitesinde aç."
+          }
+        }
+      }
+    },
     "Open “%@”": {
       "localizations": {
         "tr": {
@@ -3014,6 +4017,36 @@
         }
       }
     },
+    "Post it with the pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request ile birlikte yaz"
+          }
+        }
+      }
+    },
+    "Post Suggestions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerileri Yaz"
+          }
+        }
+      }
+    },
+    "Posted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazıldı"
+          }
+        }
+      }
+    },
     "Prepare AI proposals for every conflicted file; review each file, then Resolve File": {
       "localizations": {
         "tr": {
@@ -3064,6 +4097,26 @@
         }
       }
     },
+    "Previous Suggestion": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki Öneri"
+          }
+        }
+      }
+    },
+    "Previous suggestion": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki öneri"
+          }
+        }
+      }
+    },
     "Privacy": {
       "localizations": {
         "tr": {
@@ -3090,6 +4143,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull"
+          }
+        }
+      }
+    },
+    "Pull request #%@ is already open for this branch and gets the changes.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch için #%@ numaralı pull request zaten açık; değişiklikler ona eklenir."
+          }
+        }
+      }
+    },
+    "Pull request #%@ is closed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%@ numaralı pull request kapatıldı"
+          }
+        }
+      }
+    },
+    "Pull request #%@ is open": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%@ numaralı pull request açık"
           }
         }
       }
@@ -3130,6 +4213,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Push"
+          }
+        }
+      }
+    },
+    "Push and Open Page": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push’la ve Sayfayı Aç"
           }
         }
       }
@@ -3544,6 +4637,66 @@
         }
       }
     },
+    "Review Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden İncele"
+          }
+        }
+      }
+    },
+    "Review again; replaces these suggestions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden incele; bu önerilerin yerini alır"
+          }
+        }
+      }
+    },
+    "Review Changes on This Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Branch’teki Değişiklikleri İncele"
+          }
+        }
+      }
+    },
+    "Review This Commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Commit’i İncele"
+          }
+        }
+      }
+    },
+    "Review Uncommitted Changes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenmemiş Değişiklikleri İncele"
+          }
+        }
+      }
+    },
+    "Review with AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI ile İncele"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "tr": {
@@ -3624,6 +4777,16 @@
         }
       }
     },
+    "Show Changes on This Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Branch’teki Değişiklikleri Göster"
+          }
+        }
+      }
+    },
     "Show changes since": {
       "localizations": {
         "tr": {
@@ -3670,6 +4833,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diff okurken geçmişi küçült"
+          }
+        }
+      }
+    },
+    "Sign as Otto Agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto Agent olarak imzala"
           }
         }
       }
@@ -3844,6 +5017,26 @@
         }
       }
     },
+    "Starts at the last commit of the current branch. You are on the new branch afterwards.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulunduğun branch’in son commit’inden başlar. Sonrasında yeni branch’te olursun."
+          }
+        }
+      }
+    },
+    "Starts from %@/%@. You are on the new branch afterwards, with your uncommitted changes.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@/%2$@ branch’inden başlar. Sonrasında commit’lenmemiş değişikliklerinle yeni branch’te olursun."
+          }
+        }
+      }
+    },
     "Stash": {
       "localizations": {
         "tr": {
@@ -3934,6 +5127,46 @@
         }
       }
     },
+    "Stop": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durdur"
+          }
+        }
+      }
+    },
+    "Stop; what isn't pushed yet is undone": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durdur; henüz push’lanmayanlar geri alınır"
+          }
+        }
+      }
+    },
+    "Stopped after the push": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push’tan sonra durduruldu"
+          }
+        }
+      }
+    },
+    "Stopping…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durduruluyor…"
+          }
+        }
+      }
+    },
     "Suggest a message for the staged changes with %@ (⌥⌘G)": {
       "localizations": {
         "tr": {
@@ -3950,6 +5183,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ile Öner"
+          }
+        }
+      }
+    },
+    "Suggested code": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen kod"
+          }
+        }
+      }
+    },
+    "Suggestions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneriler"
+          }
+        }
+      }
+    },
+    "Suggested code: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen kod: %@"
+          }
+        }
+      }
+    },
+    "Suggestions can't be posted this way. You can copy them after the push.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneriler bu yolla yazılamaz. Push’tan sonra kopyalayabilirsin."
           }
         }
       }
@@ -4124,12 +5397,42 @@
         }
       }
     },
+    "The pull request is open, but the suggestions were not posted: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request açıldı ama öneriler yazılamadı: %@"
+          }
+        }
+      }
+    },
+    "The title is also the message of the commit.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlık aynı zamanda commit mesajıdır."
+          }
+        }
+      }
+    },
     "The upstream branch was deleted": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Upstream branch silindi"
+          }
+        }
+      }
+    },
+    "There is no other branch to compare this one with.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch’le karşılaştırılacak başka bir branch yok."
           }
         }
       }
@@ -4154,12 +5457,42 @@
         }
       }
     },
+    "Title": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlık"
+          }
+        }
+      }
+    },
+    "Too large to send whole:": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamı gönderilemeyecek kadar büyük:"
+          }
+        }
+      }
+    },
     "Turn AI off for a repository: Repository ▸ Allow AI in This Repository.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "AI’yı bir repo için kapat: Repo ▸ Bu Repoda AI’ya İzin Ver."
+          }
+        }
+      }
+    },
+    "Update Pull Request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request’i Güncelle"
           }
         }
       }
@@ -4427,6 +5760,16 @@
         }
       }
     },
+    "View in Browser": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarayıcıda Gör"
+          }
+        }
+      }
+    },
     "Welcome to Otto": {
       "localizations": {
         "tr": {
@@ -4487,6 +5830,16 @@
         }
       }
     },
+    "Whole files, as they are now. Files kept from AI start unchecked: they may be private.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalar şu anki halleriyle, bütün olarak. AI’a kapalı dosyalar işaretsiz gelir: gizli olabilirler."
+          }
+        }
+      }
+    },
     "Working tree": {
       "localizations": {
         "tr": {
@@ -4503,6 +5856,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Çalışma dizini temiz"
+          }
+        }
+      }
+    },
+    "Working…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışıyor…"
           }
         }
       }
@@ -5105,6 +6468,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "kısaltıldı"
+          }
+        }
+      }
+    },
+    "Your branch and commits here are as they were.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buradaki branch’in ve commit’lerin olduğu gibi duruyor."
+          }
+        }
+      }
+    },
+    "Your commits are on %@/%@ already. Nothing else was done.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lerin artık %1$@/%2$@ üzerinde. Başka bir şey yapılmadı."
           }
         }
       }

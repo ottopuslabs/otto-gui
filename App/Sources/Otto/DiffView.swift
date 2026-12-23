@@ -14,6 +14,7 @@ struct DiffView: View {
     let steps: DiffSteps
     var openInEditor: (() -> Void)?
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
+    var suggestions = Suggestions()
 
     /// "auto" picks Split when the pane is wide enough for two readable columns.
     @AppStorage("diffLayout") private var layout = "auto"
@@ -35,7 +36,7 @@ struct DiffView: View {
                 Divider()
                 // The table stays also without lines: it has the keyboard, and ↑ and ↓ go on to the next file.
                 DiffTable(diff: diff, id: id, steps: steps, syntax: Syntax(path: path), actions: actions, split: split, wrap: wrap,
-                          onHunk: onHunk, onFocus: onFocus, step: step)
+                          onHunk: onHunk, suggestions: suggestions, onFocus: onFocus, step: step)
                     .overlay {
                         if diff.binary {
                             ContentUnavailableView("Binary file", systemImage: "doc.zipper")
@@ -159,6 +160,7 @@ struct DiffTable: NSViewRepresentable {
     let split: Bool
     let wrap: Bool
     let onHunk: (Hunk, [UInt32]?, HunkAction) -> Void
+    var suggestions = Suggestions()
     var onFocus: () -> Void = {}
     let step: (Int) -> Void
 
@@ -195,10 +197,12 @@ struct DiffTable: NSViewRepresentable {
         c.syntax = syntax
         (c.table as? FocusTable)?.onFocus = onFocus
         (c.table as? FocusTable)?.onStep = step
+        c.onSuggestion = suggestions.act
         steps.table = c
-        guard c.id != id || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
+        defer { c.reveal(suggestions.revealed) }
+        guard c.id != id || c.suggestions != suggestions.items || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
         let newFile = c.id != id
-        (c.id, c.diff, c.split, c.wrap, c.actions) = (id, diff, split, wrap, actions)
+        (c.id, c.diff, c.split, c.wrap, c.actions, c.suggestions) = (id, diff, split, wrap, actions, suggestions.items)
         c.rebuild()
         // The table always fits the pane: sideways scrolling moves only the code (see shift(by:)),
         // so the line numbers stay put and both sides of a split move together.
@@ -217,7 +221,11 @@ struct DiffTable: NSViewRepresentable {
     }
 
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-        enum Item { case header(Int), line(Int, Int), pair(Int, SplitRow), note(String) }
+        enum Item {
+            case header(Int), line(Int, Int), pair(Int, SplitRow), note(String)
+            /// A suggestion under its line, or above everything when its line isn't there.
+            case suggestion(ReviewItem, placed: Bool)
+        }
 
         var id = ""
         var diff: FileDiff?
@@ -229,6 +237,12 @@ struct DiffTable: NSViewRepresentable {
         var wrap = false
         var actions: [HunkAction] = []
         var onHunk: (Hunk, [UInt32]?, HunkAction) -> Void = { _, _, _ in }
+        var suggestions: [ReviewItem] = []
+        var onSuggestion: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
+        private var revealed: UUID?
+        /// Heights of the cards at `cardWidth`.
+        private var cardHeights: [UUID: CGFloat] = [:]
+        private var cardWidth: CGFloat = 0
         weak var table: NSTableView?
         private(set) var items: [Item] = []
         private(set) var metrics = DiffMetrics(digits: 3)
@@ -243,13 +257,24 @@ struct DiffTable: NSViewRepresentable {
             guard let diff else { return }
             items = []
             picked = [:]
+            cardHeights = [:]
+            // Not for every diff: this hands all its lines to the core.
+            let places = suggestions.isEmpty ? [] : placeComments(diff: diff, comments: suggestions.map(\.comment))
+            var under: [CommentPlace: [ReviewItem]] = [:]
+            for (s, place) in zip(suggestions, places) {
+                if let place { under[place, default: []].append(s) } else { items.append(.suggestion(s, placed: false)) }
+            }
+            func cards(_ h: Int, _ i: UInt32?) -> [Item] {
+                guard !under.isEmpty, let i else { return [] }
+                return (under[CommentPlace(hunk: UInt32(h), line: i)] ?? []).map { .suggestion($0, placed: true) }
+            }
             var longest = 0, biggest: UInt32 = 0
             for (h, hunk) in diff.hunks.enumerated() {
                 items.append(.header(h))
                 if split {
-                    items += hunk.split.map { .pair(h, $0) }
+                    for r in hunk.split { items += [.pair(h, r)] + cards(h, r.left) + (r.right == r.left ? [] : cards(h, r.right)) }
                 } else {
-                    items += hunk.lines.indices.map { .line(h, $0) }
+                    for i in hunk.lines.indices { items += [.line(h, i)] + cards(h, UInt32(i)) }
                 }
                 for l in hunk.lines {
                     longest = max(longest, DiffMetrics.columns(l))
@@ -258,7 +283,9 @@ struct DiffTable: NSViewRepresentable {
             }
             if diff.truncated { items.append(.note(String(localized: "Diff truncated: the file has too many changed lines to show."))) }
             changes = []
-            for (row, item) in items.enumerated() where isChange(item) {
+            for (row, item) in items.enumerated() {
+                // A card doesn't cut the change it is in: to the reader that is still one.
+                if case .suggestion(_, placed: true) = item, changes.last?.upperBound == row {} else if !isChange(item) { continue }
                 if let last = changes.last, last.upperBound == row { changes[changes.count - 1] = last.lowerBound..<(row + 1) }
                 else { changes.append(row..<(row + 1)) }
             }
@@ -300,10 +327,22 @@ struct DiffTable: NSViewRepresentable {
             return true
         }
 
+        /// Goes to a suggestion, once: afterwards the reader scrolls as they like.
+        func reveal(_ id: UUID?) {
+            guard id != revealed else { return }
+            guard let id else { revealed = nil; return }
+            let row = items.firstIndex { if case let .suggestion(s, _) = $0 { s.id == id } else { false } }
+            guard let row else { return } // in a file whose diff is still being read
+            revealed = id
+            table?.layoutSubtreeIfNeeded()
+            show(rows: max(0, row - 1)..<(row + 1))
+        }
+
         /// Scrolls a change to the upper third, unless all of it is on screen.
-        private func show(_ change: Int) {
+        private func show(_ change: Int) { show(rows: changes[change]) }
+
+        private func show(rows: Range<Int>) {
             guard let table, let scroll = table.enclosingScrollView else { return }
-            let rows = changes[change]
             let rect = table.rect(ofRow: rows.lowerBound).union(table.rect(ofRow: rows.upperBound - 1))
             let view = scroll.contentView.bounds
             guard !view.contains(CGRect(x: view.minX, y: rect.minY, width: 1, height: rect.height)) else { return }
@@ -348,6 +387,13 @@ struct DiffTable: NSViewRepresentable {
             switch items[row] {
             case .header: return 38
             case .note: return 28
+            case let .suggestion(s, placed):
+                let width = tableView.tableColumns.first?.width ?? 600
+                if width != cardWidth { (cardWidth, cardHeights) = (width, [:]) }
+                if let known = cardHeights[s.id] { return known }
+                let height = NSHostingController(rootView: card(s, placed)).sizeThatFits(in: CGSize(width: width, height: 10_000)).height.rounded(.up)
+                cardHeights[s.id] = height
+                return height
             case let .line(h, i):
                 guard wrap else { return metrics.lineHeight }
                 let width = (tableView.tableColumns.first?.width ?? 600) - metrics.gutter - 12
@@ -362,10 +408,11 @@ struct DiffTable: NSViewRepresentable {
         }
 
         func tableViewColumnDidResize(_ notification: Notification) {
-            guard wrap, let table else { return }
+            guard wrap || !suggestions.isEmpty, let table else { return }
             NSAnimationContext.beginGrouping()
             NSAnimationContext.current.duration = 0
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(0..<items.count))
+            let cards = items.indices.filter { if case .suggestion = items[$0] { true } else { false } }
+            table.noteHeightOfRows(withIndexesChanged: wrap ? IndexSet(0..<items.count) : IndexSet(cards))
             NSAnimationContext.endGrouping()
         }
 
@@ -408,12 +455,20 @@ struct DiffTable: NSViewRepresentable {
                 let field = NSTextField(labelWithString: text)
                 field.textColor = .secondaryLabelColor
                 return field
+            case let .suggestion(s, placed):
+                let view = NSHostingView(rootView: card(s, placed))
+                view.sizingOptions = [] // the row has the size
+                return view
             case let .line(h, i):
                 return line(tableView, row) { $0.content = .unified(diff.hunks[h].lines[i]) }
             case let .pair(h, r):
                 let lines = diff.hunks[h].lines
                 return line(tableView, row) { $0.content = .split(r.left.map { lines[Int($0)] }, r.right.map { lines[Int($0)] }) }
             }
+        }
+
+        private func card(_ s: ReviewItem, _ placed: Bool) -> SuggestionCard {
+            SuggestionCard(item: s, placed: placed) { [weak self] in self?.onSuggestion(s, $0) }
         }
 
         private func line(_ tableView: NSTableView, _ row: Int, _ fill: (DiffLineView) -> Void) -> DiffLineView {

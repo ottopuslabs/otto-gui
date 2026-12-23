@@ -70,7 +70,7 @@ struct SettingsView: View {
 
             Form {
                 Section("What is sent") {
-                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.")
+                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md. Suggestions leave your Mac only when you open a pull request.")
                     Text("Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.")
                         .foregroundStyle(.secondary)
                 }
@@ -104,6 +104,13 @@ struct RepositoryCommands: Commands {
     var body: some Commands {
         CommandMenu("Repository") {
             Button("Add Repository…") { model?.picking = true }
+            Divider()
+            Button("Review with AI") { model?.review() }
+                .disabled(model?.canReview != true)
+            Button("Show Changes on This Branch") { model?.showBranchChanges() }
+                .disabled(model?.repo == nil)
+            Button("Open Pull Request…") { model?.openingPullRequest = true }
+                .disabled(model?.repo == nil || model?.operation != nil)
             Divider()
             Toggle("Allow AI in This Repository", isOn: Binding(
                 get: { model?.aiEnabled ?? false },

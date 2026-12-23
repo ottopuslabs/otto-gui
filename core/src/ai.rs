@@ -3,17 +3,20 @@
 //! with JSON matching a schema.
 
 use std::{
-    io::{Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::OnceLock,
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use serde_json::Value;
 
-use crate::{CoreError, ops::git};
+use crate::{
+    CoreError,
+    ops::git,
+    process::{self, Ended, StopSignal},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum AgentKind {
@@ -81,7 +84,7 @@ pub(crate) fn user_path() -> &'static str {
     })
 }
 
-fn find(binary: &str) -> Option<PathBuf> {
+pub(crate) fn find(binary: &str) -> Option<PathBuf> {
     which::which_in(binary, Some(user_path()), std::env::temp_dir()).ok()
 }
 
@@ -101,21 +104,30 @@ pub(crate) fn guard(workdir: &Path, paths: &[&str]) -> Result<(), CoreError> {
     if git(workdir, &["config", "--bool", "otto.ai"], &[1])?.trim() == "false" {
         return Err(CoreError::coded("ai_off", &[], "AI is turned off for this repository (git config otto.ai false)"));
     }
-    let extra = std::fs::read_to_string(workdir.join(".ottoignore")).unwrap_or_default();
+    let extra = ottoignore(workdir);
     for path in paths {
-        if let Some(p) = excluded_by(DENY, path).or_else(|| excluded_by(&extra, path)) {
+        if let Some(p) = excluded(&extra, path) {
             return Err(CoreError::coded("ai_excluded", &[path, &p], format!("{path} is excluded from AI ({p})")));
         }
     }
     Ok(())
 }
 
-/// Sends `prompt` to `agent` and returns its JSON answer, which the agent is asked to shape by `schema`.
-pub(crate) fn ask(agent: &AgentKind, prompt: &str, schema: &Value) -> Result<Value, CoreError> {
-    ask_with_timeout(agent, prompt, schema, TIMEOUT)
+pub(crate) fn ottoignore(workdir: &Path) -> String {
+    std::fs::read_to_string(workdir.join(".ottoignore")).unwrap_or_default()
 }
 
-pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, timeout: Duration) -> Result<Value, CoreError> {
+/// The pattern that keeps `path` from agents, if any: a built-in one, or one in `ottoignore`.
+pub(crate) fn excluded(ottoignore: &str, path: &str) -> Option<String> {
+    excluded_by(DENY, path).or_else(|| excluded_by(ottoignore, path))
+}
+
+/// Sends `prompt` to `agent` and returns its JSON answer, which the agent is asked to shape by `schema`.
+pub(crate) fn ask(agent: &AgentKind, prompt: &str, schema: &Value) -> Result<Value, CoreError> {
+    ask_with_timeout(agent, prompt, schema, TIMEOUT, &StopSignal::new())
+}
+
+pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, timeout: Duration, stop: &StopSignal) -> Result<Value, CoreError> {
     // Empty scratch dir: no CLAUDE.md / AGENTS.md or repository files leak into the request.
     let scratch = tempdir()?;
     let schema_text = schema.to_string();
@@ -146,45 +158,23 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
             c
         }
     };
-    cmd.current_dir(&scratch)
-        .env("PATH", user_path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| agent_err(format!("could not start the agent: {e}")))?;
-
-    let mut stdin = child.stdin.take().unwrap();
-    let prompt_owned = prompt.to_string();
-    let writer = thread::spawn(move || stdin.write_all(prompt_owned.as_bytes()));
-    let reader = |mut pipe: Box<dyn Read + Send>| {
-        thread::spawn(move || {
-            let mut s = String::new();
-            let _ = pipe.read_to_string(&mut s);
-            s
-        })
-    };
-    let stdout = reader(Box::new(child.stdout.take().unwrap()));
-    let stderr = reader(Box::new(child.stderr.take().unwrap()));
-
-    let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| agent_err(e.to_string()))? {
-            break status;
-        }
-        if start.elapsed() > timeout {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = std::fs::remove_dir_all(&scratch);
-            return Err(CoreError::coded("agent_timeout", &[&timeout.as_secs().to_string()], format!("The agent didn't answer within {} seconds", timeout.as_secs())));
-        }
-        thread::sleep(Duration::from_millis(50));
-    };
-    let _ = writer.join();
-    let (out, err) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
+    cmd.current_dir(&scratch).env("PATH", user_path());
+    let ended = process::run(&mut cmd, prompt, Some(timeout), stop);
     let answer_file = std::fs::read_to_string(&out_file).ok();
     let _ = std::fs::remove_dir_all(&scratch);
-    if !status.success() {
-        let detail = if err.trim().is_empty() { out.trim() } else { err.trim() };
+    let output = match ended.map_err(|e| agent_err(format!("could not start the agent: {e}")))? {
+        Ended::Done(output) => output,
+        Ended::Stopped => return Err(process::stopped()),
+        Ended::TimedOut => {
+            return Err(CoreError::coded("agent_timeout", &[&timeout.as_secs().to_string()], format!("The agent didn't answer within {} seconds", timeout.as_secs())));
+        }
+    };
+    let (out, err) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    if !output.status.success() {
+        // Claude says why in its JSON answer, also when it exits with an error.
+        let answer = serde_json::from_str::<Value>(out.trim()).ok();
+        let said = answer.as_ref().and_then(|v| v["result"].as_str()).unwrap_or(out.trim());
+        let detail = if err.trim().is_empty() { said } else { err.trim() };
         return Err({ let d: String = detail.chars().take(500).collect(); CoreError::coded("agent_failed", &[&d], format!("The agent failed: {d}")) });
     }
     parse_answer(agent, &out, answer_file.as_deref())
@@ -252,12 +242,16 @@ mod tests {
         let e = ask(&AgentKind::Custom { command: fail }, "x", &schema).unwrap_err().to_string();
         assert!(e.contains("not signed in"), "{e}");
 
+        let expired = script("expired", r#"echo '{"cost":0,"is_error":true,"result":"Run claude auth login"}'; exit 1"#);
+        let e = ask(&AgentKind::Custom { command: expired }, "x", &schema).unwrap_err().to_string();
+        assert_eq!(e, "The agent failed: Run claude auth login");
+
         let junk = script("junk", "echo 'sorry, no json'");
         assert!(ask(&AgentKind::Custom { command: junk }, "x", &schema).unwrap_err().to_string().contains("not valid JSON"));
 
         let slow = script("slow", "sleep 5; echo '{}'");
-        let started = Instant::now();
-        let e = ask_with_timeout(&AgentKind::Custom { command: slow }, "x", &schema, Duration::from_millis(300)).unwrap_err();
+        let started = std::time::Instant::now();
+        let e = ask_with_timeout(&AgentKind::Custom { command: slow }, "x", &schema, Duration::from_millis(300), &StopSignal::new()).unwrap_err();
         assert!(e.to_string().contains("didn't answer") && started.elapsed() < Duration::from_secs(3));
     }
 
