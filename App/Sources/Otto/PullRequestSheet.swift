@@ -103,7 +103,12 @@ struct PullRequestSheet: View {
             }
             Section {
                 TextField("Title", text: $title)
-                if existing == nil { TextEditor(text: $text).font(.body).frame(minHeight: 90).accessibilityLabel("Description") }
+                if existing == nil {
+                    VStack(alignment: .leading) {
+                        Text("Description")
+                        TextEditor(text: $text).font(.body).frame(minHeight: 90).accessibilityLabel("Description")
+                    }
+                }
             } footer: {
                 if !chosen.isEmpty { Text("The title is also the message of the commit.").foregroundStyle(.secondary) }
             }
