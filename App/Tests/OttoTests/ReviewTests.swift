@@ -5,7 +5,7 @@ import Testing
 @testable import Otto
 
 /// Reviews in the window, with a script for an agent.
-@MainActor struct ReviewTests {
+@MainActor @Suite(.serialized) struct ReviewTests {
     private let base = RepoModelTests()
 
     private func agent(_ folder: RepoModelTests.Folder, _ body: String) -> AgentKind {
