@@ -25,6 +25,7 @@ import Testing
         let a = folder.repo("a", file: "one.txt")
         a.write("b.txt"); a.write("c.txt")
         let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
         model.open(a.path, remember: false)
         #expect(await base.until { model.rows.count == 2 })
         model.review(with: agent(folder, answer([("b.txt", 1, "first"), ("c.txt", 1, "second")])))
@@ -59,6 +60,7 @@ import Testing
         let a = folder.repo("a", file: "one.txt")
         a.write("b.txt")
         let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
         model.open(a.path, remember: false)
         #expect(await base.until { model.rows.count == 1 })
         model.review(with: agent(folder, answer([("b.txt", 1, "first")])))
@@ -81,6 +83,7 @@ import Testing
         a.git("switch", "-q", "-c", "work")
         a.commit("two.txt")
         let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
         model.open(a.path, remember: false)
         #expect(await base.until { model.branch == "work" })
         model.showBranchChanges()
