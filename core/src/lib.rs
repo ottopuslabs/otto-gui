@@ -20,6 +20,7 @@ mod settings;
 mod staging;
 mod stash;
 mod sync;
+mod tests_lost;
 mod watch;
 mod worktrees;
 mod write;
@@ -36,6 +37,7 @@ pub use staging::HunkAction;
 pub use stash::StashRow;
 pub use rewrite::{ForeignCommit, Identity, PickOptions, RemoteRow, ResetMode};
 pub use repo::{ChangeKind, ChangeRow, Edge, EdgeKind, LogRow, LogScope, RepoHandle};
+pub use tests_lost::{ChangeScope, LostTest, TestLoss, may_lose_tests};
 pub use watch::{ChangeEvent, RepoObserver};
 pub use worktrees::WorktreeRow;
 

@@ -61,7 +61,8 @@ struct DetailPane: View {
                         Divider()
                         List(model.commitFiles, id: \.self,
                              selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
-                            FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
+                            FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed,
+                                    lostTests: model.commitLostTests.of(file.path))
                                 .contextMenu { fileMenu(file) }
                         }
                         .scrollContentBackground(.hidden)
@@ -123,8 +124,10 @@ struct DetailPane: View {
     @ViewBuilder private var diff: some View {
         if model.history != .uncommitted {
             if let diff = model.commitDiff, let file = model.commitDiffFile, model.commitFile != nil {
-                DiffView(diff: diff, path: file.path, row: nil, id: id(of: file), steps: steps, openInEditor: { model.openInEditor(file.path) },
-                         onHunk: { _, _, _ in }, onFocus: { model.reading = true }, step: step)
+                noted(model.commitLostTests.of(file.path)) {
+                    DiffView(diff: diff, path: file.path, row: nil, id: id(of: file), steps: steps, openInEditor: { model.openInEditor(file.path) },
+                             onHunk: { _, _, _ in }, onFocus: { model.reading = true }, step: step)
+                }
             } else if case .checkpoint = model.history {
                 if model.comparison?.files.isEmpty == true {
                     ContentUnavailableView("No changes since this checkpoint", systemImage: "checkmark.circle")
@@ -139,12 +142,24 @@ struct DetailPane: View {
         } else if let row = model.selected, row.kind == .conflicted {
             ConflictedFile(model: model, path: row.path)
         } else if let diff = model.diff, let row = model.diffRow, model.selected != nil {
-            DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
-                     onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true }, step: step)
+            noted(model.lostTests.of(row.path)) {
+                DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
+                         onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true }, step: step)
+            }
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
             ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
+        }
+    }
+
+    private func noted(_ tests: [LostTest], @ViewBuilder diff: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            if !tests.isEmpty {
+                LostTestsNote(tests: tests)
+                Divider()
+            }
+            diff()
         }
     }
 
@@ -183,6 +198,7 @@ struct DetailPane: View {
                 // in sight or not, on each change to find its tag (80 ms per click with 600 files).
                 ForEach(rows, id: \.pick) { row in
                     FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed,
+                            lostTests: model.lostTests.of(row.path),
                             action: (staged ? String(localized: "Unstage") : String(localized: "Stage"), staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
                         .contextMenu {
                             // On a picked file the menu is for the whole selection, else for this file only.
@@ -231,6 +247,8 @@ struct FileRow: View {
     let kind: ChangeKind
     let added: UInt32?
     let removed: UInt32?
+    /// Tests this file lost: a warning beside the counts.
+    var lostTests: [LostTest] = []
     /// Shown instead of the line counts while the pointer is over the row: (title, symbol, run).
     var action: (String, String, () -> Void)? // title is already localized
     @State private var hovering = false
@@ -252,6 +270,10 @@ struct FileRow: View {
             }
             .help(oldPath.map { "\($0) → \(path)" } ?? path)
             Spacer(minLength: 4)
+            if !lostTests.isEmpty {
+                let why = lostTests.sentences.joined(separator: "\n")
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(why).accessibilityLabel(why)
+            }
             if hovering, let (title, symbol, run) = action {
                 Button(title, systemImage: symbol, action: run)
                     .labelStyle(.iconOnly)
