@@ -648,16 +648,6 @@
         }
       }
     },
-    "Automatic": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otomatik"
-          }
-        }
-      }
-    },
     "Automatic (by file type)": {
       "localizations": {
         "tr": {
@@ -674,6 +664,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otomatik (yer varsa split)"
+          }
+        }
+      }
+    },
+    "Automatic Checkpoints": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik Checkpoint’ler"
           }
         }
       }
@@ -864,6 +864,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "İptal"
+          }
+        }
+      }
+    },
+    "Changes since %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sonrası değişiklikler"
           }
         }
       }
@@ -3464,16 +3474,6 @@
         }
       }
     },
-    "See what changed since…": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Şundan beri ne değişti…"
-          }
-        }
-      }
-    },
     "Select a file": {
       "localizations": {
         "tr": {
@@ -3534,6 +3534,26 @@
         }
       }
     },
+    "Show changes since": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şundan beri değişenleri göster"
+          }
+        }
+      }
+    },
+    "Show Changes Since %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Sonrası Değişiklikleri Göster"
+          }
+        }
+      }
+    },
     "Show Full Change": {
       "localizations": {
         "tr": {
@@ -3560,16 +3580,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diff okurken geçmişi küçült"
-          }
-        }
-      }
-    },
-    "Since %@": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Şundan beri: %@"
           }
         }
       }
@@ -4293,6 +4303,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gönderilenler"
+          }
+        }
+      }
+    },
+    "What you or an agent changed in the files after this checkpoint, committed or not.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu checkpoint’ten sonra senin veya bir ajanın dosyalarda değiştirdikleri, commit’lenmiş olsun olmasın."
           }
         }
       }

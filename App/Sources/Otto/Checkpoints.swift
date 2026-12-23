@@ -8,24 +8,28 @@ struct CheckpointItems: View {
     var body: some View {
         let own = model.checkpoints.filter { !$0.automatic }
         let automatic = model.checkpoints.filter(\.automatic)
-        if !own.isEmpty {
-            Section("See what changed since…") { items(own) }
+        if !model.checkpoints.isEmpty { Divider() }
+        ForEach(own, id: \.id) { cp in
+            // The name has the time already.
+            Button("Show Changes Since \(cp.isToday ? cp.label : "\(cp.label), \(cp.moment)")") { model.history = .checkpoint(cp.id) }
         }
         if !automatic.isEmpty {
-            Menu("Automatic") { items(automatic) } // Otto's own, before a discard and the like
-        }
-    }
-
-    private func items(_ checkpoints: [Checkpoint]) -> some View {
-        ForEach(checkpoints, id: \.id) { cp in
-            Button("\(cp.label), \(cp.age)") { model.history = .checkpoint(cp.id) }
+            Menu("Automatic Checkpoints") { // Otto's own, before a discard and the like
+                Section("Show changes since") {
+                    ForEach(automatic, id: \.id) { cp in
+                        Button("\(cp.label), \(cp.moment)") { model.history = .checkpoint(cp.id) }
+                    }
+                }
+            }
         }
     }
 }
 
 extension Checkpoint {
-    /// "25 minutes ago"
-    var age: String { Date(timeIntervalSince1970: TimeInterval(time)).formatted(.relative(presentation: .named)) }
+    var date: Date { Date(timeIntervalSince1970: TimeInterval(time)) }
+    var isToday: Bool { Calendar.current.isDateInToday(date) }
+    /// "19:44" today, else with the day. For menus: they aren't redrawn as time passes, "1 second ago" would stay.
+    var moment: String { date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened) }
 }
 
 /// Above the files changed since a checkpoint: how much that is, and the way back to it.
@@ -37,8 +41,12 @@ struct CheckpointHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Since \(checkpoint.label)").font(.headline).textSelection(.enabled)
-                Text(checkpoint.age).font(.callout).foregroundStyle(.secondary)
+                Text("Changes since \(checkpoint.label)").font(.headline).textSelection(.enabled)
+                Text("What you or an agent changed in the files after this checkpoint, committed or not.")
+                    .font(.callout).foregroundStyle(.secondary)
+                TimelineView(.everyMinute) { _ in
+                    Text(checkpoint.date.formatted(.relative(presentation: .named))).font(.callout).foregroundStyle(.secondary)
+                }
                 if let changes = model.comparison { summary(changes) }
             }
             HStack {
