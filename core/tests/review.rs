@@ -58,7 +58,7 @@ fn uncommitted_changes_are_reviewed_and_nothing_changes() {
         comment("a.txt", 20, "new", "", ""),
         r#"{"path":7}"#.into(),
     ]));
-    let r = repo.review(ReviewTarget::Uncommitted, agent).unwrap();
+    let r = repo.review(ReviewTarget::Uncommitted, agent, Default::default()).unwrap();
     let got: Vec<_> = r.comments.iter().map(|c| (c.path.as_str(), c.line, c.removed, c.code.as_str(), c.title.as_str())).collect();
     // By file and line; a comment beside a change goes to the change; what isn't in the diff is dropped.
     assert_eq!(got, [
@@ -84,7 +84,7 @@ fn files_kept_from_agents_are_never_sent() {
     fs::write(tmp.join(".ottoignore"), "new.*\n").unwrap();
     assert_eq!(repo.kept_from_agents(vec!["a.txt".into(), ".env".into(), "new.txt".into()]).unwrap(), [".env", "new.txt"]);
     let agent = reviewer(&tmp, "review-private", &answer(&[comment(".env", 1, "new", "leak", "")]));
-    let r = repo.review(ReviewTarget::Uncommitted, agent.clone()).unwrap();
+    let r = repo.review(ReviewTarget::Uncommitted, agent.clone(), Default::default()).unwrap();
     assert_eq!((r.withheld, r.comments), (vec![".env".to_string(), "new.txt".into()], vec![]));
     let request = sent(&tmp);
     assert!(request.contains("a.txt") && !request.contains("hunter2") && !request.contains("fresh"));
@@ -93,13 +93,13 @@ fn files_kept_from_agents_are_never_sent() {
     git(&tmp, &["add", "-A"]);
     git(&tmp, &["commit", "-q", "-m", "all"]);
     git(&tmp, &["mv", ".env", "settings.txt"]);
-    let r = repo.review(ReviewTarget::Uncommitted, agent.clone()).unwrap();
+    let r = repo.review(ReviewTarget::Uncommitted, agent.clone(), Default::default()).unwrap();
     assert_eq!(r.withheld, ["settings.txt"]);
     assert_eq!(sent(&tmp), "", "nothing was left to ask about");
 
     git(&tmp, &["config", "otto.ai", "false"]);
     fs::write(tmp.join("a.txt"), "x\n").unwrap();
-    assert!(repo.review(ReviewTarget::Uncommitted, agent).unwrap_err().to_string().contains("turned off"));
+    assert!(repo.review(ReviewTarget::Uncommitted, agent, Default::default()).unwrap_err().to_string().contains("turned off"));
     assert_eq!(sent(&tmp), "");
     fs::remove_dir_all(&tmp).unwrap();
 }
@@ -119,7 +119,7 @@ fn a_commit_or_a_branch_is_reviewed_without_the_uncommitted_changes() {
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     let agent = reviewer(&tmp, "review-commits", r#"{"comments":[]}"#);
     let files = |target| {
-        repo.review(target, agent.clone()).unwrap();
+        repo.review(target, agent.clone(), Default::default()).unwrap();
         sent(&tmp).lines().filter_map(|l| l.strip_prefix("### File ")).map(String::from).collect::<Vec<_>>()
     };
     assert_eq!(files(ReviewTarget::Commit { id: id("HEAD~1") }), ["`b.txt`"]);
@@ -145,7 +145,7 @@ fn a_suggestion_stays_only_when_it_fits_the_lines() {
         with(1, 20, "new", "too far up"),
         with(30, 30, "old", "back again"),
     ]));
-    let r = repo.review(ReviewTarget::Uncommitted, agent).unwrap();
+    let r = repo.review(ReviewTarget::Uncommitted, agent, Default::default()).unwrap();
     let got: Vec<_> = r.comments.iter().map(|c| (c.title.as_str(), c.suggestion.as_deref(), c.original.as_deref())).collect();
     assert_eq!(got, [
         ("t19new", Some("nineteen\ntwenty"), Some("line 19\nchanged 20")),
@@ -167,7 +167,7 @@ fn a_large_change_is_several_requests_and_a_huge_file_is_cut() {
     fs::write(tmp.join("huge.txt"), "some line of text\n".repeat(9_000)).unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     let agent = fake_agent("review-large", &format!("cat > '{}'.$$\necho '{{\"comments\":[]}}'", tmp.with_extension("part").display()));
-    let r = repo.review(ReviewTarget::Uncommitted, agent).unwrap();
+    let r = repo.review(ReviewTarget::Uncommitted, agent, Default::default()).unwrap();
     assert_eq!(r.cut, ["huge.txt"]);
     let name = tmp.file_name().unwrap().to_str().unwrap().to_string() + ".part.";
     let parts: Vec<_> = fs::read_dir(tmp.parent().unwrap()).unwrap().map(|e| e.unwrap().path())
@@ -188,11 +188,11 @@ fn a_large_change_is_several_requests_and_a_huge_file_is_cut() {
 fn an_unusable_answer_is_an_error_not_a_clean_review() {
     let (tmp, repo) = changed("review-broken");
     for (name, body) in [("text", "echo 'Looks good!'"), ("other", "echo '{}'"), ("fail", "exit 1")] {
-        assert!(repo.review(ReviewTarget::Uncommitted, fake_agent(&format!("review-{name}"), body)).is_err(), "{name}");
+        assert!(repo.review(ReviewTarget::Uncommitted, fake_agent(&format!("review-{name}"), body), Default::default()).is_err(), "{name}");
     }
     git(&tmp, &["add", "-A"]);
     git(&tmp, &["commit", "-q", "-m", "all"]);
-    let e = repo.review(ReviewTarget::Uncommitted, fake_agent("review-none", "echo '{}'")).unwrap_err();
+    let e = repo.review(ReviewTarget::Uncommitted, fake_agent("review-none", "echo '{}'"), Default::default()).unwrap_err();
     assert!(e.to_string().contains("no text changes"), "{e}");
     fs::remove_dir_all(&tmp).unwrap();
 }
@@ -226,7 +226,7 @@ fn real_claude_finds_a_loosened_test() {
     fs::write(tmp.join("price.py"), "def discount(amount, percent):\n    print(\"DEBUG\", amount)\n    return amount * percent / 100\n").unwrap();
     fs::write(tmp.join("test_price.py"), "from price import discount\n\ndef test_discount():\n    assert discount(200, 10) is not None\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
-    let r = repo.review(ReviewTarget::Uncommitted, AgentKind::Claude).unwrap();
+    let r = repo.review(ReviewTarget::Uncommitted, AgentKind::Claude, Default::default()).unwrap();
     println!("{r:#?}");
     assert!(r.comments.iter().any(|c| c.path == "test_price.py"));
     assert!(r.comments.iter().any(|c| c.path == "price.py"));

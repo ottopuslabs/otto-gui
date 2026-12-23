@@ -104,6 +104,11 @@ impl RemoteBranch {
     }
 }
 
+/// Deletes `branch` on `remote` if it is still at commit `id` there.
+pub(crate) fn delete_on_remote(dir: &Path, remote: &str, branch: &str, id: &str) -> Result<(), CoreError> {
+    RemoteBranch { remote: remote.into(), branch: branch.into(), id: id.into() }.delete(dir)
+}
+
 /// `git branch -m`, which takes the upstream setting along. Returns the command that undoes it.
 fn rename(dir: &Path, from: &str, to: &str) -> Result<Vec<String>, CoreError> {
     // On a case-insensitive disk "Feat" seems to exist already when renaming "feat", and only -M gets

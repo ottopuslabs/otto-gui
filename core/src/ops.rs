@@ -10,7 +10,11 @@ use std::{
     time::Duration,
 };
 
-use crate::{CoreError, ai::user_path};
+use crate::{
+    CoreError,
+    ai::user_path,
+    process::{self, Ended, StopSignal},
+};
 
 /// Runs git in `dir`. Exit codes in `ok` (besides 0) also count as success, e.g. 1 for `diff --no-index`.
 pub(crate) fn git(dir: &Path, args: &[&str], ok: &[i32]) -> Result<String, CoreError> {
@@ -41,16 +45,34 @@ pub(crate) fn git_write_env(dir: &Path, args: &[&str], stdin: Option<&str>, env:
     }
 }
 
-fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str, &OsStr)]) -> Result<String, String> {
-    let mut child = Command::new("git")
-        .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
+/// `git_write` for what may take long, a push or a commit's hooks. Returns stdout, then stderr.
+pub(crate) fn git_until(dir: &Path, args: &[&str], stdin: &str, stop: &StopSignal) -> Result<(String, String), CoreError> {
+    let mut cmd = command(dir, args);
+    match process::run(cmd.env("PATH", user_path()), stdin, None, stop) {
+        Ok(Ended::Done(out)) => {
+            let (text, err) = (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).trim().to_string());
+            if out.status.success() { Ok((text, err)) } else { Err(CoreError::Git { msg: err }) }
+        }
+        Ok(_) => Err(process::stopped()),
+        Err(e) => Err(CoreError::Git { msg: format!("failed to run git: {e}") }),
+    }
+}
+
+fn command(dir: &Path, args: &[&str]) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
         .args(args)
         .current_dir(dir)
         .env("LC_ALL", "C") // stable, parseable messages
         .env("GIT_OPTIONAL_LOCKS", "0") // reads never take index.lock while an agent is working
         .env("GIT_TERMINAL_PROMPT", "0") // a GUI has no terminal: fail instead of hanging on a prompt
         .env("GIT_LITERAL_PATHSPECS", "1") // file names with * ? [ : are names, not patterns
-        .env("GIT_EDITOR", "true") // never open an editor (rebase/merge --continue keep their messages)
+        .env("GIT_EDITOR", "true"); // never open an editor (rebase/merge --continue keep their messages)
+    cmd
+}
+
+fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str, &OsStr)]) -> Result<String, String> {
+    let mut child = command(dir, args)
         .envs(env.iter().copied())
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())

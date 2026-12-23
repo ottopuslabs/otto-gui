@@ -68,7 +68,9 @@ import Testing
         #expect(model.suggestions(for: "b.txt").count == 1)
 
         model.review(with: agent(folder, "sleep 1\n" + answer([("b.txt", 1, "late")])))
-        model.reviews[.uncommitted] = nil
+        let running = model.reviews[.uncommitted]?.stop
+        model.closeReview()
+        #expect(running?.stopped() == true)
         try? await Task.sleep(for: .seconds(2))
         #expect(model.reviews[.uncommitted] == nil)
     }

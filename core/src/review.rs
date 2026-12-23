@@ -2,7 +2,7 @@
 //! instructions are Otto's own, so every agent works the same way and needs no skill installed.
 //! Nothing in the repository changes; the user decides what becomes of the comments.
 
-use std::{path::Path, thread};
+use std::{path::Path, sync::Arc, thread};
 
 use serde_json::{Value, json};
 
@@ -13,6 +13,7 @@ use crate::{
     diff::{self, FileDiff, LineKind},
     history::{FileChange, changes_between, file_diff_between},
     ops::git,
+    process::StopSignal,
 };
 
 /// What fits in one request; more files are more requests. A file that is larger is cut.
@@ -272,8 +273,8 @@ impl RepoHandle {
             .map(String::from))
     }
 
-    /// Has `agent` review `target`. Files an agent may not see are left out and named in the answer.
-    pub fn review(&self, target: ReviewTarget, agent: AgentKind) -> Result<Review, CoreError> {
+    /// Has `agent` review `target`, until `stop`. Files an agent may not see are left out and named in the answer.
+    pub fn review(&self, target: ReviewTarget, agent: AgentKind, stop: Arc<StopSignal>) -> Result<Review, CoreError> {
         let dir = self.workdir_path()?;
         ai::guard(&dir, &[])?; // AI may be off altogether
         let (from, to) = self.ends(&dir, &target)?;
@@ -310,11 +311,11 @@ impl RepoHandle {
         let schema = schema();
         let mut comments = Vec::new();
         for round in requests.chunks(PARALLEL) {
-            let (agent, schema) = (&agent, &schema);
+            let (agent, schema, stop) = (&agent, &schema, &stop);
             let answers: Vec<_> = thread::scope(|s| {
                 let jobs: Vec<_> = round
                     .iter()
-                    .map(|r| s.spawn(move || ai::ask_with_timeout(agent, &format!("{RULES}{r}"), schema, TIMEOUT)))
+                    .map(|r| s.spawn(move || ai::ask_with_timeout(agent, &format!("{RULES}{r}"), schema, TIMEOUT, stop)))
                     .collect();
                 jobs.into_iter().map(|j| j.join().expect("review thread panicked")).collect()
             });

@@ -14,6 +14,8 @@ struct ReviewSession {
     let id = UUID()
     let agent: String
     var running = true
+    /// Ends the agent.
+    let stop = StopSignal()
     var items: [ReviewItem] = []
     /// Files the agent didn't get, and those it got in part.
     var withheld: [String] = []
@@ -55,7 +57,7 @@ extension RepoModel {
         let session = ReviewSession(agent: agent.name)
         reviews[shown] = session
         Task.detached {
-            let result = Result { try repo.review(target: target, agent: agent) }
+            let result = Result { try repo.review(target: target, agent: agent, stop: session.stop) }
             await MainActor.run {
                 // Stopped, or another repository is open.
                 guard self.isOpen(repo), self.reviews[shown]?.id == session.id else { return }
@@ -72,6 +74,11 @@ extension RepoModel {
                 }
             }
         }
+    }
+
+    /// Closes the review of what the window shows, and ends the agent if it is still at it.
+    func closeReview() {
+        reviews.removeValue(forKey: history)?.stop.stop()
     }
 
     private func change(_ id: UUID, _ edit: (inout ReviewItem) -> Void) {
@@ -203,7 +210,7 @@ struct ReviewBar: View {
                 ProgressView()
                 Text("\(review.agent) is reviewing…").lineLimit(1)
                 Spacer(minLength: 0)
-                Button("Stop") { model.reviews[model.history] = nil }.help("Drop this review")
+                Button("Stop") { model.closeReview() }.help("Drop this review")
             } else {
                 status(short: short)
                 Spacer(minLength: 0)
@@ -223,7 +230,7 @@ struct ReviewBar: View {
                 Button("Review Again", systemImage: "arrow.clockwise") { model.review() }
                     .labelStyle(.iconOnly).help("Review again; replaces these suggestions")
                     .disabled(!model.canReview)
-                Button("Close Review", systemImage: "xmark") { model.reviews[model.history] = nil }
+                Button("Close Review", systemImage: "xmark") { model.closeReview() }
                     .labelStyle(.iconOnly).help("Close the review and drop its suggestions")
             }
         }

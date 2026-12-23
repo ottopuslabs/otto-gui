@@ -1,3 +1,4 @@
+import AppKit
 import OttoCore
 import SwiftUI
 
@@ -21,8 +22,23 @@ struct PullRequestSheet: View {
     @State private var agent = ""
     /// What the sheet was opened for: the window may go elsewhere once the branch changes.
     @State private var source = HistorySelection.uncommitted
+    /// Comments are headed Otto Agent and the commit names it, or nothing says so.
+    @AppStorage("signAsOttoAgent") private var signed = true
+    @State private var stop = StopSignal()
+    @State private var stopping = false
     @State private var opened: PullRequest?
-    @State private var finished = false
+    /// How it ended, instead of the form.
+    @State private var end: End?
+    @State private var closing: PullRequest?
+
+    private enum End {
+        /// `posted` is nil when the user stopped it before the suggestions.
+        case open(PullRequest, posted: Int?)
+        case closed(PullRequest)
+        case page(branch: String, url: URL?)
+        case stopped(remote: String, branch: String, head: String, created: Bool)
+        case deleted(remote: String, branch: String)
+    }
 
     private var branchName: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? Self.slug(title) : name.trimmingCharacters(in: .whitespaces) }
     /// Pushing to the branch updates the pull request it has.
@@ -31,31 +47,66 @@ struct PullRequestSheet: View {
     private var chosen: [String] { files.filter(picked.contains) }
 
     var body: some View {
-        Group {
-            if finished, let opened {
-                done(opened)
-            } else if let blocked {
-                ContentUnavailableView("Can't open a pull request", systemImage: "exclamationmark.triangle", description: Text(blocked))
-            } else if let setup {
-                form(setup)
-            } else {
-                ProgressView("Asking GitHub…")
-            }
-        }
-        .frame(width: 540, height: 620)
-        .interactiveDismissDisabled(working)
-        .toolbar {
-            if finished || blocked != nil {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            } else {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(opened != nil ? "Post Suggestions" : existing != nil ? "Update Pull Request" : "Open Pull Request") { submit() }
-                        .disabled(!ready)
+        VStack(spacing: 0) {
+            Group {
+                if let end {
+                    ended(end)
+                } else if let blocked {
+                    ContentUnavailableView("Can't open a pull request", systemImage: "exclamationmark.triangle", description: Text(blocked))
+                } else if let setup {
+                    form(setup)
+                } else {
+                    ProgressView("Looking at the remote…")
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            buttons.padding(.horizontal, 20).padding(.vertical, 12)
         }
+        .frame(width: 540, height: 600)
+        .interactiveDismissDisabled(working)
         .task { start() }
+        .confirmationDialog("Close pull request #\(String(closing?.number ?? 0))?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { pr in
+            Button("Close Pull Request", role: .destructive) { close(pr, deleting: false) }
+            if let setup, pr.branch != setup.defaultBase {
+                Button("Close and Delete \(setup.remote)/\(pr.branch)", role: .destructive) { close(pr, deleting: true) }
+            }
+        } message: { _ in
+            Text("It is not merged. It stays on the site as closed, with its comments. Your branch and commits here stay too.")
+        }
+    }
+
+    /// Always in sight, whatever the form above is scrolled to.
+    private var buttons: some View {
+        HStack {
+            if working {
+                ProgressView().controlSize(.small)
+                Text(stopping ? "Stopping…" : "Working…").foregroundStyle(.secondary)
+            }
+            Spacer()
+            if end != nil || blocked != nil {
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
+            } else {
+                Button("Cancel") {
+                    guard working else { return dismiss() }
+                    stopping = true
+                    stop.stop()
+                }
+                .keyboardShortcut(.cancelAction)
+                .disabled(stopping)
+                .help(working ? "Stop; what isn't pushed yet is undone" : "")
+                Button(action) { submit() }
+                    .buttonStyle(.ottoProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!ready)
+            }
+        }
+    }
+
+    private var action: LocalizedStringKey {
+        if opened != nil { return "Post Suggestions" }
+        if setup?.ready == false { return "Push and Open Page" }
+        return existing != nil ? "Update Pull Request" : "Open Pull Request"
     }
 
     private var ready: Bool {
@@ -87,11 +138,12 @@ struct PullRequestSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if let existing {
                         Text("Pull request #\(String(existing.number)) is already open for this branch and gets the changes.")
+                        Button("Close Pull Request…") { closing = existing }.controlSize(.small)
                     } else if newBranch {
                         if case .branch = source {
                             Text("Starts at the last commit of the current branch. You are on the new branch afterwards.")
                         } else {
-                            Text("Starts from \(base) on GitHub. You are on the new branch afterwards, with your uncommitted changes.")
+                            Text("Starts from \(setup.remote)/\(base). You are on the new branch afterwards, with your uncommitted changes.")
                         }
                     } else if setup.branch == base {
                         Text("A pull request needs two branches: choose a new branch, or another one to merge into.")
@@ -100,6 +152,9 @@ struct PullRequestSheet: View {
                     }
                 }
                 .foregroundStyle(.secondary)
+            }
+            if let hint = hint(setup) {
+                Section { Label(hint, systemImage: "safari").fixedSize(horizontal: false, vertical: true) }
             }
             Section {
                 TextField("Title", text: $title)
@@ -127,33 +182,111 @@ struct PullRequestSheet: View {
                 }
             }
             Section {
-                Text(kept.isEmpty ? String(localized: "No suggestions are posted: you kept none.")
-                                  : String(localized: "\(kept.count) kept suggestions are posted as comments."))
-            } footer: {
-                if !kept.isEmpty {
-                    Text("They come from your GitHub account, each headed “Otto Agent”.").foregroundStyle(.secondary)
+                if !kept.isEmpty, !setup.ready {
+                    Text("Suggestions can't be posted this way. They stay in Otto.")
+                } else {
+                    Text(kept.isEmpty ? String(localized: "No suggestions are posted: you kept none.")
+                                      : String(localized: "\(kept.count) kept suggestions are posted as comments."))
                 }
+                Toggle("Sign as Otto Agent", isOn: $signed)
+            } footer: {
+                Text(signed ? "Comments come from your account, each headed “Otto Agent”, and the commit names it as co-author."
+                            : "Everything is in your name only; nothing mentions Otto.")
+                    .foregroundStyle(.secondary)
             }
             if let problem {
                 Section { Label(problem, systemImage: "exclamationmark.triangle").textSelection(.enabled) }
             }
-            if working { HStack { ProgressView().controlSize(.small); Text("Pushing and opening…") } }
         }
         .formStyle(.grouped)
         .disabled(working)
     }
 
-    private func done(_ pr: PullRequest) -> some View {
+    /// Why the browser is needed, and how to do without it.
+    private func hint(_ setup: PullRequestSetup) -> LocalizedStringKey? {
+        guard !setup.ready else { return nil }
+        return switch setup.forge {
+        case .gitHub: "After the push, the page for a new pull request opens in your browser. To have Otto open it and post suggestions, install the GitHub CLI and run `gh auth login`."
+        case .gitLab: "After the push, the page for a new pull request opens in your browser. To have Otto open it and post suggestions, install the GitLab CLI and run `glab auth login`."
+        case .other: "After the push, the site's page opens in your browser and you open the pull request there."
+        }
+    }
+
+    private func ended(_ end: End) -> some View {
         ContentUnavailableView {
-            Label("Pull request #\(String(pr.number)) is open", systemImage: "checkmark.circle")
+            switch end {
+            case let .open(pr, _): Label("Pull request #\(String(pr.number)) is open", systemImage: "checkmark.circle")
+            case let .closed(pr): Label("Pull request #\(String(pr.number)) is closed", systemImage: "xmark.circle")
+            case let .page(branch, _): Label("\(branch) is pushed", systemImage: "arrow.up.circle")
+            case .stopped: Label("Stopped after the push", systemImage: "stop.circle")
+            case let .deleted(remote, branch): Label("\(remote)/\(branch) is deleted", systemImage: "trash")
+            }
         } description: {
             VStack(spacing: 6) {
-                if !kept.isEmpty { Text("\(kept.count) suggestions posted as Otto Agent.") }
-                if let problem { Text(problem) }
+                switch end {
+                case .open(_, nil): Text("It was open before Otto could stop. No suggestions were posted, or only some of them.")
+                case let .open(_, posted?): if posted > 0 { Text("\(posted) suggestions posted.") }
+                case .page(_, .some): Text("Open the pull request on the page in your browser.")
+                case .page(_, nil): Text("Open the pull request on the site of your remote.")
+                case let .stopped(remote, branch, _, created):
+                    if created {
+                        Text("\(branch) is on \(remote) already. No pull request was opened. Delete the branch there, or leave it.")
+                    } else {
+                        Text("Your commits are on \(remote)/\(branch) already. Nothing else was done.")
+                    }
+                case .closed, .deleted: Text("Your branch and commits here are as they were.")
+                }
+                if let problem { Text(problem).textSelection(.enabled) }
             }
         } actions: {
-            if let url = URL(string: pr.url), url.scheme == "https" {
-                Link("View on GitHub", destination: url).buttonStyle(.ottoProminent)
+            switch end {
+            case let .open(pr, _):
+                if let url = URL(string: pr.url), url.scheme == "https" {
+                    Link("View in Browser", destination: url).buttonStyle(.ottoProminent)
+                }
+                Button("Close Pull Request…") { closing = pr }.disabled(working)
+            case let .page(_, url?):
+                Link("Open Page Again", destination: url).buttonStyle(.ottoProminent)
+            case let .stopped(remote, branch, head, true):
+                Button("Delete \(remote)/\(branch)", role: .destructive) { delete(remote, branch, head) }.disabled(working)
+            default: EmptyView()
+            }
+        }
+    }
+
+    private func close(_ pr: PullRequest, deleting: Bool) {
+        guard let repo = model.repo, let remote = setup?.remote else { return }
+        (working, problem) = (true, nil)
+        Task.detached {
+            let closed = Result { try repo.closePullRequest(pr: pr) }
+            let deleted = Result { () throws -> Void in
+                if deleting, (try? closed.get()) != nil { try repo.deletePushedBranch(remote: remote, branch: pr.branch, head: pr.head) }
+            }
+            await MainActor.run {
+                working = false
+                switch closed {
+                case .success:
+                    end = .closed(pr)
+                    if case let .failure(e) = deleted { problem = e.message }
+                case let .failure(e): problem = e.message
+                }
+                model.refresh()
+            }
+        }
+    }
+
+    private func delete(_ remote: String, _ branch: String, _ head: String) {
+        guard let repo = model.repo else { return }
+        (working, problem) = (true, nil)
+        Task.detached {
+            let result = Result { try repo.deletePushedBranch(remote: remote, branch: branch, head: head) }
+            await MainActor.run {
+                working = false
+                switch result {
+                case .success: end = .deleted(remote: remote, branch: branch)
+                case let .failure(e): problem = e.message
+                }
+                model.refresh()
             }
         }
     }
@@ -193,34 +326,46 @@ struct PullRequestSheet: View {
 
     private func submit() {
         guard let repo = model.repo, setup != nil else { return }
-        (working, problem) = (true, nil)
+        (working, problem, stop, stopping) = (true, nil, StopSignal(), false)
         var fromBase = true, pick: String?
         if newBranch {
             if case .branch = source { fromBase = false }
             if case let .commit(id) = source { pick = id }
         }
         let draft = PullRequestDraft(place: newBranch ? .newBranch(name: branchName, fromBase: fromBase) : .current,
-                                     base: existing?.base ?? base, title: title, body: text, paths: chosen, pick: pick)
-        let (already, comments, agent) = (opened, kept.map(\.comment), agent)
+                                     base: existing?.base ?? base, title: title, body: text, paths: chosen, pick: pick, signed: signed)
+        let (already, comments, agent, signed, stop) = (opened, kept.map(\.comment), agent, signed, stop)
         Task.detached {
-            let result = Result { try already ?? repo.openPullRequest(draft: draft) }
-            let posted = Result { () throws -> UInt32 in
-                let pr = try result.get()
-                return comments.isEmpty ? 0 : try repo.postReview(pr: pr, comments: comments, agent: agent)
+            let result: Result<PullRequestOutcome, Error> = Result { try already.map { PullRequestOutcome.open(pullRequest: $0) } ?? repo.openPullRequest(draft: draft, stop: stop) }
+            var posted: Result<UInt32, Error> = .success(0)
+            if case let .success(.open(pr)) = result, !comments.isEmpty {
+                posted = Result { try repo.postReview(pr: pr, comments: comments, agent: agent, signed: signed, stop: stop) }
             }
             // After a failure the branch may be another one, and pushed already: ask again how things are.
-            let failed = (try? posted.get()) == nil
-            let now = failed ? try? repo.pullRequestSetup() : nil
-            await MainActor.run {
-                working = false
-                opened = try? result.get()
-                switch posted {
-                case let .success(inText):
-                    if inText > 0 { problem = String(localized: "\(Int(inText)) of them are in the review's text: their line is not part of the pull request.") }
-                    finished = true
-                    model.posted(kept.map(\.id), in: source)
+            var now: PullRequestSetup?
+            if case .failure = result { now = try? repo.pullRequestSetup() }
+            await MainActor.run { [posted, now] in
+                (working, stopping) = (false, false)
+                switch result {
+                case let .success(.open(pr)):
+                    opened = pr
+                    switch posted {
+                    case let .success(inText):
+                        if inText > 0 { problem = String(localized: "\(Int(inText)) of them are in the review's text: their line is not part of the pull request.") }
+                        end = .open(pr, posted: comments.count)
+                        model.posted(kept.map(\.id), in: source)
+                    case .failure where stop.stopped(): end = .open(pr, posted: nil)
+                    case let .failure(e): problem = String(localized: "The pull request is open, but the suggestions were not posted: \(e.message)")
+                    }
+                case let .success(.onPage(branch, address)):
+                    // The address may be the remote's own words.
+                    let url = address.flatMap { URL(string: $0) }.flatMap { ["https", "http"].contains($0.scheme ?? "") ? $0 : nil }
+                    end = .page(branch: branch, url: url)
+                    if let url { NSWorkspace.shared.open(url) }
+                case let .success(.stopped(remote, branch, head, created)):
+                    end = .stopped(remote: remote, branch: branch, head: head, created: created)
                 case let .failure(e):
-                    problem = opened == nil ? e.message : String(localized: "The pull request is open, but the suggestions were not posted: \(e.message)")
+                    problem = e.message
                     if let now {
                         if newBranch, now.branch == branchName { newBranch = false }
                         setup = now

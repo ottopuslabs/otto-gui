@@ -260,6 +260,7 @@ final class RepoModel {
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
+        reviews.values.forEach { $0.stop.stop() }
         (reviews, revealed, openingPullRequest) = ([:], nil, false)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
