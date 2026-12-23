@@ -306,12 +306,10 @@ final class RepoModel {
     // Below, `async let` reads off the main thread, all at once: it takes as long as the slowest one.
 
     private func readStatus(_ repo: RepoHandle) async {
-        async let status = try? repo.status()
+        async let status = try? repo.statusWithLostTests()
         async let state = try? repo.operationState()
-        async let lost = (try? repo.lostTests(scope: .uncommitted)) ?? []
-        let (found, operation, lostTests) = await (status, state, lost)
-        guard let found, isOpen(repo) else { return }
-        let rows = lostTests.leading(found, path: \.path)
+        let (read, operation) = await (status, state)
+        guard let (rows, lostTests) = read, isOpen(repo) else { return }
         (self.rows, self.lostTests) = (rows, lostTests)
         self.operation = operation
         reselect(in: rows)
@@ -327,7 +325,7 @@ final class RepoModel {
         // Fails when a file goes away halfway: what is shown stays until the next change.
         let read = await Task.detached { () -> (CheckpointChanges, [LostTest])? in
             guard let changes = try? repo.checkpointChanges(id: id) else { return nil }
-            return (changes, (try? repo.lostTests(scope: .checkpoint(id: id, tree: changes.tree))) ?? [])
+            return (changes, repo.lostTests(.checkpoint(id: id, tree: changes.tree), among: changes.files))
         }.value
         guard let (new, lost) = read, new != old, isOpen(repo), generation == commitGeneration else { return }
         comparison = new
@@ -343,8 +341,7 @@ final class RepoModel {
         // As many rows as are loaded: one page only would throw a reader far down back to the top.
         let limit = max(Self.logPage, UInt32(log.count))
         async let name = Result { try repo.headName() }
-        async let status = Result { try repo.status() }
-        async let lost = (try? repo.lostTests(scope: .uncommitted)) ?? []
+        async let status = Result { try repo.statusWithLostTests() }
         async let state = try? repo.operationState()
         async let undo = repo.undoLabel()
         async let stashList = (try? repo.stashes()) ?? []
@@ -359,7 +356,7 @@ final class RepoModel {
         async let tagList = moved ? try? repo.tags() : nil
         async let checkpointList = moved ? try? repo.checkpoints() : nil
 
-        let (branch, rows, log, lostTests) = await (name, status, history, lost)
+        let (branch, found, log) = await (name, status, history)
         let (operation, undoLabel, stashes, branches) = await (state, undo, stashList, branchList)
         let (worktrees, aiEnabled, tags, checkpoints) = await (worktreeList, ai, tagList, checkpointList)
         guard isOpen(repo) else { return }
@@ -375,7 +372,7 @@ final class RepoModel {
         if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
         if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
         do {
-            let (branch, rows, log) = (try branch.get(), lostTests.leading(try rows.get(), path: \.path), try log?.get())
+            let (branch, (rows, lostTests), log) = (try branch.get(), try found.get(), try log?.get())
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
@@ -591,8 +588,9 @@ final class RepoModel {
                 guard await MainActor.run(body: { generation == self.commitGeneration }) else { return }
             }
             let detail = try? repo.commitDetail(id: id)
-            let lost = (try? repo.lostTests(scope: .commit(id: id))) ?? []
-            let files = lost.leading((try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? [], path: \.path)
+            let changed = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
+            let lost = repo.lostTests(.commit(id: id), among: changed)
+            let files = lost.leading(changed, path: \.path)
             // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).
             let first = files.first
             let diff = first.flatMap { try? Self.readDiff(repo, history, nil, $0) }
@@ -610,7 +608,7 @@ final class RepoModel {
         (commit, commitFiles, commitFile) = (nil, [], nil)
         Task.detached {
             let result = Result { try repo.checkpointChanges(id: id) }
-            let lost = (try? result.get()).flatMap { try? repo.lostTests(scope: .checkpoint(id: id, tree: $0.tree)) } ?? []
+            let lost = (try? result.get()).map { repo.lostTests(.checkpoint(id: id, tree: $0.tree), among: $0.files) } ?? []
             let files = lost.leading((try? result.get().files) ?? [], path: \.path)
             let diff = files.first.flatMap { try? Self.readDiff(repo, .checkpoint(id), try? result.get().tree, $0) }
             await MainActor.run {
