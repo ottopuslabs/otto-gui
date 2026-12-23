@@ -8,9 +8,13 @@ use std::{fs, path::Path};
 use common::*;
 use otto_core::{AgentKind, CommentPlace, RepoHandle, ReviewComment, ReviewTarget, Severity, place_comments};
 
-/// Answers `json` and keeps the request in `<repo>.sent`.
+/// Answers `json` and keeps the request in `<repo>.sent`. Asked to check its findings, it confirms them all.
 fn reviewer(tmp: &Path, name: &str, json: &str) -> AgentKind {
-    fake_agent(name, &format!("cat >> '{}'\ncat <<'JSON'\n{json}\nJSON", tmp.with_extension("sent").display()))
+    fake_agent(name, &format!("{}cat >> '{}'\ncat <<'JSON'\n{json}\nJSON", confirming("1,2,3,4,5,6,7,8,9"), tmp.with_extension("sent").display()))
+}
+
+fn confirming(numbers: &str) -> String {
+    format!("case \"$OTTO_SCHEMA\" in *confirmed*) cat > /dev/null; echo '{{\"confirmed\":[{numbers}]}}'; exit;; esac\n")
 }
 
 fn sent(tmp: &Path) -> String {
@@ -153,6 +157,24 @@ fn a_suggestion_stays_only_when_it_fits_the_lines() {
         ("t1new", None, None),  // lines the agent didn't see
         ("t30old", None, None), // those lines are gone
     ]);
+    sent(&tmp);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn only_confirmed_findings_are_shown_and_the_repositorys_rules_are_sent() {
+    let (tmp, repo) = changed("review-check");
+    fs::write(tmp.join("AGENTS.md"), "Never use tabs.\n").unwrap();
+    fs::write(tmp.join("CLAUDE.md"), "Never use tabs.\n").unwrap();
+    let json = answer(&[comment("a.txt", 20, "new", "wrong", ""), comment("new.txt", 1, "new", "right", "")]);
+    let file = tmp.with_extension("sent");
+    let body = |check: &str| format!("cat >> '{}'\ncase \"$OTTO_SCHEMA\" in *confirmed*) echo '{check}'; exit;; esac\ncat <<'JSON'\n{json}\nJSON", file.display());
+    let r = repo.review(ReviewTarget::Uncommitted, fake_agent("review-check", &body(r#"{"confirmed":[2,7]}"#)), Default::default()).unwrap();
+    assert_eq!(r.comments.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["right"]);
+    let all = sent(&tmp);
+    assert!(all.contains("1. `a.txt`, new line 20: wrong\nwhy\n2. `new.txt`, new line 1: right"), "{all}");
+    assert_eq!(all.matches("<repository-rules>\nNever use tabs.\n</repository-rules>").count(), 2, "once in each request");
+    assert!(repo.review(ReviewTarget::Uncommitted, fake_agent("review-check-bad", &body("{}")), Default::default()).is_err());
     sent(&tmp);
     fs::remove_dir_all(&tmp).unwrap();
 }

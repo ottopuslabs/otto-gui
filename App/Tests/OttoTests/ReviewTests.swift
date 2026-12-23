@@ -10,7 +10,7 @@ import Testing
 
     private func agent(_ folder: RepoModelTests.Folder, _ body: String) -> AgentKind {
         let script = folder.url.appending(path: "agent.sh")
-        try! "#!/bin/sh\ncat > /dev/null\n\(body)\n".write(to: script, atomically: true, encoding: .utf8)
+        try! "#!/bin/sh\ncat > /dev/null\ncase \"$OTTO_SCHEMA\" in *confirmed*) echo '{\"confirmed\":[1,2]}'; exit;; esac\n\(body)\n".write(to: script, atomically: true, encoding: .utf8)
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         return .custom(command: script.path)
     }
@@ -117,6 +117,13 @@ import Testing
         #expect(PullRequestSheet.slug("Fix the login (again)!") == "fix-the-login-again")
         #expect(PullRequestSheet.slug("Giriş ışığı: çöz") == "giris-isigi-coz")
         #expect(PullRequestSheet.slug("  ") == "")
+    }
+
+    @Test func suggestionsAreCopiedAsMarkdown() {
+        func comment(_ title: String, _ code: String?) -> ReviewComment {
+            ReviewComment(path: "a.txt", line: 3, removed: false, code: "", severity: .low, title: title, body: "Why", suggestion: code, original: nil)
+        }
+        #expect(PullRequestSheet.markdown([comment("One", nil), comment("Two", "x\ny")]) == "**`a.txt`:3 One**\n\nWhy\n\n**`a.txt`:3 Two**\n\nWhy\n\n    x\n    y")
     }
 
     /// The card and the bar draw at a usable size in a narrow pane.

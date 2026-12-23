@@ -183,7 +183,7 @@ struct PullRequestSheet: View {
             }
             Section {
                 if !kept.isEmpty, !setup.ready {
-                    Text("Suggestions can't be posted this way. They stay in Otto.")
+                    Text("Suggestions can't be posted this way. You can copy them after the push.")
                 } else {
                     Text(kept.isEmpty ? String(localized: "No suggestions are posted: you kept none.")
                                       : String(localized: "\(kept.count) kept suggestions are posted as comments."))
@@ -247,11 +247,37 @@ struct PullRequestSheet: View {
                 Button("Close Pull Request…") { closing = pr }.disabled(working)
             case let .page(_, url?):
                 Link("Open Page Again", destination: url).buttonStyle(.ottoProminent)
+                copies
+            case .page: copies
             case let .stopped(remote, branch, head, true):
                 Button("Delete \(remote)/\(branch)", role: .destructive) { delete(remote, branch, head) }.disabled(working)
             default: EmptyView()
             }
         }
+    }
+
+    /// For a page that Otto can't fill in.
+    @ViewBuilder private var copies: some View {
+        if setup?.forge == .other {
+            Button("Copy Title") { copy(title) }
+            if !text.isEmpty { Button("Copy Description") { copy(text) } }
+        }
+        if !kept.isEmpty { Button("Copy Suggestions") { copy(Self.markdown(kept.map(\.comment))) } }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    static func markdown(_ comments: [ReviewComment]) -> String {
+        comments.map { c in
+            var out = "**`\(c.path)`:\(c.line) \(c.title)**"
+            if !c.body.isEmpty { out += "\n\n" + c.body }
+            // Indented, so that no fence in the code can end it.
+            if let code = c.suggestion { out += "\n\n" + code.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n") }
+            return out
+        }.joined(separator: "\n\n")
     }
 
     private func close(_ pr: PullRequest, deleting: Bool) {

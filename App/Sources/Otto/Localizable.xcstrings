@@ -1591,6 +1591,36 @@
         }
       }
     },
+    "Copy Description": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açıklamayı Kopyala"
+          }
+        }
+      }
+    },
+    "Copy Suggestions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerileri Kopyala"
+          }
+        }
+      }
+    },
+    "Copy Title": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlığı Kopyala"
+          }
+        }
+      }
+    },
     "Close Review": {
       "localizations": {
         "tr": {
@@ -1764,12 +1794,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each. Suggestions leave your Mac only when you open a pull request.": {
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md. Suggestions leave your Mac only when you open a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler ve her birinin çevresindeki 15 satır. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
           }
         }
       }
@@ -5207,12 +5237,12 @@
         }
       }
     },
-    "Suggestions can't be posted this way. They stay in Otto.": {
+    "Suggestions can't be posted this way. You can copy them after the push.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öneriler bu yolla yazılamaz. Otto’da kalırlar."
+            "value": "Öneriler bu yolla yazılamaz. Push’tan sonra kopyalayabilirsin."
           }
         }
       }
