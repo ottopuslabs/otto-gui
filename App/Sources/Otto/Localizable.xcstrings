@@ -4044,6 +4044,26 @@
         }
       }
     },
+    "Tests no longer run: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artık çalışmayan testler: %@"
+          }
+        }
+      }
+    },
+    "Tests removed: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldırılan testler: %@"
+          }
+        }
+      }
+    },
     "The %lld staged files in the selection are left as they are. A checkpoint is taken first, and ⌥⌘Z brings the changes back.": {
       "localizations": {
         "en": {
@@ -4120,6 +4140,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu repo"
+          }
+        }
+      }
+    },
+    "This test file was deleted.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu test dosyası silindi."
           }
         }
       }

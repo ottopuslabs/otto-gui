@@ -433,6 +433,30 @@ import Testing
         #expect(await until { model.checkpoints.map(\.id) == all })
     }
 
+    @Test func filesThatLostTestsComeFirst() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "b.txt")
+        let write = { (name: String, text: String) in try! text.write(toFile: a.path + "/" + name, atomically: true, encoding: .utf8) }
+        write("test_z.py", "def test_one():\n    assert f(1) == 1\n\ndef test_two():\n    assert g(2) == 2\n")
+        a.git("add", ".")
+        a.git("commit", "-q", "-m", "tests")
+        write("test_z.py", "def test_two():\n    assert g(2) == 2\n")
+        a.write("a.txt")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.rows.map(\.path) == ["test_z.py", "a.txt"] })
+        #expect(model.selected?.path == "test_z.py")
+        #expect(model.lostTests.of("test_z.py").sentences.count == 1 && model.lostTests.map(\.name) == ["test_one"])
+        #expect(model.lostTests.of("a.txt").isEmpty)
+
+        // The same in the commit, and gone from the working tree.
+        a.git("add", ".")
+        a.git("commit", "-q", "-m", "agent")
+        #expect(await until { model.rows.isEmpty && model.lostTests.isEmpty && model.log.count == 3 })
+        model.history = .commit(model.log[0].id)
+        #expect(await until { model.commitFiles.map(\.path) == ["test_z.py", "a.txt"] && model.commitLostTests.count == 1 })
+    }
+
     @Test func steppingQuicklyEndsOnTheCommitTheArrowRestsOn() async {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")
