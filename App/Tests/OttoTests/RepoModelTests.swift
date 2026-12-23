@@ -5,8 +5,9 @@ import Testing
 @testable import Otto
 
 /// RepoModel on small repositories made with the git CLI. `remember: false` keeps the user's recent
-/// repositories and defaults out of it.
-@MainActor struct RepoModelTests {
+/// repositories and defaults out of it. One at a time: together they keep every core busy with git, and
+/// on a machine with three each took most of the 15 seconds `until` gives it.
+@MainActor @Suite(.serialized) struct RepoModelTests {
     /// A temporary folder that goes away with the test.
     final class Folder {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "otto-test-\(UUID().uuidString)").resolvingSymlinksInPath()
