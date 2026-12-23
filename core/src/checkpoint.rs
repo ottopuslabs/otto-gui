@@ -57,7 +57,7 @@ pub struct CheckpointChanges {
 
 /// Writes the working tree (tracked + untracked, minus ignored) as a tree object, through an index of
 /// its own, and returns the tree's id.
-fn write_tree(workdir: &Path, git_dir: &Path) -> Result<String, CoreError> {
+pub(crate) fn write_tree(workdir: &Path, git_dir: &Path) -> Result<String, CoreError> {
     // A name per call: a comparison refreshes while a checkpoint is taken, maybe from another window.
     static CALLS: AtomicU64 = AtomicU64::new(0);
     let name = format!("checkpoint-{}-{}.index", process::id(), CALLS.fetch_add(1, Ordering::Relaxed));
@@ -72,7 +72,7 @@ fn write_tree(workdir: &Path, git_dir: &Path) -> Result<String, CoreError> {
 }
 
 /// Full name of the checked-out branch; empty when HEAD is detached.
-fn branch(workdir: &Path) -> Result<String, CoreError> {
+pub(crate) fn branch(workdir: &Path) -> Result<String, CoreError> {
     Ok(git(workdir, &["symbolic-ref", "-q", "HEAD"], &[1])?.trim().to_string())
 }
 

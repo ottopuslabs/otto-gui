@@ -81,7 +81,7 @@ pub(crate) fn user_path() -> &'static str {
     })
 }
 
-fn find(binary: &str) -> Option<PathBuf> {
+pub(crate) fn find(binary: &str) -> Option<PathBuf> {
     which::which_in(binary, Some(user_path()), std::env::temp_dir()).ok()
 }
 
@@ -101,13 +101,22 @@ pub(crate) fn guard(workdir: &Path, paths: &[&str]) -> Result<(), CoreError> {
     if git(workdir, &["config", "--bool", "otto.ai"], &[1])?.trim() == "false" {
         return Err(CoreError::coded("ai_off", &[], "AI is turned off for this repository (git config otto.ai false)"));
     }
-    let extra = std::fs::read_to_string(workdir.join(".ottoignore")).unwrap_or_default();
+    let extra = ottoignore(workdir);
     for path in paths {
-        if let Some(p) = excluded_by(DENY, path).or_else(|| excluded_by(&extra, path)) {
+        if let Some(p) = excluded(&extra, path) {
             return Err(CoreError::coded("ai_excluded", &[path, &p], format!("{path} is excluded from AI ({p})")));
         }
     }
     Ok(())
+}
+
+pub(crate) fn ottoignore(workdir: &Path) -> String {
+    std::fs::read_to_string(workdir.join(".ottoignore")).unwrap_or_default()
+}
+
+/// The pattern that keeps `path` from agents, if any: a built-in one, or one in `ottoignore`.
+pub(crate) fn excluded(ottoignore: &str, path: &str) -> Option<String> {
+    excluded_by(DENY, path).or_else(|| excluded_by(ottoignore, path))
 }
 
 /// Sends `prompt` to `agent` and returns its JSON answer, which the agent is asked to shape by `schema`.
@@ -184,7 +193,10 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
     let answer_file = std::fs::read_to_string(&out_file).ok();
     let _ = std::fs::remove_dir_all(&scratch);
     if !status.success() {
-        let detail = if err.trim().is_empty() { out.trim() } else { err.trim() };
+        // Claude says why in its JSON answer, also when it exits with an error.
+        let answer = serde_json::from_str::<Value>(out.trim()).ok();
+        let said = answer.as_ref().and_then(|v| v["result"].as_str()).unwrap_or(out.trim());
+        let detail = if err.trim().is_empty() { said } else { err.trim() };
         return Err({ let d: String = detail.chars().take(500).collect(); CoreError::coded("agent_failed", &[&d], format!("The agent failed: {d}")) });
     }
     parse_answer(agent, &out, answer_file.as_deref())
@@ -251,6 +263,10 @@ mod tests {
         let fail = script("fail", "echo 'not signed in' >&2; exit 3");
         let e = ask(&AgentKind::Custom { command: fail }, "x", &schema).unwrap_err().to_string();
         assert!(e.contains("not signed in"), "{e}");
+
+        let expired = script("expired", r#"echo '{"cost":0,"is_error":true,"result":"Run claude auth login"}'; exit 1"#);
+        let e = ask(&AgentKind::Custom { command: expired }, "x", &schema).unwrap_err().to_string();
+        assert_eq!(e, "The agent failed: Run claude auth login");
 
         let junk = script("junk", "echo 'sorry, no json'");
         assert!(ask(&AgentKind::Custom { command: junk }, "x", &schema).unwrap_err().to_string().contains("not valid JSON"));

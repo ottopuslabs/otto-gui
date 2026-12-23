@@ -37,17 +37,18 @@ extension ChangeRow {
     var pick: RepoModel.Pick { .init(self) }
 }
 
-/// What the window shows: the working tree, a commit from the history, a stash from the sidebar, or
-/// what changed since a checkpoint.
+/// What the window shows: the working tree, a commit from the history, a stash from the sidebar, what
+/// changed since a checkpoint, or what the checked-out branch changed since it left another one.
 enum HistorySelection: Hashable {
     case uncommitted
     case commit(String)
     case stash(String)
     case checkpoint(String)
+    case branch(base: String)
 
     /// The commit whose files are shown, or compared with: stashes and checkpoints are commits too.
     var id: String? {
-        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id), let .checkpoint(id): id }
+        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id), let .checkpoint(id), let .branch(id): id }
     }
 }
 
@@ -187,6 +188,11 @@ final class RepoModel {
     @ObservationIgnored private var operating = false
     /// Files the agent is working on right now.
     var proposing: Set<String> = []
+    /// Reviews by an agent, for what they are of. Kept until closed, or another repository is opened.
+    var reviews: [HistorySelection: ReviewSession] = [:]
+    /// The suggestion the reader went to last.
+    var revealed: UUID?
+    var openingPullRequest = false
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
         set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
@@ -254,11 +260,12 @@ final class RepoModel {
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
+        (reviews, revealed, openingPullRequest) = ([:], nil, false)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
     }
 
-    private func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
+    func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
 
     /// The branch of the same name on the remote that local branch `b` tracks. One started from
     /// origin/main tracks that too, but it isn't the branch's own to rename or delete.
@@ -376,6 +383,10 @@ final class RepoModel {
         if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
         do {
             let (branch, rows, log) = (try branch.get(), lostTests.leading(try rows.get(), path: \.path), try log?.get())
+            if branch != self.branch { // another branch has other changes
+                reviews = reviews.filter { if case .branch = $0.key { false } else { true } }
+            }
+            if moved, case .branch = self.history { loadCommit(keeping: commitFile?.path) }
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
@@ -571,7 +582,8 @@ final class RepoModel {
         perform { try $0.applyHunk(row: row, hunk: hunk, lines: lines, action: action) }
     }
 
-    func loadCommit() {
+    /// `keeping` is the file to stay at, when it is still among them.
+    func loadCommit(keeping: String? = nil) {
         commitGeneration += 1
         let generation = commitGeneration
         (comparison, outdated, commitLostTests) = (nil, false, [])
@@ -590,14 +602,22 @@ final class RepoModel {
                 try? await Task.sleep(for: .milliseconds(40))
                 guard await MainActor.run(body: { generation == self.commitGeneration }) else { return }
             }
-            let detail = try? repo.commitDetail(id: id)
-            let lost = (try? repo.lostTests(scope: .commit(id: id))) ?? []
-            let files = lost.leading((try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? [], path: \.path)
+            let detail: CommitDetail?
+            let read: Result<[FileChange], Error>
+            if case .branch = history {
+                (detail, read) = (nil, Result { try repo.branchFiles(base: id) })
+            } else {
+                detail = try? repo.commitDetail(id: id)
+                read = Result { try history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id) }
+            }
+            let lost: [LostTest] = if case .branch = history { [] } else { (try? repo.lostTests(scope: .commit(id: id))) ?? [] }
+            let files = lost.leading((try? read.get()) ?? [], path: \.path)
             // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).
-            let first = files.first
+            let first = files.first { $0.path == keeping } ?? files.first
             let diff = first.flatMap { try? Self.readDiff(repo, history, nil, $0) }
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
+                if case .branch = history, case let .failure(e) = read { self.alert = e.message }
                 (self.commit, self.commitFiles, self.commitLostTests) = (detail, files, lost)
                 (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, first, first.map { (generation, $0) })
                 self.commitFile = first
@@ -638,6 +658,7 @@ final class RepoModel {
         case .uncommitted: nil
         case let .commit(id): try repo.commitFileDiff(id: id, file: file)
         case let .stash(id): try repo.stashFileDiff(id: id, file: file)
+        case let .branch(base): try repo.branchFileDiff(base: base, file: file)
         case let .checkpoint(id): try tree.map { try repo.checkpointFileDiff(id: id, tree: $0, file: file) }
         }
     }
@@ -873,6 +894,7 @@ struct RepoView: View {
         .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
         }
+        .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
