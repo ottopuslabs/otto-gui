@@ -21,12 +21,18 @@ impl RepoObserver for Tx {
 
 /// Starts watching `repo`, in `dir`, and waits until what happened before is reported, on a busy Mac well
 /// after. Events come in order: once a new file's is here and it is quiet, nothing from before is left.
+/// What git did just before can be reported together with the file, and then only as Refs: write it again.
 fn watched(repo: &RepoHandle, dir: &Path) -> mpsc::Receiver<ChangeEvent> {
     let (tx, rx) = mpsc::channel();
     repo.watch(Arc::new(Tx(Mutex::new(tx)))).unwrap();
-    fs::write(dir.join("settled.txt"), format!("{:?}", std::time::Instant::now())).unwrap(); // new each time
-    while rx.recv_timeout(Duration::from_secs(10)).expect("the watcher reports a new file") != ChangeEvent::Worktree {}
-    while rx.recv_timeout(Duration::from_millis(500)).is_ok() {}
+    let quiet = || while rx.recv_timeout(Duration::from_millis(500)).is_ok() {};
+    let write = || fs::write(dir.join("settled.txt"), format!("{:?}", std::time::Instant::now())).unwrap(); // new each time
+    write();
+    while rx.recv_timeout(Duration::from_secs(10)).expect("the watcher reports a new file") != ChangeEvent::Worktree {
+        quiet();
+        write();
+    }
+    quiet();
     rx
 }
 
