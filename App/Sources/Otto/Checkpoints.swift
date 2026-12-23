@@ -98,8 +98,10 @@ struct CheckpointHeader: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Changes since \(checkpoint.label)").font(.headline).textSelection(.enabled)
-                Text("What you or an agent changed in the files after this checkpoint, committed or not.")
-                    .font(.callout).foregroundStyle(.secondary)
+                if model.summaries[checkpoint.id]?.result == nil { // the summary needs the room
+                    Text("What you or an agent changed in the files after this checkpoint, committed or not.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 TimelineView(.everyMinute) { _ in
                     Text(checkpoint.date.formatted(.relative(presentation: .named))).font(.callout).foregroundStyle(.secondary)
                 }

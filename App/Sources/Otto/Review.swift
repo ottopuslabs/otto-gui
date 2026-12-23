@@ -259,23 +259,27 @@ struct ReviewBar: View {
             if review.items.isEmpty {
                 Text("\(review.agent) has no suggestions")
             } else {
-                Text("\(review.items.count) suggestions").fontWeight(.medium)
+                Text("\(review.items.count) suggestions").fontWeight(.medium).fixedSize()
                 if kept > 0 { Text("\(kept) kept").foregroundStyle(.secondary) }
             }
             if !review.withheld.isEmpty {
-                Label("\(review.withheld.count) files not sent", systemImage: "hand.raised")
-                    .foregroundStyle(.secondary)
+                note("\(review.withheld.count) files not sent", review.withheld.count, "hand.raised", short: short)
                     .help(String(localized: "Kept from AI by .ottoignore or Otto's own list:") + "\n" + review.withheld.joined(separator: "\n"))
             }
             if !review.cut.isEmpty {
-                Label("\(review.cut.count) files sent in part", systemImage: "scissors")
-                    .foregroundStyle(.secondary)
+                note("\(review.cut.count) files sent in part", review.cut.count, "scissors", short: short)
                     .help(String(localized: "Too large to send whole:") + "\n" + review.cut.joined(separator: "\n"))
             }
             if !short, model.strayed > 0 { Text("\(model.strayed) in files no longer listed").foregroundStyle(.secondary) }
         }
         .font(.callout)
         .lineLimit(1)
+    }
+
+    /// Only the number where there is little room; the tooltip has the files.
+    private func note(_ text: LocalizedStringKey, _ count: Int, _ image: String, short: Bool) -> some View {
+        Label { if short { Text(verbatim: "\(count)") } else { Text(text) } } icon: { Image(systemName: image) }
+            .foregroundStyle(.secondary).fixedSize().accessibilityLabel(Text(text))
     }
 }
 

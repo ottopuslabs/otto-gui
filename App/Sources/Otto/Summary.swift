@@ -53,7 +53,7 @@ extension RepoModel {
 
     /// Opens the first of `files`, or the one after the open one.
     func openNext(of files: [String]) {
-        let shown = commitFiles.filter { files.contains($0.path) }
+        let shown = listedCommitFiles.filter { files.contains($0.path) }
         guard !shown.isEmpty else { return }
         let next = shown.firstIndex { $0 == commitFile }.map { ($0 + 1) % shown.count } ?? 0
         reading = true
@@ -79,9 +79,9 @@ struct SummaryBox: View {
             VStack(alignment: .leading, spacing: 8) {
                 ViewThatFits(in: .vertical) {
                     content(summary)
-                    ScrollView { content(summary) }
+                    ScrollView { content(summary) }.scrollIndicatorsFlash(onAppear: true)
                 }
-                .frame(maxHeight: 260)
+                .frame(maxHeight: 360)
                 HStack {
                     Menu("Use Summary") {
                         Button("Copy") {
