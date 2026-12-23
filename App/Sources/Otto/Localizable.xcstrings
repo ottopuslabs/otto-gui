@@ -1591,36 +1591,6 @@
         }
       }
     },
-    "Copy Description": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Açıklamayı Kopyala"
-          }
-        }
-      }
-    },
-    "Copy Suggestions": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Önerileri Kopyala"
-          }
-        }
-      }
-    },
-    "Copy Title": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Başlığı Kopyala"
-          }
-        }
-      }
-    },
     "Close Review": {
       "localizations": {
         "tr": {
@@ -5223,6 +5193,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Önerilen kod"
+          }
+        }
+      }
+    },
+    "Suggestions": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneriler"
           }
         }
       }

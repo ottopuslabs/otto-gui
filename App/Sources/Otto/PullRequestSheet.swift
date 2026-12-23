@@ -26,6 +26,8 @@ struct PullRequestSheet: View {
     @AppStorage("signAsOttoAgent") private var signed = true
     @State private var stop = StopSignal()
     @State private var stopping = false
+    /// The files as they were at the click: committing them takes them off the window's list meanwhile.
+    @State private var submitted: [String]?
     @State private var opened: PullRequest?
     /// How it ended, instead of the form.
     @State private var end: End?
@@ -43,7 +45,7 @@ struct PullRequestSheet: View {
     private var branchName: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? Self.slug(title) : name.trimmingCharacters(in: .whitespaces) }
     /// Pushing to the branch updates the pull request it has.
     private var existing: PullRequest? { newBranch ? nil : setup?.existing }
-    private var files: [String] { Set(model.rows.map(\.path)).sorted() }
+    private var files: [String] { submitted ?? Set(model.rows.map(\.path)).sorted() }
     private var chosen: [String] { files.filter(picked.contains) }
 
     var body: some View {
@@ -61,6 +63,15 @@ struct PullRequestSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
+            if let problem, end == nil {
+                // Here and not in the form, where it could be out of sight.
+                ViewThatFits(in: .vertical) {
+                    why(problem)
+                    ScrollView { why(problem) }
+                }
+                .frame(maxHeight: 120)
+                .fixedSize(horizontal: false, vertical: true)
+            }
             buttons.padding(.horizontal, 20).padding(.vertical, 12)
         }
         .frame(width: 540, height: 600)
@@ -74,6 +85,14 @@ struct PullRequestSheet: View {
         } message: { _ in
             Text("It is not merged. It stays on the site as closed, with its comments. Your branch and commits here stay too.")
         }
+    }
+
+    private func why(_ problem: String) -> some View {
+        Label(problem, systemImage: "exclamationmark.triangle")
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 12)
     }
 
     /// Always in sight, whatever the form above is scrolled to.
@@ -194,9 +213,6 @@ struct PullRequestSheet: View {
                             : "Everything is in your name only; nothing mentions Otto.")
                     .foregroundStyle(.secondary)
             }
-            if let problem {
-                Section { Label(problem, systemImage: "exclamationmark.triangle").textSelection(.enabled) }
-            }
         }
         .formStyle(.grouped)
         .disabled(working)
@@ -258,11 +274,14 @@ struct PullRequestSheet: View {
 
     /// For a page that Otto can't fill in.
     @ViewBuilder private var copies: some View {
-        if setup?.forge == .other {
-            Button("Copy Title") { copy(title) }
-            if !text.isEmpty { Button("Copy Description") { copy(text) } }
+        if setup?.forge == .other || !kept.isEmpty {
+            Menu("Copy") {
+                Button("Title") { copy(title) }
+                if !text.isEmpty { Button("Description") { copy(text) } }
+                if !kept.isEmpty { Button("Suggestions") { copy(Self.markdown(kept.map(\.comment))) } }
+            }
+            .fixedSize()
         }
-        if !kept.isEmpty { Button("Copy Suggestions") { copy(Self.markdown(kept.map(\.comment))) } }
     }
 
     private func copy(_ text: String) {
@@ -352,14 +371,15 @@ struct PullRequestSheet: View {
 
     private func submit() {
         guard let repo = model.repo, setup != nil else { return }
-        (working, problem, stop, stopping) = (true, nil, StopSignal(), false)
+        let paths = chosen
+        (working, problem, stop, stopping, submitted) = (true, nil, StopSignal(), false, files)
         var fromBase = true, pick: String?
         if newBranch {
             if case .branch = source { fromBase = false }
             if case let .commit(id) = source { pick = id }
         }
         let draft = PullRequestDraft(place: newBranch ? .newBranch(name: branchName, fromBase: fromBase) : .current,
-                                     base: existing?.base ?? base, title: title, body: text, paths: chosen, pick: pick, signed: signed)
+                                     base: existing?.base ?? base, title: title, body: text, paths: paths, pick: pick, signed: signed)
         let (already, comments, agent, signed, stop) = (opened, kept.map(\.comment), agent, signed, stop)
         Task.detached {
             let result: Result<PullRequestOutcome, Error> = Result { try already.map { PullRequestOutcome.open(pullRequest: $0) } ?? repo.openPullRequest(draft: draft, stop: stop) }
@@ -371,7 +391,7 @@ struct PullRequestSheet: View {
             var now: PullRequestSetup?
             if case .failure = result { now = try? repo.pullRequestSetup() }
             await MainActor.run { [posted, now] in
-                (working, stopping) = (false, false)
+                (working, stopping, submitted) = (false, false, nil)
                 switch result {
                 case let .success(.open(pr)):
                     opened = pr
