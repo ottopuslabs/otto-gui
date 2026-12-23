@@ -365,7 +365,7 @@ struct PullRequestSheet: View {
             let result: Result<PullRequestOutcome, Error> = Result { try already.map { PullRequestOutcome.open(pullRequest: $0) } ?? repo.openPullRequest(draft: draft, stop: stop) }
             var posted: Result<UInt32, Error> = .success(0)
             if case let .success(.open(pr)) = result, !comments.isEmpty {
-                posted = Result { try repo.postReview(pr: pr, comments: comments, agent: agent, signed: signed, stop: stop) }
+                posted = Result { try repo.postReview(pr: pr, comments: comments, agent: agent, asAgent: signed, stop: stop) }
             }
             // After a failure the branch may be another one, and pushed already: ask again how things are.
             var now: PullRequestSetup?

@@ -342,10 +342,10 @@ impl RepoHandle {
         open(self, &Tools::find(), &draft, &stop)
     }
 
-    /// Writes `comments` on the pull request, `signed` Otto Agent or not. Returns how many are in the
+    /// Writes `comments` on the pull request, headed Otto Agent or not (`signed` would be a C keyword). Returns how many are in the
     /// summary's text because their line isn't part of the pull request.
-    pub fn post_review(&self, pr: PullRequest, comments: Vec<ReviewComment>, agent: String, signed: bool, stop: Arc<StopSignal>) -> Result<u32, CoreError> {
-        post(self, &Site::of(&self.workdir_path()?, &Tools::find())?, &pr, &comments, &agent, signed, &stop)
+    pub fn post_review(&self, pr: PullRequest, comments: Vec<ReviewComment>, agent: String, as_agent: bool, stop: Arc<StopSignal>) -> Result<u32, CoreError> {
+        post(self, &Site::of(&self.workdir_path()?, &Tools::find())?, &pr, &comments, &agent, as_agent, &stop)
     }
 
     /// Closes the pull request without merging it. The site keeps it, with its comments.
