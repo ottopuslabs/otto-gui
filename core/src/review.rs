@@ -260,7 +260,7 @@ pub(crate) fn merge_base(dir: &Path, base: &str) -> Result<String, CoreError> {
 
 impl RepoHandle {
     /// The two commits or trees that `target` lies between.
-    fn ends(&self, dir: &Path, target: &ReviewTarget) -> Result<(String, String), CoreError> {
+    pub(crate) fn ends(&self, dir: &Path, target: &ReviewTarget) -> Result<(String, String), CoreError> {
         let commit = |rev: &str| git(dir, &["rev-parse", "-q", "--verify", rev], &[1]).map(|s| s.trim().to_string());
         // git knows this tree without it being in the repository.
         let empty = || git(dir, &["hash-object", "-t", "tree", "--stdin"], &[]).map(|s| s.trim().to_string());

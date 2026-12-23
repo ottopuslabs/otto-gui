@@ -190,6 +190,12 @@ final class RepoModel {
     var proposing: Set<String> = []
     /// Reviews by an agent, for what they are of. Kept until closed, or another repository is opened.
     var reviews: [HistorySelection: ReviewSession] = [:]
+    /// Files with suggestions come first, the most serious on top.
+    var bySeverity = UserDefaults.standard.object(forKey: "bySeverity") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(bySeverity, forKey: "bySeverity") }
+    }
+    /// What changed since a checkpoint, by its id. Kept until closed, or another repository is opened.
+    var summaries: [String: SummarySession] = [:]
     /// The suggestion the reader went to last.
     var revealed: UUID?
     var openingPullRequest = false
@@ -261,6 +267,8 @@ final class RepoModel {
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         reviews.values.forEach { $0.stop.stop() }
+        summaries.values.forEach { $0.stop.stop() }
+        summaries = [:]
         (reviews, revealed, openingPullRequest) = ([:], nil, false)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
@@ -528,7 +536,8 @@ final class RepoModel {
     }
 
     /// The list as shown: unstaged, then staged.
-    var listed: [ChangeRow] { rows.filter { !$0.staged } + rows.filter(\.staged) }
+    var listed: [ChangeRow] { section(staged: false) + section(staged: true) }
+    func section(staged: Bool) -> [ChangeRow] { inReviewOrder(rows.filter { $0.staged == staged }, path: \.path) }
 
     /// The list's selection changed: the diff follows the file clicked last (the new one at the far end of a range).
     func select(_ picks: Set<Pick>) {

@@ -114,6 +114,12 @@ struct CheckpointHeader: View {
                 Button("Done") { model.history = .uncommitted }
                     .help("Back to the uncommitted changes (⌘1)")
             }
+            if let session = model.summaries[checkpoint.id] { SummaryBox(model: model, checkpoint: checkpoint.id, session: session) }
+            if model.summaries[checkpoint.id].map({ $0.result != nil && $0.tree != model.comparison?.tree }) ?? true {
+                Button("Summarize with AI", systemImage: "text.quote") { model.summarize() }
+                    .disabled(model.aiBlocker != nil || model.comparison?.files.isEmpty != false)
+                    .help(model.aiBlocker ?? String(localized: "Have an agent tell what changed since this checkpoint"))
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
