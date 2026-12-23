@@ -1,7 +1,7 @@
 //! One commit's details, files and per-file diffs. Diffs come from the git CLI (see ops.rs) and
 //! compare against the first parent, so merges show what they brought into the branch.
 
-use std::{collections::HashMap, sync::atomic::Ordering};
+use std::{collections::HashMap, path::Path, sync::atomic::Ordering};
 
 use gix::{ObjectId, bstr::BStr};
 
@@ -64,27 +64,34 @@ impl RepoHandle {
     /// Files changed by a commit, against its first parent (everything, for a root commit).
     pub fn commit_files(&self, id: String) -> Result<Vec<FileChange>, CoreError> {
         let dir = self.workdir_path()?;
-        let mut args = vec!["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", "--no-commit-id"];
-        let parent = self.first_parent(&id)?;
-        match &parent {
-            Some(p) => args.push(p),
-            None => args.push("--root"),
+        if let Some(p) = self.first_parent(&id)? {
+            return changes_between(&dir, &p, &id);
         }
-        args.push(&id);
-        Ok(parse_changes(&git(&dir, &args, &[])?))
+        Ok(parse_changes(&git(&dir, &["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", "--no-commit-id", "--root", &id], &[])?))
     }
 
     /// Diff of one file from `commit_files`.
     pub fn commit_file_diff(&self, id: String, file: FileChange) -> Result<FileDiff, CoreError> {
         let dir = self.workdir_path()?;
-        let mut paths = vec!["--", file.path.as_str()];
-        paths.extend(file.old_path.as_deref());
-        let out = match self.first_parent(&id)? {
-            Some(p) => git(&dir, &[&["diff", "--no-ext-diff", "--no-textconv", "-M", &p, &id], &paths[..]].concat(), &[])?,
-            None => git(&dir, &[&["show", "--format=", "--no-ext-diff", "--no-textconv", &id], &paths[..]].concat(), &[])?,
-        };
-        Ok(diff::parse(&out))
+        if let Some(p) = self.first_parent(&id)? {
+            return file_diff_between(&dir, &p, &id, &file);
+        }
+        let mut args = vec!["show", "--format=", "--no-ext-diff", "--no-textconv", &id, "--", &file.path];
+        args.extend(file.old_path.as_deref());
+        Ok(diff::parse(&git(&dir, &args, &[])?))
     }
+}
+
+/// Files that differ between two commits or trees.
+pub(crate) fn changes_between(dir: &Path, from: &str, to: &str) -> Result<Vec<FileChange>, CoreError> {
+    Ok(parse_changes(&git(dir, &["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", from, to], &[])?))
+}
+
+/// Diff of one file from `changes_between`.
+pub(crate) fn file_diff_between(dir: &Path, from: &str, to: &str, file: &FileChange) -> Result<FileDiff, CoreError> {
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "-M", from, to, "--", &file.path];
+    args.extend(file.old_path.as_deref());
+    Ok(diff::parse(&git(dir, &args, &[])?))
 }
 
 /// Commits per round of a search: a stale search stops within one, and one round is enough work

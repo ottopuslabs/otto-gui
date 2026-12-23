@@ -389,6 +389,40 @@ import Testing
         #expect(model.commitFile == model.commitFiles.first && model.commitDiffFile == model.commitFile)
     }
 
+    @Test func aCheckpointShowsWhatChangedSinceAndKeepsUp() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "b.txt")
+        a.write("mine.txt") // before the checkpoint: not a change since
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 1 })
+        _ = try? model.repo?.createCheckpoint(label: "mine")
+        #expect(await until { model.checkpoints.count == 1 })
+        let id = model.checkpoints[0].id
+        model.history = .checkpoint(id)
+        #expect(await until { model.comparison?.files.isEmpty == true })
+        #expect(model.commitFile == nil && model.commitDiff == nil)
+
+        // An agent at work, seen by the watcher: files, then a commit.
+        let text = { model.commitDiff?.hunks.flatMap(\.lines).filter { $0.kind == .added }.map(\.text) ?? [] }
+        a.write("c.txt")
+        #expect(await until { model.commitFiles.map(\.path) == ["c.txt"] && text() == ["c.txt"] })
+        try! "more\n".write(toFile: a.path + "/c.txt", atomically: true, encoding: .utf8)
+        a.commit("a.txt")
+        #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] && model.comparison?.commits == 1 })
+        #expect(await until { model.commitFile?.path == "c.txt" && text() == ["more"] }) // the open file stays open
+
+        // Restored: what git tracks is as it was, and undo brings the agent's work back.
+        model.perform { try $0.restoreCheckpoint(id: id) }
+        #expect(await until { model.commitFiles.map(\.path) == ["c.txt"] })
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] })
+
+        // Gone, like after fifty newer ones: back to the changes.
+        for cp in model.checkpoints { a.git("-c", "alias.drop=!git for-each-ref --points-at=\(cp.id) --format='delete %(refname)' refs/otto | git update-ref --stdin", "drop") }
+        #expect(await until { model.history == .uncommitted && model.comparison == nil })
+    }
+
     @Test func steppingQuicklyEndsOnTheCommitTheArrowRestsOn() async {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")

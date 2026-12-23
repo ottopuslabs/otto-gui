@@ -27,7 +27,7 @@ mod write;
 pub use ai::{AgentKind, available_agents};
 pub use ai_conflicts::{Confidence, Proposal};
 pub use branches::{BranchRow, TagRow};
-pub use checkpoint::Checkpoint;
+pub use checkpoint::{Checkpoint, CheckpointChanges};
 pub use conflicts::{ConflictRegion, OperationKind, OperationState, Side};
 pub use create::{clone_repo, init_repo};
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind, Span, SplitRow};

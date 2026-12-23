@@ -129,6 +129,46 @@
         }
       }
     },
+    "%lld files changed": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file changed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files changed"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosya değişti"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosya değişti"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files with conflicts": {
       "localizations": {
         "en": {
@@ -608,6 +648,16 @@
         }
       }
     },
+    "Automatic": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik"
+          }
+        }
+      }
+    },
     "Automatic (by file type)": {
       "localizations": {
         "tr": {
@@ -664,6 +714,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geçmişe dön (Esc)"
+          }
+        }
+      }
+    },
+    "Back to the uncommitted changes (⌘1)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenmemiş değişikliklere dön (⌘1)"
           }
         }
       }
@@ -764,6 +824,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Değişiklikleri geri getir, stash’i sil"
+          }
+        }
+      }
+    },
+    "Bring the files back to this checkpoint": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyaları bu checkpoint’e döndür"
           }
         }
       }
@@ -1974,6 +2044,16 @@
         }
       }
     },
+    "Files git tracks go back to what they were then; new files it doesn't track yet stay. Commits and staged changes are kept. ⌥⌘Z undoes it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git’in izlediği dosyalar o anki haline döner, henüz izlemediği yeni dosyalar kalır. Commit’lere ve stage’lenmiş değişikliklere dokunulmaz. ⌥⌘Z geri alır."
+          }
+        }
+      }
+    },
     "Filter Branches": {
       "localizations": {
         "tr": {
@@ -2090,6 +2170,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geçmiş"
+          }
+        }
+      }
+    },
+    "Includes %lld commits": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Includes %lld commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Includes %lld commits"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit dahil"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit dahil"
+                }
+              }
+            }
           }
         }
       }
@@ -2460,6 +2580,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eşleşen branch yok"
+          }
+        }
+      }
+    },
+    "No changes since this checkpoint": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu checkpoint’ten beri değişiklik yok"
           }
         }
       }
@@ -3254,6 +3384,16 @@
         }
       }
     },
+    "Restore": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle"
+          }
+        }
+      }
+    },
     "Restore File as of This Commit": {
       "localizations": {
         "tr": {
@@ -3264,12 +3404,22 @@
         }
       }
     },
-    "Restore working tree to…": {
+    "Restore the files to %@?": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çalışma dizinini şuna döndür…"
+            "value": "Dosyalar şuna döndürülsün mü: %@?"
+          }
+        }
+      }
+    },
+    "Restore…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle…"
           }
         }
       }
@@ -3310,6 +3460,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kaydet"
+          }
+        }
+      }
+    },
+    "See what changed since…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şundan beri ne değişti…"
           }
         }
       }
@@ -3400,6 +3560,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diff okurken geçmişi küçült"
+          }
+        }
+      }
+    },
+    "Since %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şundan beri: %@"
           }
         }
       }
@@ -3750,6 +3920,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu satırları sonuca al"
+          }
+        }
+      }
+    },
+    "Taken on %@: the difference between the branches is included": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde alındı: iki branch arasındaki fark da dahil"
           }
         }
       }
