@@ -1488,6 +1488,16 @@
         }
       }
     },
+    "Checked out: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout’ta: %@"
+          }
+        }
+      }
+    },
     "Checkout": {
       "localizations": {
         "tr": {
@@ -3278,16 +3288,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Git adı ve e-postası, remote’lar ve ayarlar"
-          }
-        }
-      }
-    },
-    "Looking at %@, checked out is %@": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ görüntüleniyor, checkout edilmiş olan %2$@"
           }
         }
       }
@@ -6474,6 +6474,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tarayıcıda Gör"
+          }
+        }
+      }
+    },
+    "Viewing %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Görüntülenen: %@"
           }
         }
       }

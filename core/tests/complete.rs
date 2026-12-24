@@ -130,6 +130,7 @@ fn a_ref_has_its_own_history_without_a_checkout() {
     commit_file(&dir, "c", "1", "on main");
     git(&dir, &["tag", "-a", "-m", "same name", "side", "main~1"]);
     let repo = open(&dir);
+    assert_eq!(repo.tags().unwrap()[0].name, "side", "not tags/side, git's short name beside a branch called the same");
     let log = |name: &str| repo.log(0, 10, on(name)).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>();
     assert_eq!(log("refs/heads/side"), ["on side", "base"]);
     assert_eq!(log("refs/remotes/origin/side"), ["on side", "base"]);

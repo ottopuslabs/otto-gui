@@ -175,7 +175,7 @@ impl RepoHandle {
     pub fn tags(&self) -> Result<Vec<TagRow>, CoreError> {
         let out = git(
             &self.workdir_path()?,
-            &["for-each-ref", "--sort=-v:refname", "--format=%(refname:short)%09%(objectname)%09%(*objectname)", "refs/tags"],
+            &["for-each-ref", "--sort=-v:refname", "--format=%(refname:lstrip=2)%09%(objectname)%09%(*objectname)", "refs/tags"],
             &[],
         )?;
         Ok(out
