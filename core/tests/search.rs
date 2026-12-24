@@ -54,12 +54,12 @@ fn matches_across_fields_and_non_ascii_text() {
     assert_eq!(find("✓"), ["Ünïcode ✓"]);
     assert_eq!(find("author:çağrı"), ["İstanbul build"]);
     assert_eq!(find("zoë"), ["Ünïcode ✓"], "author name, lowercased from non-ASCII");
-    // Full Unicode lowercasing, as ever: the Kelvin sign is a K, a dotted İ is not a plain i.
+    // The Kelvin sign is a K, and i, ı, İ and I are one letter: in Turkish they pair up differently.
     assert_eq!(find("kelvin"), ["Kelvin \u{212a} sign"]);
     assert_eq!(find("msg:kelvin k sign"), ["Kelvin \u{212a} sign"]);
-    assert_eq!(find("ıstanbul"), Vec::<String>::new());
-    assert_eq!(find("istanbul"), Vec::<String>::new());
-    assert_eq!(find("İstanbul"), ["İstanbul build"]);
+    for q in ["istanbul", "İstanbul", "ISTANBUL", "İSTANBUL", "ıstanbul", "I\u{307}stanbul"] {
+        assert_eq!(find(q), ["İstanbul build"], "{q}");
+    }
     // Branch names, ASCII and not.
     assert_eq!(find("branch:ünï-1"), ["İstanbul build"]);
     assert_eq!(find("branch:RELEASE"), ["İstanbul build"]);
@@ -103,6 +103,25 @@ fn finds_commits_of_a_merged_branch_in_topo_order() {
     assert_eq!(all.len(), 5);
     assert_eq!(summaries(&repo, "topic work 1", LogScope::Current, 100), ["topic work 1"]);
     assert_eq!(summaries(&repo, "work", LogScope::Current, 2), &all[..2], "limit keeps the newest");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn finds_a_message_as_it_is_shown_and_as_it_begins() {
+    let tmp = fresh_repo("search-text");
+    let messages = ["GİRİŞ EKRANI IŞIK", "a subject wrapped\nover two lines\n\nbody\r\nhere", "author: keep the name", "u\u{308}ber"];
+    linear_history(&tmp, messages.map(|m| ("Ada".to_string(), m.to_string())).into_iter());
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let find = |q: &str| summaries(&repo, q, LogScope::Current, 100);
+    assert_eq!(find("giriş ekranı ışık"), ["GİRİŞ EKRANI IŞIK"]);
+    assert_eq!(find("wrapped over two"), ["a subject wrapped over two lines"]);
+    assert_eq!(find("body here"), ["a subject wrapped over two lines"]);
+    assert_eq!(find("author: keep"), ["author: keep the name"]);
+    assert_eq!(find("über"), ["u\u{308}ber"]);
+    // What the history shows of a commit always finds it.
+    for row in repo.log(0, 100, LogScope::Current).unwrap() {
+        assert!(find(&row.summary).contains(&row.summary));
+    }
     fs::remove_dir_all(&tmp).unwrap();
 }
 

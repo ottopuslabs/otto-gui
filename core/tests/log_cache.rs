@@ -47,20 +47,20 @@ fn history(dir: &Path, n: usize) {
 /// `repo`, which has answered before, against a new handle and against git: whole and in pages.
 fn same_as_fresh(repo: &RepoHandle, dir: &Path, after: &str) {
     for scope in SCOPES {
-        let fresh = open(dir).log(0, 10_000, scope).unwrap();
-        assert_eq!(repo.log(0, 10_000, scope).unwrap(), fresh, "{scope:?} after {after}");
+        let fresh = open(dir).log(0, 10_000, scope.clone()).unwrap();
+        assert_eq!(repo.log(0, 10_000, scope.clone()).unwrap(), fresh, "{scope:?} after {after}");
         let mut paged: Vec<LogRow> = Vec::new();
         for limit in [1, 2, 700, 10_000] {
-            paged.extend(repo.log(paged.len() as u32, limit, scope).unwrap());
+            paged.extend(repo.log(paged.len() as u32, limit, scope.clone()).unwrap());
         }
         assert_eq!(paged, fresh, "pages of {scope:?} after {after}");
-        assert!(repo.log(fresh.len() as u32 + 600, 5, scope).unwrap().is_empty());
+        assert!(repo.log(fresh.len() as u32 + 600, 5, scope.clone()).unwrap().is_empty());
 
         let hidden = ["--exclude=refs/stash", "--exclude=refs/otto/*", "--exclude=refs/remotes/*/HEAD"];
         let refs: &[&str] = match scope {
             LogScope::All => &["HEAD", "--all"],
             LogScope::Local => &["HEAD", "--branches", "--tags"],
-            LogScope::Current => &["HEAD"],
+            _ => &["HEAD"],
         };
         let ids: String = fresh.iter().map(|r| format!("{}\n", r.id)).collect();
         let want = git_out(dir, &[&["rev-list", "--topo-order"], &hidden[..], refs].concat());
@@ -156,7 +156,7 @@ fn pages_in_any_order_and_from_many_threads() {
                 for skip in [1080, 499, 0, 1000, 500, 501, 999] {
                     let scope = (t + skip) % 3;
                     let want = &all[scope][skip..(skip + 60).min(all[scope].len())];
-                    assert_eq!(repo.log(skip as u32, 60, SCOPES[scope]).unwrap(), want, "{skip}");
+                    assert_eq!(repo.log(skip as u32, 60, SCOPES[scope].clone()).unwrap(), want, "{skip}");
                 }
             });
         }

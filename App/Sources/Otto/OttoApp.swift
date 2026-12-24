@@ -132,20 +132,63 @@ final class RepoModel {
     var scope: LogScope = LogScope(stored: UserDefaults.standard.string(forKey: "historyScope")) {
         didSet {
             UserDefaults.standard.set(scope.stored, forKey: "historyScope")
-            if scope != oldValue { refresh(); search() }
+            if scope != oldValue { viewChanged() }
         }
+    }
+    /// The branch or tag clicked in the sidebar: the history shows its commits instead of `scope`'s, without
+    /// a checkout. Until another view is chosen, it is deleted, or another branch is checked out.
+    private(set) var viewed: ViewedRef? { didSet { if viewed != oldValue { viewChanged() } } }
+    /// What the history shows.
+    var logScope: LogScope { viewed.map { .ref(name: $0.ref) } ?? scope }
+    /// Search looks through all branches: asked for each time, as it is about the branch in view otherwise.
+    var searchesAll = false { didSet { if searchesAll != oldValue { search() } } }
+    /// The branch a search looks through: the one in view, else the checked-out one, whatever `scope` is.
+    var searchScope: LogScope { searchesAll ? .all : viewed.map { .ref(name: $0.ref) } ?? .current }
+    var searchedName: String { searchesAll ? LogScope.all.title : viewed?.name ?? branch }
+
+    /// The branch being checked out, until what is on screen is of it.
+    private(set) var switching: ViewedRef?
+
+    private func viewChanged() {
+        reach = 0
+        refresh()
+        search()
+    }
+
+    /// Shows the history of a branch or tag, by its full name, from its newest commit `tip`.
+    func view(_ ref: ViewedRef, tip: String) {
+        reveal(tip)
+        viewed = ref
+    }
+
+    /// Back from one branch's history to the usual one.
+    func endView() {
+        guard viewed != nil else { return }
+        history = .uncommitted // the commit selected may not be in it
+        viewed = nil
     }
     /// `scope` as a menu's checkable item: the View menu's and the history's.
     func scopeItem(_ scope: LogScope) -> Binding<Bool> {
-        Binding(get: { self.scope == scope }, set: { if $0 { self.scope = scope } })
+        Binding(get: { self.viewed == nil && self.scope == scope }, set: { if $0 { self.endView(); self.scope = scope } })
     }
-    /// Toolbar search: filters the sidebar and replaces the history with matching commits.
-    var query = "" { didSet { if query != oldValue { reading = false; search() } } }
+    /// Toolbar search: replaces the history with matching commits.
+    var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            reading = false
+            if query.isEmpty { searchesAll = false }
+            search()
+        }
+    }
     /// True while the user works below the history (file list, diff, commit box): the history then
     /// shrinks to a few rows so the code gets the room. Focusing the history brings it back.
     var reading = false
     /// Matching commits while searching; nil shows the full history.
     var results: [LogRow]?
+    /// Why the last search failed; it then has no results.
+    private(set) var searchProblem: String?
+    /// The most a search lists.
+    nonisolated static let searchLimit = 1000
     /// Merged branches the history shows as one line: all of them (View ▸ Collapse Linear Branches)
     /// but those toggled, or only those toggled. Kept per repository.
     private(set) var foldAll = false
@@ -236,6 +279,10 @@ final class RepoModel {
     private var shown: (refs: UInt64, scope: LogScope)?
     private var logLoading = false
     private var logDone = false
+    /// Rows to load at least, to reach a commit chosen outside the history.
+    private var reach: UInt32 = 0
+    /// What `log` is the history of.
+    private var logged: LogScope?
 
     /// Shows the repository at `path`, in place of the one open. Returns what went wrong, if anything;
     /// the open one then stays.
@@ -286,6 +333,8 @@ final class RepoModel {
         (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
         (discussionRead, revealedThread) = (nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
+        (viewed, searchesAll, searchProblem, reach, logged) = (nil, false, nil, 0, nil)
+        switching = nil
         (refreshing, waiting, shown) = (false, nil, nil)
     }
 
@@ -368,9 +417,10 @@ final class RepoModel {
     }
 
     private func readEverything(_ repo: RepoHandle) async {
-        let (scope, shown) = (scope, shown)
+        let (scope, shown) = (logScope, shown)
         // As many rows as are loaded: one page only would throw a reader far down back to the top.
-        let limit = max(Self.logPage, UInt32(log.count))
+        let loaded = scope == logged ? UInt32(log.count) : 0
+        let limit = max(Self.logPage, loaded, reach)
         async let name = Result { try repo.headName() }
         async let status = Result { try repo.statusWithLostTests() }
         async let state = try? repo.operationState()
@@ -382,7 +432,7 @@ final class RepoModel {
         async let version = try? repo.refsVersion()
 
         let refs = await version // before what depends on it: a change in between is then read next time
-        let moved = refs == nil || refs != shown?.refs || scope != shown?.scope
+        let moved = refs == nil || refs != shown?.refs || scope != shown?.scope || reach > loaded
         async let history = moved ? Result { try repo.log(skip: 0, limit: limit, scope: scope) } : nil
         async let tagList = moved ? try? repo.tags() : nil
         async let checkpointList = moved ? try? repo.checkpoints() : nil
@@ -397,6 +447,7 @@ final class RepoModel {
         self.worktrees = worktrees
         self.undoLabel = undoLabel
         self.branches = branches
+        if busy == nil { switching = nil }
         self.stashes = stashes
         if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
         // Applied with its removal, deleted, or taken by another tool: back to the changes.
@@ -411,15 +462,22 @@ final class RepoModel {
                 loadCommit(keeping: commitFile?.path)
                 if discussion != nil { loadDiscussion() } // a new commit moves the lines the threads are on
             }
+            let switched = !self.branch.isEmpty && branch != self.branch
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
+            // A view ends with its branch, and with a checkout, which is about the branch checked out.
+            if let viewed, let tags, switched || !viewed.exists(branches, tags) { self.viewed = nil }
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
-            if log != nil, UInt32(self.log.count) > limit {
+            if log != nil, scope != logScope {
+                waiting = true // another view was chosen meanwhile
+            } else if log != nil, loaded > 0, UInt32(self.log.count) > limit {
                 waiting = true
             } else if let log {
-                self.log = log
+                (self.log, logged) = (log, scope)
                 logDone = log.count < limit
+                if reach <= limit { reach = 0 }
                 if let refs, tags != nil, checkpoints != nil { self.shown = (refs, scope) } // else read again next time
+                if !query.isEmpty { search() } // what was found may have moved too
             }
             reselect(in: rows)
         } catch { self.error = error.message }
@@ -506,6 +564,17 @@ final class RepoModel {
                 self.refresh()
             }
         }
+    }
+
+    /// Switches to a branch: its row and the toolbar say so while it runs, and the toolbar once it is done.
+    /// The history then shows that branch from the top, its working tree selected.
+    func checkout(_ b: BranchRow) {
+        guard !b.isHead, busy == nil, repo != nil else { return }
+        let name = b.remoteName.map { String(b.name.dropFirst($0.count + 1)) } ?? b.name // the local branch it becomes
+        switching = ViewedRef(b)
+        sync("Switching to \(name)…", done: "Switched to \(name)", { try $0.checkout(name: b.name, remote: b.remote) }, then: { [self] in
+            (viewed, history) = (nil, .uncommitted)
+        })
     }
 
     /// Keeps the open file across refreshes. After staging, the same file moves to the other side:
@@ -709,13 +778,21 @@ final class RepoModel {
         searchTask?.cancel()
         repo?.cancelSearch() // a walk already running stops; it would only compete for the CPU
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty, let repo else { results = nil; return }
-        let scope = scope
+        guard !q.isEmpty, let repo else { (results, searchProblem) = (nil, nil); return }
+        let (scope, before) = (searchScope, searchTask)
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(150))
+            // One at a time: a newer search ends an older one, so one that only starts now would end this one,
+            // which would then seem to have found nothing.
+            repo.cancelSearch()
+            await before?.value
             guard !Task.isCancelled else { return }
-            let found = await Task.detached { (try? repo.searchCommits(query: q, scope: scope, limit: 1000)) ?? [] }.value
-            if !Task.isCancelled { results = found }
+            let found = await Task.detached { Result { try repo.searchCommits(query: q, scope: scope, limit: UInt32(Self.searchLimit)) } }.value
+            guard !Task.isCancelled, isOpen(repo) else { return }
+            switch found {
+            case let .success(rows): (results, searchProblem) = (rows, nil)
+            case let .failure(e): (results, searchProblem) = ([], e.message)
+            }
         }
     }
 
@@ -815,14 +892,19 @@ final class RepoModel {
     }
 
     /// A commit chosen outside the history (search, sidebar, ⌘2, a parent link) may be in a folded
-    /// branch: unfold it, and the history shows and selects it.
+    /// branch or further down than what is loaded: unfold it or load as far, and the history shows and
+    /// selects it.
     private func unfold(for selection: HistorySelection) {
-        guard case let .commit(id) = selection, let repo, foldAll || !foldToggled.isEmpty,
-              !log.contains(where: { $0.id == id }) else { return }
-        let scope = scope
+        guard case let .commit(id) = selection, let repo, !log.contains(where: { $0.id == id }) else { return }
+        let scope = logScope
         Task.detached {
             let branch = try? repo.foldedInto(id: id, scope: scope)
-            await MainActor.run { if let branch, self.isOpen(repo) { self.fold(branch, false) } }
+            let row = try? repo.logPosition(id: id, scope: scope)
+            await MainActor.run {
+                guard self.isOpen(repo), self.logScope == scope else { return }
+                if let branch { self.fold(branch, false); self.unfold(for: selection) }
+                else if let row, row >= self.log.count { self.reach = row + Self.logPage; self.refresh() }
+            }
         }
     }
 
@@ -830,19 +912,25 @@ final class RepoModel {
         guard let repo, !logLoading, !logDone else { return }
         logLoading = true
         let skip = UInt32(log.count)
-        let scope = scope
+        let scope = logScope
         let shown = shown?.refs
         Task.detached {
-            let page = (try? repo.log(skip: skip, limit: Self.logPage, scope: scope)) ?? []
+            let read = Result { try repo.log(skip: skip, limit: Self.logPage, scope: scope) }
             let moved = shown != nil && (try? repo.refsVersion()) != shown
             await MainActor.run {
                 guard self.isOpen(repo) else { return }
                 self.logLoading = false
                 if moved { self.refresh(); return } // the page may be of a newer history than the rows above it
                 // Ignored if a refresh replaced the log meanwhile.
-                guard self.log.count == skip, self.scope == scope, self.shown?.refs == shown else { return }
-                self.log += page
-                self.logDone = page.count < Self.logPage
+                guard self.log.count == skip, self.logScope == scope, self.shown?.refs == shown else { return }
+                switch read {
+                case let .success(page):
+                    self.log += page
+                    self.logDone = page.count < Self.logPage
+                case let .failure(e): // said, or the list would seem to end here; ⌘R tries again
+                    self.logDone = true
+                    self.alert = String(localized: "The history goes on, but the rest can't be read: \(e.message)")
+                }
             }
         }
     }
@@ -1005,7 +1093,8 @@ struct RepoView: View {
                         // Never taller than its rows (a young repo leaves no blank panel), and always
                         // leaving the files, commit box and diff at least 340 points.
                         .frame(height: max(120, min(compact ? 150 : historyHeight,
-                                                    CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32,
+                                                    CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32
+                                                        + (HistoryStrip.shows(model) ? HistoryStrip.height : 0),
                                                     geo.size.height - 340)))
                         .glassPanel()
                     SplitHandle(value: $historyHeight, axis: .vertical, range: 120...900) { model.reading = false }
@@ -1038,6 +1127,7 @@ struct RepoView: View {
     private func history(compact: Bool = false, twoLine: Bool = false) -> some View {
         // The scope's menu sits in the header's empty graph cell; two-line rows have no header, so a strip of its own.
         VStack(alignment: .leading, spacing: 0) {
+            HistoryStrip(model: model)
             if twoLine { ScopeMenu(model: model).frame(height: 24).padding(.top, 4) }
             log(compact: compact, twoLine: twoLine)
                 .overlay(alignment: .topLeading) { if !twoLine { ScopeMenu(model: model).frame(height: 28) } }
@@ -1065,7 +1155,70 @@ private struct Search: ViewModifier {
     @Binding var searching: Bool
 
     func body(content: Content) -> some View {
-        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, branches, authors")
+        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, authors, hashes")
+    }
+}
+
+/// A branch or tag whose history is shown, by its full name: a branch and a tag can share the short one.
+struct ViewedRef: Equatable {
+    let ref: String
+    let name: String
+
+    init(_ b: BranchRow) { (ref, name) = ((b.remote ? "refs/remotes/" : "refs/heads/") + b.name, b.name) }
+    init(_ t: TagRow) { (ref, name) = ("refs/tags/" + t.name, t.name) }
+
+    func exists(_ branches: [BranchRow], _ tags: [TagRow]) -> Bool {
+        branches.contains { ViewedRef($0) == self } || tags.contains { ViewedRef($0) == self }
+    }
+}
+
+/// Above the history when it isn't the usual one: whose commits these are, and the way back. While
+/// searching: where, how many were found, and why there may be none.
+struct HistoryStrip: View {
+    static let height: CGFloat = 30
+    let model: RepoModel
+
+    static func shows(_ model: RepoModel) -> Bool { model.results != nil || model.viewed != nil }
+
+    var body: some View {
+        if Self.shows(model) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).foregroundStyle(.secondary)
+                Text(title).lineLimit(1).truncationMode(.middle).help(title)
+                Spacer(minLength: 8)
+                if model.results != nil {
+                    Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }
+                } else {
+                    if let branch = model.branches.first(where: { ViewedRef($0) == model.viewed }), !branch.isHead {
+                        Button("Checkout") { model.checkout(branch) }.disabled(model.busy != nil)
+                    }
+                    Button("Back to \(model.scope.title)") { model.endView() }
+                }
+            }
+            .buttonStyle(.link)
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .frame(height: Self.height)
+            Divider()
+        }
+    }
+
+    private var icon: String {
+        if model.searchProblem != nil { return "exclamationmark.triangle" }
+        return model.results != nil ? "magnifyingglass" : "arrow.triangle.branch"
+    }
+
+    private var title: String {
+        let name = model.searchedName
+        if let problem = model.searchProblem { return String(localized: "The search failed: \(problem)") }
+        guard let found = model.results?.count else {
+            let viewed = model.viewed?.name ?? ""
+            if model.branches.contains(where: { $0.isHead && ViewedRef($0) == model.viewed }) { return String(localized: "\(viewed) (checked out)") }
+            return String(localized: "Looking at \(viewed), checked out is \(model.branch)")
+        }
+        if found == 0 { return String(localized: "No matches in \(name)") }
+        if found == RepoModel.searchLimit { return String(localized: "Newest \(found) matches in \(name)") }
+        return String(localized: "Matches in \(name): \(found)")
     }
 }
 
@@ -1088,7 +1241,7 @@ extension LogScope {
     }
 
     var stored: String {
-        switch self { case .all: "all"; case .local: "local"; case .current: "current" }
+        switch self { case .all: "all"; case .local: "local"; case .current, .ref: "current" }
     }
 
     /// The scopes in menus, with their key (⌥⌘ and the digit).
@@ -1099,6 +1252,7 @@ extension LogScope {
         case .all: String(localized: "All Branches")
         case .local: String(localized: "Local Branches")
         case .current: String(localized: "Current Branch")
+        case let .ref(name): name
         }
     }
 }

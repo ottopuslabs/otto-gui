@@ -27,6 +27,7 @@ mod stash;
 mod summary;
 mod sync;
 mod tests_lost;
+mod text;
 mod watch;
 mod worktrees;
 mod write;

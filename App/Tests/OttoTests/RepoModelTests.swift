@@ -356,6 +356,92 @@ import Testing
         #expect(model.log == (try? RepoHandle.open(path: a.path).log(skip: 0, limit: 5000, scope: model.scope)))
     }
 
+    /// A click on a branch shows its history and nothing else changes; search looks through what is shown.
+    @Test func aBranchIsShownWithoutACheckout() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "base.txt")
+        a.git("switch", "-qc", "side")
+        a.commit("side.txt")
+        a.git("switch", "-q", "main")
+        a.commit("main.txt")
+        a.git("tag", "side", "main~1") // named like the branch
+        let model = RepoModel()
+        // Set back at once: other tests read the default while this one waits.
+        let saved = UserDefaults.standard.string(forKey: "historyScope")
+        func show(_ scope: LogScope) { model.scope = scope; UserDefaults.standard.set(saved, forKey: "historyScope") }
+        show(.current)
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 2 && model.branches.count == 2 && model.tags.count == 1 })
+        func log() -> [String] { model.log.map(\.summary) }
+        let side = try #require(model.branches.first { $0.name == "side" })
+
+        model.view(ViewedRef(side), tip: side.id)
+        #expect(await until { log() == ["add side.txt", "add base.txt"] })
+        #expect(model.history == .commit(side.id) && model.branch == "main" && model.rows.isEmpty)
+        model.query = "ADD"
+        #expect(await until { model.results?.map(\.summary) == ["add side.txt", "add base.txt"] })
+        model.query = "main.txt"
+        #expect(await until { model.results?.isEmpty == true })
+        #expect(model.branches.count == 2)
+        model.searchesAll = true
+        #expect(await until { model.results?.map(\.summary) == ["add main.txt"] })
+        model.query = ""
+        #expect(model.results == nil && !model.searchesAll)
+
+        // It follows the branch; the tag of the same name is another history.
+        a.git("branch", "-qf", "side", "main")
+        model.refresh()
+        #expect(await until { log() == ["add main.txt", "add base.txt"] && model.viewed != nil })
+        model.view(ViewedRef(model.tags[0]), tip: model.tags[0].id)
+        #expect(await until { log() == ["add base.txt"] })
+        model.endView()
+        #expect(await until { log() == ["add main.txt", "add base.txt"] })
+        #expect(model.history == .uncommitted)
+
+        // Whatever the history is set to, a search is about the checked-out branch, and follows a checkout.
+        a.git("switch", "-qc", "third", "main~1")
+        a.commit("third.txt")
+        a.git("switch", "-q", "main")
+        show(.all)
+        model.query = "add"
+        #expect(await until { model.log.count == 3 && model.results?.count == 2 })
+        a.git("switch", "-q", "third")
+        model.refresh()
+        #expect(await until { model.results?.map(\.summary) == ["add third.txt", "add base.txt"] })
+
+        // Gone with its branch.
+        model.query = ""
+        let main = try #require(model.branches.first { $0.name == "main" })
+        model.view(ViewedRef(main), tip: main.id)
+        #expect(await until { model.log.count == 2 && model.log.first?.id == main.id })
+        a.git("branch", "-qD", "main")
+        model.refresh()
+        #expect(await until { model.viewed == nil })
+
+        // A checkout is announced while it runs and after, and ends the view.
+        let other = try #require(model.branches.first { $0.name == "side" })
+        model.view(ViewedRef(other), tip: other.id)
+        model.checkout(other)
+        #expect(model.switching == ViewedRef(other) && model.busy?.contains("side") == true)
+        #expect(await until { model.branch == "side" && model.switching == nil })
+        #expect(model.viewed == nil && model.history == .uncommitted && model.notice?.contains("side") == true)
+    }
+
+    /// A commit from a search or a parent link is in the list even when it is far below what was loaded.
+    @Test func aCommitFarDownIsReached() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "0.txt", branch: "start")
+        a.commits(1300)
+        a.git("switch", "-q", "main")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 500 && model.branch == "main" })
+        let all = try RepoHandle.open(path: a.path).log(skip: 0, limit: 5000, scope: model.scope)
+        model.reveal(all[1200].id)
+        #expect(await until { model.log.contains { $0.id == all[1200].id } })
+        #expect(model.log == Array(all.prefix(model.log.count)))
+    }
+
     @Test func aRepositoryThatIsReadableAgainShows() async {
         let folder = Folder()
         let a = folder.repo("a", file: "0.txt")

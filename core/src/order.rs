@@ -256,6 +256,12 @@ impl History {
         self.hidden(n as u32, &self.folded).then(|| self.ids[self.fragment[n] as usize])
     }
 
+    /// The row of `id` among those shown.
+    pub fn position(&self, id: ObjectId) -> Option<u32> {
+        let shown = if self.folded.is_empty() { &self.order } else { &self.shown };
+        shown.iter().position(|&n| self.ids[n as usize] == id).map(|n| n as u32)
+    }
+
     /// Rows `skip..skip + limit` of those shown, with their place in the graph.
     pub fn rows(&mut self, skip: usize, limit: usize) -> Vec<Placed> {
         let shown = if self.folded.is_empty() { &self.order } else { &self.shown };

@@ -2,11 +2,26 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
-## Unreleased
+## 0.5.1
 
-### Changed
+### New
 
+- Click a branch or a tag in the sidebar to see its history as a tree, without checking it out. A line above the history says whose commits these are and which branch is checked out, and leads back ([#64](https://github.com/ottopuslabs/otto-gui/issues/64))
+
+### Better
+
+- Checking out a branch is plain to see: its row and the toolbar say so while it runs and once it is done, the history goes to that branch, and the checked-out branch is labelled Current in the sidebar
+- Search always looks through the branch in view: the one you clicked, else the checked-out one, whatever the history is set to show. It says where it looked and how much it found, and searches all branches with one click. Results follow a checkout, a commit and a fetch ([#67](https://github.com/ottopuslabs/otto-gui/issues/67))
 - Closing Local, Remote, Tags or a folder in the sidebar closes the folders inside it as well: opened again, it shows a short list instead of everything that was open before. A remote that is the only one stays open in Remote
+- A commit you go to from a search or a parent link is shown in the history however far down it is
+
+### Fixed
+
+- One commit with a malformed author or date no longer keeps the whole history from being read ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))
+- When the rest of a long history can't be read, Otto says so instead of ending the list there ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))
+- All Branches also shows commits made in another worktree without a branch, and branches whose name ends in `/HEAD` ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))
+- The toolbar's search no longer hides branches in the sidebar ([#66](https://github.com/ottopuslabs/otto-gui/issues/66))
+- Search finds İ, I, ı and i as the same letter, text that runs over a line break, and messages that aren't written in UTF-8. A search that fails says why instead of looking as if there were no matches ([#67](https://github.com/ottopuslabs/otto-gui/issues/67))
 
 ## 0.5.0
 

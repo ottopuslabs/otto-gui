@@ -1208,6 +1208,16 @@
         }
       }
     },
+    "Back to %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri dön: %@"
+          }
+        }
+      }
+    },
     "Back to History": {
       "localizations": {
         "tr": {
@@ -2074,12 +2084,12 @@
         }
       }
     },
-    "Commits, branches, authors": {
+    "Commits, authors, hashes": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit, branch, yazar"
+            "value": "Commit’ler, yazarlar, hash’ler"
           }
         }
       }
@@ -3272,6 +3282,26 @@
         }
       }
     },
+    "Looking at %@, checked out is %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ görüntüleniyor, checkout edilmiş olan %2$@"
+          }
+        }
+      }
+    },
+    "Matches in %@: %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ içindeki eşleşmeler: %2$lld"
+          }
+        }
+      }
+    },
     "Neither ottogui.app nor GitHub answered. Check the connection and try again.": {
       "localizations": {
         "tr": {
@@ -3855,6 +3885,16 @@
         }
       }
     },
+    "Newest %lld matches in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En yeni %1$lld eşleşme: %2$@"
+          }
+        }
+      }
+    },
     "Next Change": {
       "localizations": {
         "tr": {
@@ -4011,6 +4051,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Detached HEAD üzerinde yerel değişiklik yok"
+          }
+        }
+      }
+    },
+    "No matches in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleşme yok: %@"
           }
         }
       }
@@ -5215,6 +5265,26 @@
         }
       }
     },
+    "Search All Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Branch’lerde Ara"
+          }
+        }
+      }
+    },
+    "Search This Branch Only": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Bu Branch’te Ara"
+          }
+        }
+      }
+    },
     "Select a file": {
       "localizations": {
         "tr": {
@@ -5815,6 +5885,26 @@
         }
       }
     },
+    "Switched to %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ine geçildi"
+          }
+        }
+      }
+    },
+    "Switching to %@…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ine geçiliyor…"
+          }
+        }
+      }
+    },
     "Tags": {
       "localizations": {
         "tr": {
@@ -5965,6 +6055,16 @@
         }
       }
     },
+    "The history goes on, but the rest can't be read: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmiş devam ediyor ama kalanı okunamıyor: %@"
+          }
+        }
+      }
+    },
     "The pull request is open, but the suggestions were not posted: %@": {
       "localizations": {
         "tr": {
@@ -5981,6 +6081,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull request’in başlığı ve açıklaması değişmez."
+          }
+        }
+      }
+    },
+    "The search failed: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arama başarısız oldu: %@"
           }
         }
       }
