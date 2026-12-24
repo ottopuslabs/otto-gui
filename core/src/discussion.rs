@@ -1,0 +1,258 @@
+//! What people wrote on the checked-out branch's pull request, and answers to it.
+
+use std::{collections::HashMap, path::Path};
+
+use serde_json::{Value, json};
+
+use crate::{
+    CoreError, RepoHandle,
+    checkpoint::branch as head_ref,
+    diff::FileDiff,
+    forge::{Forge, Site, Tools},
+    ops::git,
+    pull_request::{PullRequest, head},
+    review::{self, CommentPlace, ReviewComment, Severity},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Verdict {
+    Approved,
+    ChangesRequested,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PullRequestNote {
+    pub author: String,
+    /// Markdown, as written. Empty for a verdict without words.
+    pub body: String,
+    /// ISO 8601.
+    pub time: String,
+    pub url: String,
+    pub verdict: Option<Verdict>,
+}
+
+/// The line a thread is about.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ThreadLine {
+    pub path: String,
+    /// None for a thread about the whole file.
+    pub line: Option<u32>,
+    pub removed: bool,
+    /// The line's text when it was written, if it is known: the file may have changed since.
+    pub code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PullRequestThread {
+    pub id: String,
+    /// None for the conversation about all of it.
+    pub at: Option<ThreadLine>,
+    pub resolved: bool,
+    /// Answers go under it. Without, they are new comments on the pull request.
+    pub threaded: bool,
+    /// Oldest first, never empty.
+    pub notes: Vec<PullRequestNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Discussion {
+    pub pull_request: PullRequest,
+    /// By time of their first note.
+    pub threads: Vec<PullRequestThread>,
+    /// There is more than was read.
+    pub cut: bool,
+}
+
+const QUERY: &str = "\
+query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+  comments(last: 100) { pageInfo { hasPreviousPage } nodes { databaseId author { login } body createdAt url } }
+  reviews(last: 100) { pageInfo { hasPreviousPage } nodes { databaseId author { login } body createdAt url state } }
+  reviewThreads(last: 100) { pageInfo { hasPreviousPage } nodes { isResolved path line originalLine diffSide
+    comments(first: 50) { pageInfo { hasNextPage } nodes { databaseId author { login } body createdAt url state diffHunk } } } }
+} } }";
+
+/// GitLab's pages of 100 that are read at most.
+const PAGES: u32 = 5;
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or("").to_string()
+}
+
+fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
+    v["nodes"].as_array().into_iter().flatten()
+}
+
+fn on_github(site: &Site, number: u32) -> Result<(Vec<PullRequestThread>, bool), CoreError> {
+    let (_, path) = site.at();
+    let (owner, name) = path.split_once('/').unwrap_or((path, ""));
+    let answer = site.graphql(json!({ "query": QUERY, "variables": { "owner": owner, "name": name, "number": number } }))?;
+    let pr = &answer["data"]["repository"]["pullRequest"];
+    if pr.is_null() {
+        return Err(CoreError::Git { msg: answer.to_string() });
+    }
+    let note = |v: &Value| PullRequestNote {
+        // A deleted account has none.
+        author: v["author"]["login"].as_str().unwrap_or("ghost").into(),
+        body: text(&v["body"]),
+        time: text(&v["createdAt"]),
+        url: text(&v["url"]),
+        verdict: match v["state"].as_str() {
+            Some("APPROVED") => Some(Verdict::Approved),
+            Some("CHANGES_REQUESTED") => Some(Verdict::ChangesRequested),
+            _ => None,
+        },
+    };
+    let mut out = Vec::new();
+    // What isn't sent yet is the user's own draft on the site.
+    let sent = |v: &&Value| v["state"] != "PENDING";
+    for v in nodes(&pr["comments"]).chain(nodes(&pr["reviews"])).filter(sent) {
+        let note = note(v);
+        if !note.body.trim().is_empty() || note.verdict.is_some() {
+            out.push(PullRequestThread { id: note.url.clone(), at: None, resolved: false, threaded: false, notes: vec![note] });
+        }
+    }
+    for t in nodes(&pr["reviewThreads"]) {
+        let notes: Vec<&Value> = nodes(&t["comments"]).filter(sent).collect();
+        let Some(first) = notes.first() else { continue };
+        let line = t["line"].as_u64().or(t["originalLine"].as_u64()).map(|n| n as u32);
+        out.push(PullRequestThread {
+            id: first["databaseId"].to_string(),
+            at: Some(ThreadLine {
+                path: text(&t["path"]),
+                line,
+                removed: t["diffSide"] == "LEFT",
+                // The hunk ends at the line; the first character is its mark.
+                code: line.and(first["diffHunk"].as_str()).and_then(|h| h.lines().last()).filter(|l| !l.starts_with("@@")).map(|l| l.chars().skip(1).collect()),
+            }),
+            resolved: t["isResolved"] == true,
+            threaded: true,
+            notes: notes.into_iter().map(note).collect(),
+        });
+    }
+    let cut = ["comments", "reviews", "reviewThreads"].iter().any(|k| pr[k]["pageInfo"]["hasPreviousPage"] == true)
+        || nodes(&pr["reviewThreads"]).any(|t| t["comments"]["pageInfo"]["hasNextPage"] == true);
+    Ok((out, cut))
+}
+
+fn on_gitlab(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullRequestThread>, bool), CoreError> {
+    let (mut out, mut cut) = (Vec::new(), false);
+    // Files as they were when commented on, each read once.
+    let mut files: HashMap<String, Option<String>> = HashMap::new();
+    for page in 1..=PAGES {
+        let answer = site.api("GET", &format!("/merge_requests/{}/discussions?per_page=100&page={page}", pr.number), None)?;
+        let list = answer.as_array().ok_or_else(|| CoreError::Git { msg: answer.to_string() })?;
+        for d in list {
+            // "added 2 commits" and the like.
+            let notes: Vec<&Value> = d["notes"].as_array().into_iter().flatten().filter(|n| n["system"] != true).collect();
+            let Some(first) = notes.first() else { continue };
+            let p = &first["position"];
+            let at = p.is_object().then(|| {
+                let removed = p["new_line"].is_null() && !p["old_line"].is_null();
+                let (path, line, rev) = if removed { (&p["old_path"], &p["old_line"], &p["base_sha"]) } else { (&p["new_path"], &p["new_line"], &p["head_sha"]) };
+                let line = line.as_u64().map(|n| n as u32);
+                let code = line.zip(rev.as_str().filter(|r| r.bytes().all(|b| b.is_ascii_hexdigit()))).and_then(|(n, rev)| {
+                    let object = format!("{rev}:{}", path.as_str()?);
+                    let file = files.entry(object).or_insert_with_key(|o| git(dir, &["cat-file", "blob", o], &[]).ok());
+                    file.as_ref()?.lines().nth((n as usize).checked_sub(1)?).map(String::from)
+                });
+                ThreadLine { path: text(&p["new_path"]), line, removed, code }
+            });
+            let resolvable = || notes.iter().filter(|n| n["resolvable"] == true);
+            out.push(PullRequestThread {
+                id: text(&d["id"]),
+                at,
+                resolved: resolvable().count() > 0 && resolvable().all(|n| n["resolved"] == true),
+                threaded: true,
+                notes: notes
+                    .iter()
+                    .map(|n| PullRequestNote {
+                        author: text(&n["author"]["username"]),
+                        body: text(&n["body"]),
+                        time: text(&n["created_at"]),
+                        url: format!("{}#note_{}", pr.url, n["id"]),
+                        verdict: None,
+                    })
+                    .collect(),
+            });
+        }
+        if list.len() < 100 {
+            break;
+        }
+        cut = page == PAGES;
+    }
+    Ok((out, cut))
+}
+
+pub(crate) fn read(repo: &RepoHandle, tools: &Tools) -> Result<Option<Discussion>, CoreError> {
+    let dir = repo.workdir_path()?;
+    let Some(branch) = head_ref(&dir)?.strip_prefix("refs/heads/").map(String::from) else { return Ok(None) };
+    let site = match Site::of(&dir, tools) {
+        Err(CoreError::Coded { code, .. }) if code == "no_remote" => return Ok(None),
+        site => site?,
+    };
+    if !site.ready() {
+        return Ok(None);
+    }
+    let Some(pull_request) = site.open_for(&branch, &head(&dir)?)? else { return Ok(None) };
+    let (mut threads, cut) = match site.forge {
+        Forge::GitLab => on_gitlab(&site, &dir, &pull_request)?,
+        _ => on_github(&site, pull_request.number)?,
+    };
+    threads.sort_by(|a, b| a.notes[0].time.cmp(&b.notes[0].time));
+    Ok(Some(Discussion { pull_request, threads, cut }))
+}
+
+pub(crate) fn answer(site: &Site, number: u32, thread: Option<&str>, body: &str) -> Result<(), CoreError> {
+    if body.trim().is_empty() {
+        return Err(CoreError::coded("reply_empty", &[], "Write something first"));
+    }
+    // It goes into an address.
+    if thread.is_some_and(|t| t.is_empty() || !t.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        return Err(CoreError::Git { msg: "Not a thread".into() });
+    }
+    let path = match (site.forge, thread) {
+        (Forge::GitLab, Some(t)) => format!("/merge_requests/{number}/discussions/{t}/notes"),
+        (Forge::GitLab, None) => format!("/merge_requests/{number}/notes"),
+        (_, Some(t)) => format!("/pulls/{number}/comments/{t}/replies"),
+        (_, None) => format!("/issues/{number}/comments"),
+    };
+    site.api("POST", &path, Some(json!({ "body": body.trim() }))).map(drop)
+}
+
+/// Where each thread is in its file's diff: at the line with the text it was written about, or at its
+/// number when that text isn't known. None when it isn't there.
+#[uniffi::export]
+pub fn place_threads(diff: FileDiff, threads: Vec<PullRequestThread>) -> Vec<Option<CommentPlace>> {
+    let place = |t: &PullRequestThread| {
+        let at = t.at.as_ref()?;
+        let line = at.line?;
+        let Some(code) = &at.code else { return review::place_number(&diff, line, at.removed) };
+        let comment = ReviewComment {
+            path: at.path.clone(),
+            line,
+            removed: at.removed,
+            code: code.clone(),
+            severity: Severity::Low,
+            title: String::new(),
+            body: String::new(),
+            suggestion: None,
+            original: None,
+        };
+        review::place(&diff, &comment)
+    };
+    threads.iter().map(place).collect()
+}
+
+#[uniffi::export]
+impl RepoHandle {
+    /// What was written on the checked-out branch's open pull request. None when it has none, or when Otto can't ask
+    /// the site (see `PullRequestSetup.ready`).
+    pub fn discussion(&self) -> Result<Option<Discussion>, CoreError> {
+        read(self, &Tools::find())
+    }
+
+    /// Answers `thread`, or comments on the pull request itself, from the user's account.
+    pub fn reply(&self, pr: PullRequest, thread: Option<String>, body: String) -> Result<(), CoreError> {
+        answer(&Site::of(&self.workdir_path()?, &Tools::find())?, pr.number, thread.as_deref(), &body)
+    }
+}

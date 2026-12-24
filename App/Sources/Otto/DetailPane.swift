@@ -15,6 +15,8 @@ struct DetailPane: View {
     @State private var steps = DiffSteps()
     /// The suggestion being edited.
     @State private var editing: ReviewItem?
+    /// The thread being answered.
+    @State private var answering: PullRequestThread?
 
     var body: some View {
         let outer = wide ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
@@ -68,7 +70,7 @@ struct DetailPane: View {
                              selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
                             FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed,
                                     lostTests: model.commitLostTests.of(file.path),
-                                    suggestions: model.suggestions(for: file.path).count)
+                                    suggestions: model.suggestions(for: file.path).count, threads: model.threads(for: file.path).count)
                                 .contextMenu { fileMenu(file) }
                         }
                         .scrollContentBackground(.hidden)
@@ -97,6 +99,9 @@ struct DetailPane: View {
             .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
         }
         .sheet(item: $editing) { item in SuggestionEditor(item: item) { model.edit(item.id, $0) } }
+        .sheet(item: $answering) { thread in
+            if let discussion = model.discussion { ReplySheet(model: model, pullRequest: discussion.pullRequest, thread: thread) }
+        }
         .background { StepKeys(step: step) } // also from the file list, and past files without a diff to show
     }
 
@@ -181,13 +186,14 @@ struct DetailPane: View {
     }
 
     private func suggestions(for path: String) -> Suggestions {
-        Suggestions(items: model.suggestions(for: path), revealed: model.revealed) { item, action in
+        Suggestions(items: model.suggestions(for: path), threads: model.threads(for: path),
+                    revealed: model.revealedThread.map(AnyHashable.init) ?? model.revealed.map(AnyHashable.init), act: { item, action in
             switch action {
             case .keep: model.keep(item.id)
             case .edit: editing = item
             case .dismiss: model.dismiss(item.id)
             }
-        }
+        }, reply: { answering = $0 })
     }
 
     /// Take one file's change from the selected commit into the working tree.
@@ -279,6 +285,8 @@ struct FileRow: View {
     var lostTests: [LostTest] = []
     /// How many suggestions a review has for it.
     var suggestions = 0
+    /// How many open threads its pull request has on it.
+    var threads = 0
     /// Shown instead of the line counts while the pointer is over the row: (title, symbol, run).
     var action: (String, String, () -> Void)? // title is already localized
     @State private var hovering = false
@@ -303,6 +311,11 @@ struct FileRow: View {
             if !lostTests.isEmpty {
                 let why = lostTests.sentences.joined(separator: "\n")
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(why).accessibilityLabel(why)
+            }
+            if threads > 0 {
+                Label("\(threads)", systemImage: "bubble.left.and.bubble.right")
+                    .labelStyle(.titleAndIcon).font(.caption.monospacedDigit())
+                    .help("\(threads) open threads on the pull request")
             }
             if suggestions > 0 {
                 Label("\(suggestions)", systemImage: "text.bubble")

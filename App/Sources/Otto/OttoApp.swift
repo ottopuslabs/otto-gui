@@ -197,7 +197,15 @@ final class RepoModel {
     /// What changed since a checkpoint, by its id. Kept until closed, or another repository is opened.
     var summaries: [String: SummarySession] = [:]
     /// The suggestion the reader went to last.
-    var revealed: UUID?
+    var revealed: UUID? { didSet { if revealed != nil { revealedThread = nil } } }
+    /// What is written on the checked-out branch's pull request; see `shownDiscussion`.
+    var discussion: Discussion?
+    var discussing = false
+    var discussionProblem: String?
+    var showingDiscussion = false
+    @ObservationIgnored var discussionRead: Date?
+    /// The thread the reader went to from the window with all of them.
+    var revealedThread: String?
     var openingPullRequest = false
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
@@ -270,6 +278,8 @@ final class RepoModel {
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
         (reviews, revealed, openingPullRequest) = ([:], nil, false)
+        (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
+        (discussionRead, revealedThread) = (nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
     }
@@ -907,6 +917,7 @@ struct RepoView: View {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
         }
         .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
+        .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)

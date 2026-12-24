@@ -4,6 +4,46 @@
     "  %@": {
       "shouldTranslate": false
     },
+    "%lld comments": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comments"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld yorum"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld yorum"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%@\nSwitch repository or add one (⌘O)": {
       "localizations": {
         "tr": {
@@ -305,6 +345,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Açık: %1$lld / %2$lld conflict"
+          }
+        }
+      }
+    },
+    "%lld open threads on the pull request": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open thread on the pull request"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open threads on the pull request"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pull request’te %lld açık konu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pull request’te %lld açık konu"
+                }
+              }
+            }
           }
         }
       }
@@ -1038,6 +1118,16 @@
         }
       }
     },
+    "Approved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onayladı"
+          }
+        }
+      }
+    },
     "Ask %@ for a proposal per conflict; you review before anything is staged": {
       "localizations": {
         "tr": {
@@ -1324,6 +1414,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ branch’indeki değişiklikler"
+          }
+        }
+      }
+    },
+    "Changes requested": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklik istedi"
           }
         }
       }
@@ -1724,12 +1824,52 @@
         }
       }
     },
+    "Comment": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorum"
+          }
+        }
+      }
+    },
+    "Comment on pull request #%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%@ için yorum"
+          }
+        }
+      }
+    },
     "Comments come from your account, each headed “Otto Agent”, and the commit names it as co-author.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Yorumlar senin hesabından, “Otto Agent” başlığıyla yazılır; commit’te ortak yazar olarak adı geçer."
+          }
+        }
+      }
+    },
+    "Comments not read": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorumlar okunamadı"
+          }
+        }
+      }
+    },
+    "Comment…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorum Yaz…"
           }
         }
       }
@@ -2193,6 +2333,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull request’e bir başlık ver"
+          }
+        }
+      }
+    },
+    "core.reply_empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write something first"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce bir şey yaz"
           }
         }
       }
@@ -2978,6 +3135,16 @@
         }
       }
     },
+    "For the whole file": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyanın tamamı için"
+          }
+        }
+      }
+    },
     "Force Delete (unmerged)": {
       "localizations": {
         "tr": {
@@ -3741,6 +3908,16 @@
         }
       }
     },
+    "No comments": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorum yok"
+          }
+        }
+      }
+    },
     "No committed changes on this branch": {
       "localizations": {
         "tr": {
@@ -3917,6 +4094,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yalnızca ilk %lld satır gösteriliyor"
+          }
+        }
+      }
+    },
+    "Only the newest comments are shown. The rest are on the site.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca en yeni yorumlar gösteriliyor. Kalanı sitede."
           }
         }
       }
@@ -4191,6 +4378,16 @@
         }
       }
     },
+    "Post": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönder"
+          }
+        }
+      }
+    },
     "Post it with the pull request": {
       "localizations": {
         "tr": {
@@ -4217,6 +4414,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yazıldı"
+          }
+        }
+      }
+    },
+    "Posted from your account, as you wrote it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazdığın gibi, senin hesabından gönderilir."
           }
         }
       }
@@ -4317,6 +4524,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull"
+          }
+        }
+      }
+    },
+    "Pull request #%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%@"
           }
         }
       }
@@ -4437,6 +4654,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Push ediliyor…"
+          }
+        }
+      }
+    },
+    "Read and answer the comments on pull request #%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%@ üzerindeki yorumları oku ve yanıtla"
+          }
+        }
+      }
+    },
+    "Read Comments Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorumları Yeniden Oku"
+          }
+        }
+      }
+    },
+    "Read the comments again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorumları yeniden oku"
+          }
+        }
+      }
+    },
+    "Reading the comments…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yorumlar okunuyor…"
           }
         }
       }
@@ -4577,6 +4834,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Son commit’in yerini alır; mesajı hazır gelir"
+          }
+        }
+      }
+    },
+    "Reply to %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ için yanıt"
+          }
+        }
+      }
+    },
+    "Reply…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtla…"
           }
         }
       }
@@ -4961,6 +5238,16 @@
         }
       }
     },
+    "Show %lld Resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çözülmüş %lld Konuyu Göster"
+          }
+        }
+      }
+    },
     "Show Base": {
       "localizations": {
         "tr": {
@@ -5017,6 +5304,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tüm branch’leri göster (Esc)"
+          }
+        }
+      }
+    },
+    "Show in Otto": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto’da Göster"
+          }
+        }
+      }
+    },
+    "Show it in the diff": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diff’te göster"
           }
         }
       }
@@ -5587,6 +5894,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "The branch's changes, with the comments under their lines": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch’in değişiklikleri, yorumlar satırlarının altında"
           }
         }
       }

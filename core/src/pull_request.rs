@@ -88,7 +88,7 @@ pub(crate) fn template(dir: &Path) -> String {
     [".github", ".", "docs"].into_iter().find_map(named).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
 }
 
-fn head(dir: &Path) -> Result<String, CoreError> {
+pub(crate) fn head(dir: &Path) -> Result<String, CoreError> {
     Ok(git(dir, &["rev-parse", "HEAD"], &[])?.trim().to_string())
 }
 
@@ -364,6 +364,7 @@ impl RepoHandle {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::discussion::{self, ThreadLine, Verdict, place_threads};
     use serde_json::{Value, json};
     use std::{fs, os::unix::fs::PermissionsExt, path::{Path, PathBuf}, thread, time::Duration};
 
@@ -407,6 +408,8 @@ case "$1 $5 $6" in
      echo '{"number":7,"html_url":"https://github.com/you/shop/pull/7","base":{"ref":"main"}}' ;;
   *reviews) n=$(ls "$d" | grep -c '^review'); cat > "$d/review$n"
      if [ -e "$d/picky" ] && ! grep -q '"comments":\[\]' "$d/review$n"; then echo 'gh: Unprocessable Entity (HTTP 422)' >&2; exit 1; fi; echo '{}' ;;
+  *"POST graphql"*) cat > "$d/asked"; cat "$d/threads" ;;
+  *replies|*"POST repos/you/shop/issues"*) echo "$6" > "$d/reply-to"; cat > "$d/reply"; echo '{}' ;;
   *PATCH*) cat > "$d/closed"; echo '{}' ;;
 esac
 "#);
@@ -414,10 +417,12 @@ esac
 case "$1 $5 $6" in
   auth*) [ ! -e "$d/signed-out" ] ;;
   *"GET projects/group%2Fsub%2Fshop") echo '{"default_branch":"main"}' ;;
-  *"GET projects/group%2Fsub%2Fshop/merge_requests?"*) echo '[{"iid":2,"web_url":"fork","target_branch":"main","source_project_id":9,"target_project_id":1}]' ;;
+  *"GET projects/group%2Fsub%2Fshop/merge_requests?"*) cat "$d/mrs" 2>/dev/null || echo '[{"iid":2,"web_url":"fork","target_branch":"main","source_project_id":9,"target_project_id":1}]' ;;
   *"POST projects/group%2Fsub%2Fshop/merge_requests") cat > "$d/made"; echo '{"iid":3,"web_url":"https://gitlab.com/x/3","target_branch":"main"}' ;;
   *"GET projects/group%2Fsub%2Fshop/merge_requests/3")
      echo "{\"diff_refs\":{\"base_sha\":\"b\",\"start_sha\":\"s\",\"head_sha\":\"$(git rev-parse HEAD)\"}}" ;;
+  *"GET projects/group%2Fsub%2Fshop/merge_requests/3/discussions"*) cat "$d/threads" ;;
+  *discussions/*/notes) echo "$6" > "$d/reply-to"; cat > "$d/reply"; echo '{}' ;;
   *discussions) n=$(ls "$d" | grep -c '^review'); cat > "$d/review$n"
      if grep -q '"new_path":"refused' "$d/review$n"; then echo 'glab: 400 Bad request' >&2; exit 1; fi; echo '{}' ;;
   *notes) cat > "$d/note"; echo '{}' ;;
@@ -683,6 +688,69 @@ esac
         w.repo.delete_pushed_branch(remote, branch, head.clone()).unwrap();
         assert_eq!(w.git(&["ls-remote", "origin", "better"]), "");
         assert_eq!(w.git(&["rev-parse", "better"]), head, "the one here stays");
+    }
+
+    #[test]
+    fn the_discussion_on_github_is_read_and_answered() {
+        let w = World::new("discussion");
+        assert_eq!(discussion::read(&w.repo, &w.tools).unwrap(), None, "no pull request");
+        w.git(&["switch", "-q", "-c", "work"]);
+        w.write("a.txt", &(1..=9).map(|n| if n == 5 { "new 5\n".into() } else { format!("line {n}\n") }).collect::<String>());
+        w.git(&["commit", "-q", "-am", "change"]);
+        fs::write(w.dir.join("open"), r#"[{"number":4,"html_url":"u4","base":{"ref":"main","repo":{"id":1}},"head":{"repo":{"id":1}}}]"#).unwrap();
+        let note = |id: u32, time: &str, more: &str| format!(r#"{{"databaseId":{id},"author":{{"login":"ada"}},"body":"b{id}","createdAt":"2026-01-0{time}T00:00:00Z","url":"u/{id}"{more}}}"#);
+        let page = r#""pageInfo":{"hasPreviousPage":false}"#;
+        let thread = |line: &str, side: &str, resolved: bool, notes: String| {
+            format!(r#"{{"isResolved":{resolved},"path":"a.txt","line":{line},"originalLine":5,"diffSide":"{side}","comments":{{"nodes":[{notes}]}}}}"#)
+        };
+        fs::write(w.dir.join("threads"), format!(
+            r#"{{"data":{{"repository":{{"pullRequest":{{"comments":{{{page},"nodes":[{}]}},"reviews":{{{page},"nodes":[{},{},{}]}},"reviewThreads":{{"pageInfo":{{"hasPreviousPage":true}},"nodes":[{},{},{}]}}}}}}}}}}"#,
+            note(1, "3", ""),
+            note(2, "1", r#","state":"APPROVED""#).replace("b2", ""),
+            note(3, "1", r#","state":"COMMENTED""#).replace("b3", ""),
+            note(4, "1", r#","state":"PENDING""#),
+            thread("5", "RIGHT", false, note(5, "2", r#","diffHunk":"@@ -1 +1 @@\n line 4\n+new 5""#) + "," + &note(6, "4", "")),
+            thread("null", "LEFT", true, note(7, "5", r#","diffHunk":"@@ -1 +1 @@\n-line 5""#).replace(r#"{"login":"ada"}"#, "null")),
+            thread("5", "RIGHT", false, note(8, "1", r#","state":"PENDING""#)),
+        )).unwrap();
+        let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
+        assert!(w.read("asked")["variables"] == json!({ "owner": "you", "name": "shop", "number": 4 }) && d.cut);
+        let got: Vec<_> = d.threads.iter().map(|t| (t.id.as_str(), t.notes.len(), t.resolved, t.threaded, t.notes[0].author.as_str())).collect();
+        assert_eq!(got, [("u/2", 1, false, false, "ada"), ("5", 2, false, true, "ada"), ("u/1", 1, false, false, "ada"), ("7", 1, true, true, "ghost")]);
+        assert_eq!(d.threads[0].notes[0].verdict, Some(Verdict::Approved));
+        let files = w.repo.branch_files("main".into()).unwrap();
+        let diff = w.repo.branch_file_diff("main".into(), files[0].clone()).unwrap();
+        let places = place_threads(diff.clone(), d.threads.clone());
+        let line = |p: &Option<crate::CommentPlace>| p.map(|p| diff.hunks[p.hunk as usize].lines[p.line as usize].text.clone());
+        assert_eq!(places.iter().map(line).collect::<Vec<_>>(), [None, Some("new 5".into()), None, Some("line 5".into())]);
+
+        let site = Site::of(&w.work, &w.tools).unwrap();
+        discussion::answer(&site, 4, Some("5"), " Done \n").unwrap();
+        assert_eq!((fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), &w.read("reply")["body"]), ("repos/you/shop/pulls/4/comments/5/replies", &json!("Done")));
+        discussion::answer(&site, 4, None, "All of it").unwrap();
+        assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "repos/you/shop/issues/4/comments");
+        assert!(discussion::answer(&site, 4, None, " ").is_err() && discussion::answer(&site, 4, Some("5/../6"), "x").is_err());
+        fs::write(w.dir.join("signed-out"), "").unwrap();
+        assert_eq!(discussion::read(&w.repo, &w.tools).unwrap(), None);
+    }
+
+    #[test]
+    fn the_discussion_on_gitlab_is_read_and_answered() {
+        let w = World::at("discussion-gitlab", "git@gitlab.com:group/sub/shop.git");
+        w.git(&["switch", "-q", "-c", "work"]);
+        let head = w.git(&["rev-parse", "HEAD"]);
+        fs::write(w.dir.join("mrs"), r#"[{"iid":3,"web_url":"https://gitlab.com/x/3","target_branch":"main","source_project_id":1,"target_project_id":1}]"#).unwrap();
+        fs::write(w.dir.join("threads"), format!(r#"[
+            {{"id":"s1","notes":[{{"id":1,"system":true,"body":"added 1 commit","author":{{"username":"ada"}},"created_at":"2026-01-01"}}]}},
+            {{"id":"c2","notes":[{{"id":2,"system":false,"body":"Why?","author":{{"username":"ada"}},"created_at":"2026-01-02","resolvable":true,"resolved":true,
+              "position":{{"new_path":"a.txt","old_path":"a.txt","new_line":3,"old_line":3,"head_sha":"{head}","base_sha":"{head}"}}}}]}},
+            {{"id":"d3","notes":[{{"id":3,"system":false,"body":"Fine","author":{{"username":"bob"}},"created_at":"2026-01-03","resolvable":false}}]}}]"#)).unwrap();
+        let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
+        assert_eq!(d.threads.iter().map(|t| (t.id.as_str(), t.resolved)).collect::<Vec<_>>(), [("c2", true), ("d3", false)]);
+        assert_eq!(d.threads[0].at, Some(ThreadLine { path: "a.txt".into(), line: Some(3), removed: false, code: Some("line 3".into()) }));
+        assert_eq!((d.threads[1].notes[0].url.as_str(), d.cut), ("https://gitlab.com/x/3#note_3", false));
+        discussion::answer(&Site::of(&w.work, &w.tools).unwrap(), 3, Some("c2"), "Because").unwrap();
+        assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "projects/group%2Fsub%2Fshop/merge_requests/3/discussions/c2/notes");
     }
 
     #[test]

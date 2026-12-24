@@ -92,6 +92,13 @@ pub(crate) fn place(diff: &FileDiff, c: &ReviewComment) -> Option<CommentPlace> 
         .map(|(_, h, i)| CommentPlace { hunk: h as u32, line: i as u32 })
 }
 
+pub(crate) fn place_number(diff: &FileDiff, line: u32, removed: bool) -> Option<CommentPlace> {
+    diff.hunks.iter().enumerate().find_map(|(h, hunk)| {
+        let i = hunk.lines.iter().position(|l| number(l, removed) == Some(line))?;
+        Some(CommentPlace { hunk: h as u32, line: i as u32 })
+    })
+}
+
 /// Where each of a file's comments is in its diff: the line with the comment's text nearest to its
 /// number. None when that line isn't in the diff (any more).
 #[uniffi::export]

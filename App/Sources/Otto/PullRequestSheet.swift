@@ -291,6 +291,14 @@ struct PullRequestSheet: View {
                 if let url = URL(string: pr.url), url.scheme == "https" {
                     Link("View in Browser", destination: url).buttonStyle(.ottoProminent)
                 }
+                Button("Show in Otto") {
+                    model.discussion = nil
+                    model.history = .branch(base: "\(setup?.remote ?? "origin")/\(pr.base)")
+                    model.loadDiscussion()
+                    dismiss()
+                }
+                .help("The branch's changes, with the comments under their lines")
+                .disabled(working)
                 Button("Close Pull Request…") { closing = pr }.disabled(working)
             case let .page(_, url?):
                 Link("Open Page Again", destination: url).buttonStyle(.ottoProminent)

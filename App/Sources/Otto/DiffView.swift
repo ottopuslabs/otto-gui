@@ -198,11 +198,13 @@ struct DiffTable: NSViewRepresentable {
         (c.table as? FocusTable)?.onFocus = onFocus
         (c.table as? FocusTable)?.onStep = step
         c.onSuggestion = suggestions.act
+        c.onReply = suggestions.reply
         steps.table = c
         defer { c.reveal(suggestions.revealed) }
-        guard c.id != id || c.suggestions != suggestions.items || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
+        guard c.id != id || c.suggestions != suggestions.items || c.threads != suggestions.threads || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
         let newFile = c.id != id
         (c.id, c.diff, c.split, c.wrap, c.actions, c.suggestions) = (id, diff, split, wrap, actions, suggestions.items)
+        c.threads = suggestions.threads
         c.rebuild()
         // The table always fits the pane: sideways scrolling moves only the code (see shift(by:)),
         // so the line numbers stay put and both sides of a split move together.
@@ -224,7 +226,16 @@ struct DiffTable: NSViewRepresentable {
         enum Item {
             case header(Int), line(Int, Int), pair(Int, SplitRow), note(String)
             /// A suggestion under its line, or above everything when its line isn't there.
-            case suggestion(ReviewItem, placed: Bool)
+            case suggestion(ReviewItem, placed: Bool), thread(PullRequestThread, placed: Bool)
+
+            /// Of a card, which is under a line and none itself.
+            var card: (id: AnyHashable, placed: Bool)? {
+                switch self {
+                case let .suggestion(s, placed): (s.id, placed)
+                case let .thread(t, placed): (t.id, placed)
+                default: nil
+                }
+            }
         }
 
         var id = ""
@@ -239,9 +250,11 @@ struct DiffTable: NSViewRepresentable {
         var onHunk: (Hunk, [UInt32]?, HunkAction) -> Void = { _, _, _ in }
         var suggestions: [ReviewItem] = []
         var onSuggestion: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
-        private var revealed: UUID?
+        var threads: [PullRequestThread] = []
+        var onReply: (PullRequestThread) -> Void = { _ in }
+        private var revealed: AnyHashable?
         /// Heights of the cards at `cardWidth`.
-        private var cardHeights: [UUID: CGFloat] = [:]
+        private var cardHeights: [AnyHashable: CGFloat] = [:]
         private var cardWidth: CGFloat = 0
         weak var table: NSTableView?
         private(set) var items: [Item] = []
@@ -260,13 +273,16 @@ struct DiffTable: NSViewRepresentable {
             cardHeights = [:]
             // Not for every diff: this hands all its lines to the core.
             let places = suggestions.isEmpty ? [] : placeComments(diff: diff, comments: suggestions.map(\.comment))
-            var under: [CommentPlace: [ReviewItem]] = [:]
+            var under: [CommentPlace: [Item]] = [:]
             for (s, place) in zip(suggestions, places) {
-                if let place { under[place, default: []].append(s) } else { items.append(.suggestion(s, placed: false)) }
+                if let place { under[place, default: []].append(.suggestion(s, placed: true)) } else { items.append(.suggestion(s, placed: false)) }
+            }
+            for (t, place) in zip(threads, threads.isEmpty ? [] : placeThreads(diff: diff, threads: threads)) {
+                if let place { under[place, default: []].append(.thread(t, placed: true)) } else { items.append(.thread(t, placed: false)) }
             }
             func cards(_ h: Int, _ i: UInt32?) -> [Item] {
                 guard !under.isEmpty, let i else { return [] }
-                return (under[CommentPlace(hunk: UInt32(h), line: i)] ?? []).map { .suggestion($0, placed: true) }
+                return under[CommentPlace(hunk: UInt32(h), line: i)] ?? []
             }
             var longest = 0, biggest: UInt32 = 0
             for (h, hunk) in diff.hunks.enumerated() {
@@ -285,7 +301,7 @@ struct DiffTable: NSViewRepresentable {
             changes = []
             for (row, item) in items.enumerated() {
                 // A card doesn't cut the change it is in: to the reader that is still one.
-                if case .suggestion(_, placed: true) = item, changes.last?.upperBound == row {} else if !isChange(item) { continue }
+                if item.card?.placed == true, changes.last?.upperBound == row {} else if !isChange(item) { continue }
                 if let last = changes.last, last.upperBound == row { changes[changes.count - 1] = last.lowerBound..<(row + 1) }
                 else { changes.append(row..<(row + 1)) }
             }
@@ -327,11 +343,11 @@ struct DiffTable: NSViewRepresentable {
             return true
         }
 
-        /// Goes to a suggestion, once: afterwards the reader scrolls as they like.
-        func reveal(_ id: UUID?) {
+        /// Goes to a card, once: afterwards the reader scrolls as they like.
+        func reveal(_ id: AnyHashable?) {
             guard id != revealed else { return }
             guard let id else { revealed = nil; return }
-            let row = items.firstIndex { if case let .suggestion(s, _) = $0 { s.id == id } else { false } }
+            let row = items.firstIndex { $0.card?.id == id }
             guard let row else { return } // in a file whose diff is still being read
             revealed = id
             table?.layoutSubtreeIfNeeded()
@@ -387,12 +403,13 @@ struct DiffTable: NSViewRepresentable {
             switch items[row] {
             case .header: return 38
             case .note: return 28
-            case let .suggestion(s, placed):
+            case .suggestion, .thread:
+                guard let (id, _) = items[row].card else { return 0 }
                 let width = tableView.tableColumns.first?.width ?? 600
                 if width != cardWidth { (cardWidth, cardHeights) = (width, [:]) }
-                if let known = cardHeights[s.id] { return known }
-                let height = NSHostingController(rootView: card(s, placed)).sizeThatFits(in: CGSize(width: width, height: 10_000)).height.rounded(.up)
-                cardHeights[s.id] = height
+                if let known = cardHeights[id] { return known }
+                let height = NSHostingController(rootView: card(items[row])).sizeThatFits(in: CGSize(width: width, height: 10_000)).height.rounded(.up)
+                cardHeights[id] = height
                 return height
             case let .line(h, i):
                 guard wrap else { return metrics.lineHeight }
@@ -408,10 +425,10 @@ struct DiffTable: NSViewRepresentable {
         }
 
         func tableViewColumnDidResize(_ notification: Notification) {
-            guard wrap || !suggestions.isEmpty, let table else { return }
+            guard wrap || !suggestions.isEmpty || !threads.isEmpty, let table else { return }
             NSAnimationContext.beginGrouping()
             NSAnimationContext.current.duration = 0
-            let cards = items.indices.filter { if case .suggestion = items[$0] { true } else { false } }
+            let cards = items.indices.filter { items[$0].card != nil }
             table.noteHeightOfRows(withIndexesChanged: wrap ? IndexSet(0..<items.count) : IndexSet(cards))
             NSAnimationContext.endGrouping()
         }
@@ -455,8 +472,8 @@ struct DiffTable: NSViewRepresentable {
                 let field = NSTextField(labelWithString: text)
                 field.textColor = .secondaryLabelColor
                 return field
-            case let .suggestion(s, placed):
-                let view = NSHostingView(rootView: card(s, placed))
+            case .suggestion, .thread:
+                let view = NSHostingView(rootView: card(items[row]))
                 view.sizingOptions = [] // the row has the size
                 return view
             case let .line(h, i):
@@ -467,8 +484,16 @@ struct DiffTable: NSViewRepresentable {
             }
         }
 
-        private func card(_ s: ReviewItem, _ placed: Bool) -> SuggestionCard {
-            SuggestionCard(item: s, placed: placed) { [weak self] in self?.onSuggestion(s, $0) }
+        @ViewBuilder private func card(_ item: Item) -> some View {
+            switch item {
+            case let .suggestion(s, placed):
+                SuggestionCard(item: s, placed: placed) { [weak self] in self?.onSuggestion(s, $0) }
+            case let .thread(t, placed):
+                ThreadCard(thread: t, placed: placed) { [weak self] in self?.onReply(t) }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            default: EmptyView()
+            }
         }
 
         private func line(_ tableView: NSTableView, _ row: Int, _ fill: (DiffLineView) -> Void) -> DiffLineView {

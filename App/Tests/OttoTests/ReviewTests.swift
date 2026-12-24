@@ -191,6 +191,51 @@ import Testing
         }
     }
 
+    private func thread(_ id: String, path: String?, line: UInt32? = nil, code: String? = nil, resolved: Bool = false) -> PullRequestThread {
+        PullRequestThread(id: id, at: path.map { ThreadLine(path: $0, line: line, removed: false, code: code) }, resolved: resolved, threaded: true,
+                          notes: [PullRequestNote(author: "ada", body: "Why?", time: "2026-01-02T03:04:05Z", url: "https://example.com", verdict: nil)])
+    }
+
+    @Test func threadsAreUnderTheirLinesInTheBranchsChanges() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.git("switch", "-q", "-c", "work")
+        a.write("b.txt"); a.git("add", "."); a.git("commit", "-q", "-m", "b")
+        let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")]
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.branch == "work" })
+        let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "")
+        let threads = [thread("1", path: "b.txt", line: 1), thread("2", path: "b.txt", line: 1, resolved: true), thread("3", path: nil), thread("4", path: "gone.txt")]
+        model.discussion = Discussion(pullRequest: pr, threads: threads, cut: false)
+        #expect(model.threads(for: "b.txt").isEmpty, "not among uncommitted changes")
+        model.history = .branch(base: "main")
+        #expect(await base.until { !model.commitFiles.isEmpty })
+        #expect(model.threads(for: "b.txt").map(\.id) == ["1"])
+        #expect(model.reveal(threads[0]) && model.revealedThread == "1" && model.commitFile?.path == "b.txt")
+        #expect(!model.reveal(threads[3]))
+        model.open(folder.repo("other", file: "x.txt").path, remember: false)
+        #expect(model.discussion == nil)
+    }
+
+    @Test func aThreadsCardIsUnderItsLine() {
+        let lines = (1...3).map { DiffLine(kind: .added, text: "l\($0)", oldLine: nil, newLine: UInt32($0), spans: []) }
+        let table = DiffTable.Coordinator()
+        table.diff = FileDiff(binary: false, truncated: false, hunks: [Hunk(header: "@@", lines: lines, split: [])])
+        table.threads = [thread("by text", path: "f", line: 9, code: "l2"), thread("by number", path: "f", line: 3), thread("gone", path: "f", line: 1, code: "x")]
+        table.rebuild()
+        #expect(table.items.map { $0.card?.id } == [AnyHashable("gone"), nil, nil, nil, AnyHashable("by text"), nil, AnyHashable("by number")])
+    }
+
+    @Test func aNotesCodeIsApartAndWhatTheSiteHidesIsNotShown() {
+        let parts = NoteText.parts("Use this:\r\n```suggestion\r\n    let a = 1\r\n```\r\n<!-- bot:\r\nid -->\r\nThanks")
+        #expect(parts == [.init(code: false, text: "Use this:"), .init(code: true, text: "    let a = 1"), .init(code: false, text: "Thanks")])
+        for time in ["2026-01-02T03:04:05Z", "2026-01-02T03:04:05.123Z", "2026-01-02T06:04:05.123+03:00"] {
+            let note = PullRequestNote(author: "", body: "", time: time, url: "", verdict: nil)
+            #expect(note.date.map { Int($0.timeIntervalSince1970) } == 1_767_323_045, "\(time)")
+        }
+    }
+
     @Test func aBranchNameComesFromTheTitle() {
         #expect(PullRequestSheet.slug("Fix the login (again)!") == "fix-the-login-again")
         #expect(PullRequestSheet.slug("Giriş ışığı: çöz") == "giris-isigi-coz")

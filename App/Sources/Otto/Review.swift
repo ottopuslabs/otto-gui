@@ -27,8 +27,12 @@ enum SuggestionAction { case keep, edit, dismiss }
 /// What a diff shows of a review.
 struct Suggestions {
     var items: [ReviewItem] = []
-    var revealed: UUID?
+    /// The pull request's threads on the file.
+    var threads: [PullRequestThread] = []
+    /// The suggestion or thread to go to, by its id.
+    var revealed: AnyHashable?
     var act: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
+    var reply: (PullRequestThread) -> Void = { _ in }
 }
 
 extension RepoModel {
@@ -45,7 +49,8 @@ extension RepoModel {
     var canReview: Bool { reviewTarget != nil && aiBlocker == nil && reviews[history]?.running != true }
 
     func suggestions(for path: String) -> [ReviewItem] {
-        reviews[history]?.items.filter { $0.comment.path == path } ?? []
+        // Posted ones are among the pull request's threads, once those are read.
+        reviews[history]?.items.filter { $0.comment.path == path && ($0.state != .posted || shownDiscussion == nil) } ?? []
     }
 
     /// Has `agent` (the preferred one if nil) review what the window shows.
@@ -115,7 +120,7 @@ extension RepoModel {
     /// Goes to the next (1) or previous (-1) suggestion, in whichever file it is.
     func stepSuggestion(_ direction: Int) {
         // As the files are listed, so that it goes down the list.
-        let all = reviews[history]?.items ?? []
+        let all = (reviews[history]?.items ?? []).filter { $0.state != .posted || shownDiscussion == nil }
         var seen: Set<String> = []
         let paths = (history == .uncommitted ? listed.map(\.path) : listedCommitFiles.map(\.path)).filter { seen.insert($0).inserted }
         let items = paths.flatMap { path in all.filter { $0.comment.path == path } }
@@ -217,6 +222,7 @@ struct BranchHeader: View {
                     .help(model.aiBlocker ?? "")
                 Button("Done") { model.history = .uncommitted }.help("Back to the uncommitted changes (⌘1)")
             }
+            DiscussionRow(model: model)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
