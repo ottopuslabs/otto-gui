@@ -152,7 +152,7 @@ pub(crate) fn has_markers(text: &str) -> bool {
     text.split_inclusive('\n').any(|l| l.starts_with("<<<<<<<") || l.starts_with(">>>>>>>"))
 }
 
-fn operation(git_dir: &Path) -> Option<OperationKind> {
+pub(crate) fn operation(git_dir: &Path) -> Option<OperationKind> {
     let has = |p: &str| git_dir.join(p).exists();
     if has("rebase-merge") || has("rebase-apply") {
         Some(OperationKind::Rebase)

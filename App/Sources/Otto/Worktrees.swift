@@ -128,12 +128,12 @@ private struct WorktreeActions: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(worktree.path, forType: .string)
         }
-        if !worktree.isMain && !worktree.isCurrent {
+        if !worktree.isMain {
             Divider()
+            Button("Bring In or Close…") { model.managingWorktrees = [worktree.path] }
+        }
+        if !worktree.isMain && !worktree.isCurrent {
             Button("Remove") { model.perform { [path = worktree.path] in try $0.removeWorktree(path: path, force: false) } }
-            Button("Force Remove (discards its changes)", role: .destructive) {
-                model.perform { [path = worktree.path] in try $0.removeWorktree(path: path, force: true) }
-            }
         }
     }
 }
@@ -165,7 +165,7 @@ struct WorktreeItem: View {
         })
         .simultaneousGesture(TapGesture().onEnded {
             if let b = model.branches.first(where: { !$0.remote && $0.name == worktree.branch }) { model.view(ViewedRef(b), tip: b.id) }
-            else { model.reveal(worktree.head) }
+            else { model.view(ViewedRef(detached: worktree), tip: worktree.head) }
         })
         // Onto a branch, it stands for what is checked out in it. Without this the list takes the clicks for itself.
         .draggable(worktree.branch ?? worktree.head)
@@ -174,7 +174,7 @@ struct WorktreeItem: View {
 }
 
 /// Toolbar menu with the repository's worktrees: go to one, in its own window (and window tab), add one
-/// per agent task, remove finished ones. The sidebar lists them too once there are several.
+/// per agent task, bring in and close finished ones. The sidebar lists them too once there are several.
 struct WorktreeMenu: View {
     let model: RepoModel
     let add: () -> Void
@@ -195,6 +195,7 @@ struct WorktreeMenu: View {
                 }
             }
             Button("New Worktree…", action: add)
+            Button("Manage Worktrees…") { model.managingWorktrees = [] }
         } label: {
             Label { Text("Worktrees") } icon: { Image(nsImage: WorktreeIcon.regular) }
         }

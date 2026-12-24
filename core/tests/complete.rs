@@ -212,6 +212,11 @@ fn refs_that_look_like_others_are_told_apart() {
     assert_eq!(log(&repo, LogScope::Local), all);
     assert_eq!(log(&repo, LogScope::Current).len(), 1);
     same_as_git(&repo, &dir, LogScope::All, &["HEAD", "--all"]);
+    // Its history alone, by its commit; gone once it moves on.
+    let at = git_out(&other, &["rev-parse", "HEAD"]);
+    same_as_git(&open(&dir), &dir, on(at.trim()), &[at.trim()]);
+    assert!(open(&dir).log(0, 10, on(&"0".repeat(40))).unwrap().is_empty());
+
     // Seen from there, the main worktree's detached HEAD counts the same way.
     git(&dir, &["switch", "-q", "--detach"]);
     commit_file(&dir, "a", "4", "main worktree, no branch");

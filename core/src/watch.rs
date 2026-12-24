@@ -82,9 +82,10 @@ pub(crate) fn classify(repo: &gix::Repository, paths: &[PathBuf]) -> Option<Chan
             }
             // otto/ holds our own oplog and checkpoint index; the operations themselves emit real events.
             // What another worktree has staged shows in its own window only.
-            let noise = ["objects", "logs", "otto"].iter().any(|d| rel.starts_with(d))
+            let other = rel.strip_prefix("worktrees").ok().map(|r| r.components().skip(1).collect::<PathBuf>());
+            let noise = ["objects", "logs", "otto"].iter().any(|d| other.as_deref().unwrap_or(rel).starts_with(d))
                 || rel.extension().is_some_and(|e| e == "lock")
-                || (rel.starts_with("worktrees") && rel.ends_with("index"));
+                || other.is_some_and(|r| r == Path::new("index"));
             // The list of stashes is a log: dropping an older one changes nothing else.
             if !noise || rel == Path::new("logs/refs/stash") {
                 return Some(ChangeEvent::Refs);

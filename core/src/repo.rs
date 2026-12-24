@@ -87,7 +87,8 @@ pub enum LogScope {
     Local,
     /// Only what HEAD can reach.
     Current,
-    /// Only what one ref can reach, by its full name: a branch and a tag can share the short one.
+    /// Only what one ref can reach, by its full name: a branch and a tag can share the short one. Or, by
+    /// its id, the commit a worktree is on without a branch.
     /// Nothing once it is gone.
     Ref { name: String },
 }
@@ -387,7 +388,9 @@ fn names_of(commits: Vec<(String, String, ObjectId)>) -> HashMap<ObjectId, Vec<S
 
 fn tips_of(r: &gix::Repository, commits: &[(String, String, ObjectId)], head: Option<ObjectId>, scope: &LogScope) -> Vec<ObjectId> {
     if let LogScope::Ref { name } = scope {
-        return commits.iter().find(|(full, ..)| full == name).map(|(.., id)| *id).into_iter().collect();
+        let named = commits.iter().find(|(full, ..)| full == name).map(|(.., id)| *id);
+        let detached = || ObjectId::from_hex(name.as_bytes()).ok().filter(|id| detached_heads(r).contains(id));
+        return named.or_else(detached).into_iter().collect();
     }
     let others = if *scope == LogScope::Current { Vec::new() } else { detached_heads(r) };
     let mut named: Vec<(&str, ObjectId)> = commits
