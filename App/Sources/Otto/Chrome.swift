@@ -56,6 +56,8 @@ struct Controls: ToolbarContent {
             .disabled(model.repo == nil || model.busy != nil)
         }
         if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
+        ToolbarItem(placement: .primaryAction) { ReviewMenu(model: model).menuIndicator(.hidden).disabled(model.repo == nil) }
+        if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
         ToolbarItemGroup(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])
@@ -71,15 +73,7 @@ struct Controls: ToolbarContent {
                     model.perform { _ = try $0.createCheckpoint(label: label) }
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
-                if !model.checkpoints.isEmpty {
-                    Section("Restore working tree to…") {
-                        ForEach(model.checkpoints, id: \.id) { cp in
-                            Button("\(cp.label), \(Date(timeIntervalSince1970: TimeInterval(cp.time)).formatted(.relative(presentation: .named)))") {
-                                model.perform { try $0.restoreCheckpoint(id: cp.id) }
-                            }
-                        }
-                    }
-                }
+                CheckpointItems(model: model)
             }
             .menuIndicator(.hidden)
             .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")

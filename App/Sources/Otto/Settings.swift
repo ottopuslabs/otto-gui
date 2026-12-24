@@ -5,6 +5,7 @@ import SwiftUI
 /// ⌘, — app-wide preferences. Per-repository ones live in the Repository menu (stored in the repo's git config).
 struct SettingsView: View {
     @AppStorage("preferredAgent") private var preferredAgent = "Claude"
+    @AppStorage(ReviewLanguage.key) private var reviewLanguage = ReviewLanguage.commits
     @AppStorage("maintenance") private var maintenance = true
     @AppStorage("autoHistory") private var autoHistory = true
     @AppStorage("windowLayout") private var layout = WindowLayout.stacked
@@ -21,6 +22,7 @@ struct SettingsView: View {
                         Text("Claude Code").tag("Claude")
                         Text("Codex").tag("Codex")
                     }
+                    ReviewLanguagePicker(language: $reviewLanguage)
                     LabeledContent("Installed") {
                         if let found {
                             Text(found.isEmpty ? String(localized: "none found") : found.map(\.name).joined(separator: ", "))
@@ -55,7 +57,7 @@ struct SettingsView: View {
                 }
                 Section("Updates") {
                     Toggle("Check for updates automatically", isOn: $autoUpdate)
-                    Text("Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.")
+                    Text("Once a day Otto asks ottogui.app for the latest release, or GitHub when the site can't be reached. Only Otto's version is sent. Otto ▸ Check for Updates… works either way.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Performance") {
@@ -70,7 +72,7 @@ struct SettingsView: View {
 
             Form {
                 Section("What is sent") {
-                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.")
+                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.")
                     Text("Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.")
                         .foregroundStyle(.secondary)
                 }
@@ -104,6 +106,13 @@ struct RepositoryCommands: Commands {
     var body: some Commands {
         CommandMenu("Repository") {
             Button("Add Repository…") { model?.picking = true }
+            Divider()
+            Button("Review with AI") { model?.review() }
+                .disabled(model?.canReview != true)
+            Button("Show Changes on This Branch") { model?.showBranchChanges() }
+                .disabled(model?.repo == nil)
+            Button("Open Pull Request…") { model?.openingPullRequest = true }
+                .disabled(model?.repo == nil || model?.operation != nil)
             Divider()
             Toggle("Allow AI in This Repository", isOn: Binding(
                 get: { model?.aiEnabled ?? false },

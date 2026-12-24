@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-26 # its Xcode has the macOS 26 SDK, which the toolbar and glass panels need
+    runs-on: macos-26-intel # the app is built for both; its Xcode has the macOS 26 SDK, which the toolbar and glass panels need
     env:
       HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
       HAS_NOTARY: ${{ secrets.APPLE_APP_PASSWORD != '' }}

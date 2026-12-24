@@ -5,6 +5,11 @@ import SwiftUI
 @main
 struct OttoApp: App {
     init() {
+        // Messages, comments and suggested code go out as typed: no curly quotes, no long dashes, no corrected names.
+        // The user's own text replacements stay.
+        for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticSpellingCorrectionEnabled"] {
+            UserDefaults.standard.set(false, forKey: key)
+        }
         // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
         // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
         setenv("PATH", "\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"):/opt/homebrew/bin:/usr/local/bin", 1)
@@ -37,15 +42,18 @@ extension ChangeRow {
     var pick: RepoModel.Pick { .init(self) }
 }
 
-/// What the window shows: the working tree, a commit from the history, or a stash from the sidebar.
+/// What the window shows: the working tree, a commit from the history, a stash from the sidebar, what
+/// changed since a checkpoint, or what the checked-out branch changed since it left another one.
 enum HistorySelection: Hashable {
     case uncommitted
     case commit(String)
     case stash(String)
+    case checkpoint(String)
+    case branch(base: String)
 
-    /// The commit whose files are shown; a stash is one too.
+    /// The commit whose files are shown, or compared with: stashes and checkpoints are commits too.
     var id: String? {
-        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id): id }
+        switch self { case .uncommitted: nil; case let .commit(id), let .stash(id), let .checkpoint(id), let .branch(id): id }
     }
 }
 
@@ -90,6 +98,13 @@ final class RepoModel {
     }
     var commit: CommitDetail?
     var commitFiles: [FileChange] = []
+    /// What changed since the checkpoint shown; `commitFiles` are its files. Nil while it is first read.
+    private(set) var comparison: CheckpointChanges?
+    /// Something changed while the first comparison was read, so it may be out of date already.
+    @ObservationIgnored private var outdated = false
+    /// Tests the uncommitted changes delete, take out or switch off, and those of `commitFiles`.
+    private(set) var lostTests: [LostTest] = []
+    private(set) var commitLostTests: [LostTest] = []
     var commitFile: FileChange? { didSet { if commitFile != oldValue { loadCommitDiff() } } }
     var commitDiff: FileDiff?
     /// The file `commitDiff` is of: the last one until the next one's diff is read.
@@ -142,6 +157,8 @@ final class RepoModel {
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
+    /// The list of checkpoints is open, to delete some.
+    var managingCheckpoints = false
     /// The open repository's folder; empty before one is open.
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
@@ -151,7 +168,7 @@ final class RepoModel {
     var suggested = 0
     /// Repositories an agent is writing a commit message for. Here, not in the commit box: that view
     /// is recreated when the layout turns or a commit is looked at, and would lose the answer.
-    var writing: Set<String> = []
+    var writing: [String: StopSignal] = [:]
     /// Name of the running network operation, if any.
     var busy: String?
     /// The operation that just finished, shown briefly in the toolbar.
@@ -176,6 +193,25 @@ final class RepoModel {
     @ObservationIgnored private var operating = false
     /// Files the agent is working on right now.
     var proposing: Set<String> = []
+    /// Reviews by an agent, for what they are of. Kept until closed, or another repository is opened.
+    var reviews: [HistorySelection: ReviewSession] = [:]
+    /// Files with suggestions come first, the most serious on top.
+    var bySeverity = UserDefaults.standard.object(forKey: "bySeverity") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(bySeverity, forKey: "bySeverity") }
+    }
+    /// What changed since a checkpoint, by its id. Kept until closed, or another repository is opened.
+    var summaries: [String: SummarySession] = [:]
+    /// The suggestion the reader went to last.
+    var revealed: UUID? { didSet { if revealed != nil { revealedThread = nil } } }
+    /// What is written on the checked-out branch's pull request; see `shownDiscussion`.
+    var discussion: Discussion?
+    var discussing = false
+    var discussionProblem: String?
+    var showingDiscussion = false
+    @ObservationIgnored var discussionRead: Date?
+    /// The thread the reader went to from the window with all of them.
+    var revealedThread: String?
+    var openingPullRequest = false
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
         set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
@@ -238,16 +274,22 @@ final class RepoModel {
         repo?.cancelSearch()
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
-        marked = []
+        (marked, lostTests) = ([], [])
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
         (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
+        reviews.values.forEach { $0.stop.stop() }
+        summaries.values.forEach { $0.stop.stop() }
+        summaries = [:]
+        (reviews, revealed, openingPullRequest) = ([:], nil, false)
+        (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
+        (discussionRead, revealedThread) = (nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
     }
 
-    private func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
+    func isOpen(_ repo: RepoHandle) -> Bool { self.repo === repo }
 
     /// The branch of the same name on the remote that local branch `b` tracks. One started from
     /// origin/main tracks that too, but it isn't the branch's own to rename or delete.
@@ -295,13 +337,34 @@ final class RepoModel {
     // Below, `async let` reads off the main thread, all at once: it takes as long as the slowest one.
 
     private func readStatus(_ repo: RepoHandle) async {
-        async let status = try? repo.status()
+        async let status = try? repo.statusWithLostTests()
         async let state = try? repo.operationState()
-        let (rows, operation) = await (status, state)
-        guard let rows, isOpen(repo) else { return }
-        self.rows = rows
+        let (read, operation) = await (status, state)
+        guard let (rows, lostTests) = read, isOpen(repo) else { return }
+        (self.rows, self.lostTests) = (rows, lostTests)
         self.operation = operation
         reselect(in: rows)
+        await recompare(repo)
+    }
+
+    /// Follows the working tree while a comparison is shown: the open file stays open. Part of the
+    /// reads above, so however often an agent writes, one runs at a time.
+    private func recompare(_ repo: RepoHandle) async {
+        guard isOpen(repo), case let .checkpoint(id) = history else { return }
+        guard let old = comparison else { outdated = true; return }
+        let generation = commitGeneration
+        // Fails when a file goes away halfway: what is shown stays until the next change.
+        let read = await Task.detached { () -> (CheckpointChanges, [LostTest])? in
+            guard let changes = try? repo.checkpointChanges(id: id) else { return nil }
+            return (changes, repo.lostTests(.checkpoint(id: id, tree: changes.tree), among: changes.files))
+        }.value
+        guard let (new, lost) = read, new != old, isOpen(repo), generation == commitGeneration else { return }
+        comparison = new
+        guard new.tree != old.tree else { return }
+        (commitFiles, commitLostTests) = (lost.leading(new.files, path: \.path), lost)
+        diffed = nil
+        let file = commitFiles.first { $0.path == commitFile?.path } ?? commitFiles.first
+        if file == commitFile { loadCommitDiff() } else { commitFile = file }
     }
 
     private func readEverything(_ repo: RepoHandle) async {
@@ -309,7 +372,7 @@ final class RepoModel {
         // As many rows as are loaded: one page only would throw a reader far down back to the top.
         let limit = max(Self.logPage, UInt32(log.count))
         async let name = Result { try repo.headName() }
-        async let status = Result { try repo.status() }
+        async let status = Result { try repo.statusWithLostTests() }
         async let state = try? repo.operationState()
         async let undo = repo.undoLabel()
         async let stashList = (try? repo.stashes()) ?? []
@@ -324,7 +387,7 @@ final class RepoModel {
         async let tagList = moved ? try? repo.tags() : nil
         async let checkpointList = moved ? try? repo.checkpoints() : nil
 
-        let (branch, rows, log) = await (name, status, history)
+        let (branch, found, log) = await (name, status, history)
         let (operation, undoLabel, stashes, branches) = await (state, undo, stashList, branchList)
         let (worktrees, aiEnabled, tags, checkpoints) = await (worktreeList, ai, tagList, checkpointList)
         guard isOpen(repo) else { return }
@@ -338,9 +401,17 @@ final class RepoModel {
         if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
         // Applied with its removal, deleted, or taken by another tool: back to the changes.
         if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
+        if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
         do {
-            let (branch, rows, log) = (try branch.get(), try rows.get(), try log?.get())
-            self.branch = branch; self.rows = rows; self.error = nil
+            let (branch, (rows, lostTests), log) = (try branch.get(), try found.get(), try log?.get())
+            if branch != self.branch { // another branch has other changes
+                reviews = reviews.filter { if case .branch = $0.key { false } else { true } }
+            }
+            if moved, case .branch = self.history {
+                loadCommit(keeping: commitFile?.path)
+                if discussion != nil { loadDiscussion() } // a new commit moves the lines the threads are on
+            }
+            self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
             if log != nil, UInt32(self.log.count) > limit {
@@ -352,6 +423,7 @@ final class RepoModel {
             }
             reselect(in: rows)
         } catch { self.error = error.message }
+        await recompare(repo)
     }
 
     /// Runs a write off the main thread; a failure becomes an alert. Refreshes afterwards
@@ -482,7 +554,8 @@ final class RepoModel {
     }
 
     /// The list as shown: unstaged, then staged.
-    var listed: [ChangeRow] { rows.filter { !$0.staged } + rows.filter(\.staged) }
+    var listed: [ChangeRow] { section(staged: false) + section(staged: true) }
+    func section(staged: Bool) -> [ChangeRow] { inReviewOrder(rows.filter { $0.staged == staged }, path: \.path) }
 
     /// The list's selection changed: the diff follows the file clicked last (the new one at the far end of a range).
     func select(_ picks: Set<Pick>) {
@@ -534,13 +607,16 @@ final class RepoModel {
         perform { try $0.applyHunk(row: row, hunk: hunk, lines: lines, action: action) }
     }
 
-    func loadCommit() {
+    /// `keeping` is the file to stay at, when it is still among them.
+    func loadCommit(keeping: String? = nil) {
         commitGeneration += 1
         let generation = commitGeneration
+        (comparison, outdated, commitLostTests) = (nil, false, [])
         guard let repo, let id = history.id else {
             (commit, commitFiles, commitFile, commitDiff) = (nil, [], nil, nil)
             return
         }
+        if case .checkpoint = history { loadComparison(repo, id, generation); return }
         let history = history
         // ↓ held: steps come every ~60 ms. A step soon after another waits a moment and is dropped
         // if the next one arrives, so only the commit the arrow rests on is read and drawn.
@@ -551,16 +627,51 @@ final class RepoModel {
                 try? await Task.sleep(for: .milliseconds(40))
                 guard await MainActor.run(body: { generation == self.commitGeneration }) else { return }
             }
-            let detail = try? repo.commitDetail(id: id)
-            let files = (try? history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id)) ?? []
+            let detail: CommitDetail?
+            let read: Result<[FileChange], Error>
+            if case .branch = history {
+                (detail, read) = (nil, Result { try repo.branchFiles(base: id) })
+            } else {
+                detail = try? repo.commitDetail(id: id)
+                read = Result { try history == .stash(id) ? repo.stashFiles(id: id) : repo.commitFiles(id: id) }
+            }
+            let changed = (try? read.get()) ?? []
+            let lost: [LostTest] = if case .branch = history { [] } else { repo.lostTests(.commit(id: id), among: changed) }
+            let files = lost.leading(changed, path: \.path)
             // The first file's diff comes along: one redraw per commit, not two (↓ held in the history).
-            let first = files.first
-            let diff = first.flatMap { try? Self.readDiff(repo, history, $0) }
+            let first = files.first { $0.path == keeping } ?? files.first
+            let diff = first.flatMap { try? Self.readDiff(repo, history, nil, $0) }
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
-                (self.commit, self.commitFiles) = (detail, files)
+                if case .branch = history, case let .failure(e) = read { self.alert = e.message }
+                (self.commit, self.commitFiles, self.commitLostTests) = (detail, files, lost)
                 (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, first, first.map { (generation, $0) })
                 self.commitFile = first
+            }
+        }
+    }
+
+    /// The first read of what changed since checkpoint `id`; `recompare` keeps it up to date.
+    private func loadComparison(_ repo: RepoHandle, _ id: String, _ generation: Int) {
+        (commit, commitFiles, commitFile) = (nil, [], nil)
+        Task.detached {
+            let result = Result { try repo.checkpointChanges(id: id) }
+            let lost = (try? result.get()).map { repo.lostTests(.checkpoint(id: id, tree: $0.tree), among: $0.files) } ?? []
+            let files = lost.leading((try? result.get().files) ?? [], path: \.path)
+            let diff = files.first.flatMap { try? Self.readDiff(repo, .checkpoint(id), try? result.get().tree, $0) }
+            await MainActor.run {
+                guard generation == self.commitGeneration else { return }
+                switch result {
+                case let .success(changes):
+                    let outdated = self.outdated
+                    (self.comparison, self.commitFiles, self.commitLostTests, self.outdated) = (changes, files, lost, false)
+                    (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, files.first, files.first.map { (generation, $0) })
+                    self.commitFile = files.first
+                    if outdated { self.refreshStatus() }
+                case let .failure(e):
+                    self.alert = e.message
+                    self.history = .uncommitted
+                }
             }
         }
     }
@@ -568,20 +679,25 @@ final class RepoModel {
     /// The commit and file `commitDiff` was read for, so selecting that file doesn't read it again.
     private var diffed: (generation: Int, file: FileChange)?
 
-    private nonisolated static func readDiff(_ repo: RepoHandle, _ history: HistorySelection, _ file: FileChange) throws -> FileDiff? {
-        guard let id = history.id else { return nil }
-        return try history == .stash(id) ? repo.stashFileDiff(id: id, file: file) : repo.commitFileDiff(id: id, file: file)
+    private nonisolated static func readDiff(_ repo: RepoHandle, _ history: HistorySelection, _ tree: String?, _ file: FileChange) throws -> FileDiff? {
+        switch history {
+        case .uncommitted: nil
+        case let .commit(id): try repo.commitFileDiff(id: id, file: file)
+        case let .stash(id): try repo.stashFileDiff(id: id, file: file)
+        case let .branch(base): try repo.branchFileDiff(base: base, file: file)
+        case let .checkpoint(id): try tree.map { try repo.checkpointFileDiff(id: id, tree: $0, file: file) }
+        }
     }
 
     func loadCommitDiff() {
         guard let repo, history.id != nil, let file = commitFile else { commitDiff = nil; return }
         let generation = commitGeneration
         if let d = diffed, d.generation == generation, d.file == file { return }
-        let history = history
+        let (history, tree) = (history, comparison?.tree)
         Task.detached {
-            let diff = try? Self.readDiff(repo, history, file)
+            let diff = try? Self.readDiff(repo, history, tree, file)
             await MainActor.run {
-                if generation == self.commitGeneration, self.commitFile == file {
+                if generation == self.commitGeneration, self.comparison?.tree == tree, self.commitFile == file {
                     (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, file, (generation, file))
                 }
             }
@@ -647,14 +763,16 @@ final class RepoModel {
     /// repository's draft. Every way it can't says so in an alert.
     func suggestMessage(with agent: AgentKind? = nil) {
         let asked = path
-        guard let repo, !writing.contains(asked) else { return }
+        guard let repo, writing[asked] == nil else { return }
         if let why = aiBlocker { alert = why; return }
         guard let agent = agent ?? preferredAgent else { return }
-        writing.insert(asked)
+        let stop = StopSignal()
+        writing[asked] = stop
         Task.detached {
-            let result = Result { try repo.suggestCommitMessage(agent: agent) }
+            let result = Result { try repo.suggestCommitMessage(agent: agent, stop: stop) }
             await MainActor.run {
-                self.writing.remove(asked) // the user may have moved on: the draft is kept for that repository
+                guard !stop.stopped() else { return }
+                self.writing[asked] = nil // the user may have moved on: the draft is kept for that repository
                 switch result {
                 case let .success(text):
                     self.drafts[asked] = splitMessage(text)
@@ -664,6 +782,8 @@ final class RepoModel {
             }
         }
     }
+
+    func stopWriting() { writing.removeValue(forKey: path)?.stop() }
 
     /// Where a ref's chip gets its colour, for a commit shown outside the history.
     func chip(_ ref: String, on commit: String) -> (fill: NSColor, text: NSColor) {
@@ -804,6 +924,9 @@ struct RepoView: View {
         .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
         }
+        .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
+        .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
+        .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
     }

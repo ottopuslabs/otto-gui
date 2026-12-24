@@ -121,7 +121,7 @@ struct LogView: NSViewRepresentable {
         let index: Int? = switch selection {
         case .uncommitted: 0
         case let .commit(id): rows.firstIndex { $0.id == id }.map { $0 + 1 }
-        case .stash: nil // listed in the sidebar
+        case .stash, .checkpoint, .branch: nil // in the sidebar, in the toolbar's menus
         }
         // A multiple selection that already contains the model's commit is left alone.
         if !(index.map { table.selectedRowIndexes.contains($0) } ?? (table.selectedRow == -1)) {

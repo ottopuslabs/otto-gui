@@ -24,6 +24,9 @@ fn current_head(dir: &Path) -> Result<Head, CoreError> {
 /// they would move another branch, drop commits made since, or bring back an outdated index.
 /// Getting files back from a checkpoint, a stash or a config change is fine anywhere.
 fn needs_head(cmd: &[String]) -> bool {
+    if matches!(cmd, [verb, name, ..] if verb == "update-ref" && name.starts_with("refs/otto/")) {
+        return false; // a deleted checkpoint
+    }
     matches!(
         cmd.iter().map(String::as_str).collect::<Vec<_>>()[..],
         ["reset" | "read-tree" | "update-ref" | "update-index" | "switch", ..] | ["branch", "-D", ..] | ["checkout", "-m", ..]

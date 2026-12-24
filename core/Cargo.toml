@@ -1,6 +1,6 @@
 [package]
 name = "otto-core"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 license = "FSL-1.1-ALv2"
 
@@ -20,4 +20,7 @@ serde_json = "1"
 thiserror = "2"
 which = "8"
 uniffi = { version = "0.33", features = ["cli"] }
+
+[target."cfg(unix)".dependencies]
+libc = "0.2.192"
 

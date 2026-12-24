@@ -5,8 +5,9 @@ import Testing
 @testable import Otto
 
 /// RepoModel on small repositories made with the git CLI. `remember: false` keeps the user's recent
-/// repositories and defaults out of it.
-@MainActor struct RepoModelTests {
+/// repositories and defaults out of it. One at a time: together they keep every core busy with git, and
+/// on a machine with three each took most of the 15 seconds `until` gives it.
+@MainActor @Suite(.serialized) struct RepoModelTests {
     /// A temporary folder that goes away with the test.
     final class Folder {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "otto-test-\(UUID().uuidString)").resolvingSymlinksInPath()
@@ -389,6 +390,74 @@ import Testing
         #expect(model.commitFile == model.commitFiles.first && model.commitDiffFile == model.commitFile)
     }
 
+    @Test func aCheckpointShowsWhatChangedSinceAndKeepsUp() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "b.txt")
+        a.write("mine.txt") // before the checkpoint: not a change since
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 1 })
+        _ = try? model.repo?.createCheckpoint(label: "mine")
+        #expect(await until { model.checkpoints.count == 1 })
+        let id = model.checkpoints[0].id
+        model.history = .checkpoint(id)
+        #expect(await until { model.comparison?.files.isEmpty == true })
+        #expect(model.commitFile == nil && model.commitDiff == nil)
+
+        // An agent at work, seen by the watcher: files, then a commit.
+        let text = { model.commitDiff?.hunks.flatMap(\.lines).filter { $0.kind == .added }.map(\.text) ?? [] }
+        a.write("c.txt")
+        #expect(await until { model.commitFiles.map(\.path) == ["c.txt"] && text() == ["c.txt"] })
+        try! "more\n".write(toFile: a.path + "/c.txt", atomically: true, encoding: .utf8)
+        a.commit("a.txt")
+        #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] && model.comparison?.commits == 1 })
+        #expect(await until { model.commitFile?.path == "c.txt" && text() == ["more"] }) // the open file stays open
+
+        // Restored: what git tracks is as it was, and undo brings the agent's work back.
+        #expect(model.comparison?.untracked == ["c.txt"])
+        model.perform { try $0.restoreCheckpoint(id: id, delete: []) }
+        #expect(await until { model.commitFiles.map(\.path) == ["c.txt"] })
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] })
+        // Or with the new files deleted.
+        model.perform { try $0.restoreCheckpoint(id: id, delete: ["c.txt"]) }
+        #expect(await until { model.comparison?.files.isEmpty == true })
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.commitFiles.map(\.path) == ["a.txt", "c.txt"] })
+
+        // Deleted: back to the changes. Undo brings the checkpoint back.
+        let all = model.checkpoints.map(\.id)
+        model.perform { try $0.deleteCheckpoints(ids: all) }
+        #expect(await until { model.history == .uncommitted && model.comparison == nil })
+        #expect(await until { model.checkpoints.isEmpty })
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.checkpoints.map(\.id) == all })
+    }
+
+    @Test func filesThatLostTestsComeFirst() async {
+        let folder = Folder()
+        let a = folder.repo("a", file: "b.txt")
+        let write = { (name: String, text: String) in try! text.write(toFile: a.path + "/" + name, atomically: true, encoding: .utf8) }
+        write("test_z.py", "def test_one():\n    assert f(1) == 1\n\ndef test_two():\n    assert g(2) == 2\n")
+        a.git("add", ".")
+        a.git("commit", "-q", "-m", "tests")
+        write("test_z.py", "def test_two():\n    assert g(2) == 2\n")
+        a.write("a.txt")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.rows.map(\.path) == ["test_z.py", "a.txt"] })
+        #expect(model.selected?.path == "test_z.py")
+        #expect(model.lostTests.of("test_z.py").sentences.count == 1 && model.lostTests.map(\.name) == ["test_one"])
+        #expect(model.lostTests.of("a.txt").isEmpty)
+
+        // The same in the commit, and gone from the working tree.
+        a.git("add", ".")
+        a.git("commit", "-q", "-m", "agent")
+        #expect(await until { model.rows.isEmpty && model.lostTests.isEmpty && model.log.count == 3 })
+        model.history = .commit(model.log[0].id)
+        #expect(await until { model.commitFiles.map(\.path) == ["test_z.py", "a.txt"] && model.commitLostTests.count == 1 })
+    }
+
     @Test func steppingQuicklyEndsOnTheCommitTheArrowRestsOn() async {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")
@@ -506,7 +575,7 @@ import Testing
         model.open(a.path, remember: false)
         #expect(await until { model.rows.contains { $0.staged } })
         model.suggestMessage()
-        #expect(model.writing == [a.path])
+        #expect(Array(model.writing.keys) == [a.path])
         #expect(await until { model.writing.isEmpty })
         #expect(model.drafts[a.path]?.summary == "Add two" && model.drafts[a.path]?.details == "Because.")
         #expect(model.suggested == 1) // the commit box shows it

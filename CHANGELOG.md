@@ -2,6 +2,31 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.5.0
+
+### New
+
+- See what changed since a checkpoint: pick one in the toolbar's Checkpoints menu and Otto lists the files changed since, committed or not, with their diffs, and keeps the list up to date while an agent works. Restoring a checkpoint is now a button there and asks first, also whether to delete the files added since that git doesn't track yet; the ones Otto takes itself are under Automatic Checkpoints ([#41](https://github.com/ottopuslabs/otto-gui/issues/41))
+- Delete checkpoints: one with Delete where its changes are shown, several with Manage Checkpoints… in the same menu. ⌥⌘Z brings them back. The ones Otto takes itself are now deleted after 30 days and no longer push out yours, which stay until you delete them ([#41](https://github.com/ottopuslabs/otto-gui/issues/41))
+- Tests that a change deletes, takes out or switches off are pointed out: the file comes first in the list with a warning sign, and a note above its diff names the tests. In the uncommitted changes, commits, stashes and since a checkpoint, without AI. Tests that only moved or were renamed are not reported ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- Review with AI: the speech bubble in the toolbar has Claude or Codex review the uncommitted changes, a commit, or everything on the branch. Suggestions appear as cards under the lines they are about, with how serious they are and, for small fixes, the code; keep, edit or dismiss each. A second request checks what the first one found, and only what holds is shown. The rules in the repository's AGENTS.md or CLAUDE.md count too. The comments are in the language of your commits, or in English or Turkish as you choose. Files kept from AI are not sent and are named, and the review changes nothing in the repository ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- Files are listed in the order they deserve a look after a review: those that lost tests, then those with the most serious suggestions. A button above the diff turns that off ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- Summarize with AI: what changed since a checkpoint in a few sentences, with a list of changes that open their files. It can be copied or used as the commit message, and says when files changed after it or were too large to read whole ([#41](https://github.com/ottopuslabs/otto-gui/issues/41))
+- Write with AI in the pull request window: title and description from the commits and files that go into it, with the repository's template filled in ([#43](https://github.com/ottopuslabs/otto-gui/issues/43))
+- Open a pull request without leaving Otto: from the current branch, or a new one started from the branch you choose, with the files you check committed first, and as a draft if you like. On GitHub and GitLab Otto uses your sign-in in their command line tools (`gh`, `glab`) and posts the suggestions you kept on their lines, from your account. On other sites, or without those tools, it pushes the branch and opens the site's page for the pull request. Signing as Otto Agent is a switch: with it, comments are headed Otto Agent and the commit names it as co-author ([#40](https://github.com/ottopuslabs/otto-gui/issues/40), [#43](https://github.com/ottopuslabs/otto-gui/issues/43))
+- Read and answer the comments on a pull request in Otto: the changes of its branch show each thread under its line, with the replies, and a button above the files lists everything written on the pull request, resolved threads included. Point at a line and click the bubble beside it, or right-click it, to write a comment of your own. Answers and comments go out from your account as you wrote them. On GitHub and GitLab, through `gh` and `glab`
+- Cancel a review or a pull request while it is under way. Nothing is pushed before you click, and until the push a cancelled or failed pull request leaves branch, index and files as they were. After it, Otto says what is on the remote and offers to delete the branch there, or to close the pull request ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- Stop an agent that is writing a commit message, with the button beside its spinner
+
+### Changed
+
+- The daily update check asks ottogui.app first, and GitHub when the site can't be reached or for release candidates. It still sends only Otto's version, and tells us roughly how many people use Otto ([#30](https://github.com/ottopuslabs/otto-gui/issues/30))
+
+### Fixed
+
+- Commit messages stay as you type them: macOS no longer makes quotes curly, joins dashes or corrects names in them
+- When Claude can't answer, because its sign-in expired for example, the message says so instead of showing raw data
+
 ## 0.4.0
 
 ### New

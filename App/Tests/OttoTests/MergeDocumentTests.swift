@@ -126,7 +126,7 @@ import Testing
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: MergeEditor(document: d, labels: ("main", "feature"), proposals: nil, showBase: false))
         func settle() async { try? await Task.sleep(for: .milliseconds(60)) }
-        await settle()
+        #expect(await RepoModelTests().until { d.view != nil })
         let first = d.view
         window.makeFirstResponder(first)
         d.accept(0, "o1\n")
@@ -148,7 +148,7 @@ import Testing
 
         // Another file was looked at: a new editor goes on with the same text and its undo.
         window.contentView = NSHostingView(rootView: MergeEditor(document: d, labels: ("main", "feature"), proposals: nil, showBase: true))
-        await settle()
+        #expect(await RepoModelTests().until { d.view != nil && d.view !== first })
         #expect(first !== d.view && d.view?.string == d.text)
         d.undo.undo()
         #expect(d.text == "a\no1\nb\n\nc" && d.undo.canUndo)
@@ -165,13 +165,16 @@ import Testing
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: editor(false))
         window.contentView = host
-        try await Task.sleep(for: .milliseconds(200))
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        // The editor goes to the conflict once it is laid out, which takes a busy machine a while.
+        #expect(await RepoModelTests().until { (d.view?.enclosingScrollView?.contentView.bounds.minY ?? 0) > 1000 })
         let place = try #require(d.view?.enclosingScrollView).contentView.bounds.minY
-        #expect(place > 1000)
         for base in [true, false] {
             host.rootView = editor(base)
-            try await Task.sleep(for: .milliseconds(200))
+            #expect(await RepoModelTests().until {
+                all(host).compactMap { $0 as? PaneSplit }.first { $0.isVertical }?.arrangedSubviews.count == (base ? 3 : 2)
+            })
+            try await Task.sleep(for: .milliseconds(200)) // a jump would come after the pane
             let top = try #require(all(host).compactMap { $0 as? PaneSplit }.first { $0.isVertical })
             let panes = top.arrangedSubviews.compactMap { $0 as? CodePane }
             #expect(panes.count == (base ? 3 : 2))
@@ -189,6 +192,7 @@ import Testing
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: MergeEditor(document: d, labels: ("main", "feature"), proposals: nil, showBase: false))
+        #expect(await RepoModelTests().until { d.view != nil })
         try await Task.sleep(for: .milliseconds(60))
         func press(_ key: Int, _ code: UInt16) throws {
             let text = String(UnicodeScalar(key)!)

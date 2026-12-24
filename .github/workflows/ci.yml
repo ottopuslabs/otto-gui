@@ -10,7 +10,7 @@ concurrency: # a newer push makes the older run pointless
 
 jobs:
   mac: # one job: GitHub's Macs are scarce, and each job waits for its own
-    runs-on: macos-26 # the macOS 26 SDK, as in release.yml
+    runs-on: macos-26-intel # the macOS 26 SDK, as in release.yml; the Apple silicon ones are often all taken
     steps:
       - uses: actions/checkout@v5
       - run: cargo clippy --all-targets -- -D warnings

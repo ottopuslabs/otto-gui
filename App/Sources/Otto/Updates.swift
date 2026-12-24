@@ -61,6 +61,15 @@ enum UpdateRules {
         return best
     }
 
+    /// Where to ask, in this order. The site lists stable releases only.
+    static func sources(rc: Bool) -> [URL] {
+        let github = URL(string: "https://api.github.com/repos/ottopuslabs/otto-gui/releases?per_page=30")!
+        return rc ? [github] : [URL(string: "https://ottogui.app/releases.json")!, github]
+    }
+
+    /// Whether this is a list of releases, and not a page that came in its place.
+    static func isList(_ data: Data) -> Bool { (try? JSONDecoder().decode([Release].self, from: data))?.isEmpty == false }
+
     /// At most once a day.
     static func isDue(last: Date?, now: Date = .now) -> Bool {
         guard let last else { return true }
@@ -75,8 +84,8 @@ enum UpdateRules {
     }
 }
 
-/// Looks for a newer release on GitHub and holds the one to offer. Sends one GET with a plain
-/// `User-Agent: Otto/<version>`; nothing about the person or the Mac.
+/// Looks for a newer release on Otto's site and holds the one to offer. Sends one GET with a plain
+/// `User-Agent: Otto/<version>`; nothing about the person or the Mac. GitHub is asked when the site has no answer.
 @MainActor @Observable
 final class Updater {
     static let shared = Updater()
@@ -156,7 +165,7 @@ final class Updater {
                 alert(String(localized: "Otto is up to date."), String(localized: "You have \(current.text), the newest version."))
             }
         } catch {
-            alert(String(localized: "Couldn't check for updates."), String(localized: "GitHub didn't answer. Check the connection and try again."))
+            alert(String(localized: "Couldn't check for updates."), String(localized: "Neither ottogui.app nor GitHub answered. Check the connection and try again."))
         }
     }
 
@@ -176,13 +185,16 @@ final class Updater {
 
     private func fetch(skipped: String?) async throws -> Release? {
         guard let current else { return nil }
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/ottopuslabs/otto-gui/releases?per_page=30")!, timeoutInterval: 15)
-        request.setValue("Otto/\(current.text)", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        UserDefaults.standard.set(Date.now, forKey: Self.lastKey)
-        return UpdateRules.pick(from: data, current: current, skipped: skipped)
+        for url in UpdateRules.sources(rc: current.isRC) {
+            var request = URLRequest(url: url, timeoutInterval: 15)
+            request.setValue("Otto/\(current.text)", forHTTPHeaderField: "User-Agent")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            guard let (data, response) = try? await URLSession(configuration: .ephemeral).data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200, UpdateRules.isList(data) else { continue }
+            UserDefaults.standard.set(Date.now, forKey: Self.lastKey)
+            return UpdateRules.pick(from: data, current: current, skipped: skipped)
+        }
+        throw URLError(.badServerResponse)
     }
 
     private func alert(_ title: String, _ detail: String) {

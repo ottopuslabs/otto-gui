@@ -12,9 +12,11 @@ Agent'lar kısa sürede çok kod yazar. Otto o koda baktığın, iyisini tutup g
 
 - **Hızlı incele.** ↑ ve ↓ ile tüm değişiklikleri dosya dosya gez; hunk ya da tek satır stage'le.
 - **Her şeyi geri al.** Commit, merge, reset, hatta discard edilen değişiklikler ⌥⌘Z ile geri gelir. Bir
-  agent'ı çalıştırmadan önce checkpoint al.
+  agent'ı çalıştırmadan önce checkpoint al, sonra o andan beri neyin değiştiğine bak, istersen özetini iste.
+- **AI ile review.** Öneriler ilgili satırların altında görünür. İyi olanları tut ve onlarla pull request aç;
+  remote'un GitHub, GitLab ya da başka bir yerde olabilir.
 - **Hep güncel.** Agent repoda çalışırken pencere onu izler.
-- **Zaten kullandığın AI.** Commit mesajları ve conflict önerileri kurulu `claude` ya da `codex` CLI'ı ve onun
+- **Zaten kullandığın AI.** Review, özet, commit mesajı ve conflict önerileri kurulu `claude` ya da `codex` CLI'ı ve onun
   oturumu üzerinden çalışır. Girilecek bir API anahtarı yok.
 
 ### Conflict'ler için ayrı bir editör
@@ -55,10 +57,10 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 
 Otto kurulu **Claude Code** (`claude`) ya da **Codex** (`codex`) CLI'ını arka planda çalıştırır,
 yani zaten oturum açtığın hesabı kullanır. API anahtarı yok, uygulama hiçbir token okumaz.
-İstekler boş bir dizinde çalışır ve yalnızca özelliğin ihtiyaç duyduğunu alır: staged diff ya da
-bağlamıyla birlikte conflict bölgeleri. Claude Code araçsız çalışır, yani hiçbir dosyayı açamaz;
+İstekler boş bir dizinde çalışır ve yalnızca özelliğin ihtiyaç duyduğunu alır: staged diff, bağlamıyla
+birlikte conflict bölgeleri ya da review edilecek veya özetlenecek değişiklikler. Claude Code araçsız çalışır, yani hiçbir dosyayı açamaz;
 Codex salt okunur sandbox'ında çalışır, dosya değiştiremez ama okuyabilir. Senin onayın olmadan
-hiçbir şey stage edilmez.
+hiçbir şey stage edilmez, sen tıklamadan hiçbir şey push edilmez.
 
 Kodu AI'dan uzak tutmak için:
 

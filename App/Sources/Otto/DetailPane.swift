@@ -2,7 +2,8 @@ import AppKit
 import OttoCore
 import SwiftUI
 
-/// Below the history: the working tree (files, commit box, diff) or the selected commit (header, files, diff).
+/// Below the history: the working tree (files, commit box, diff) or the selected commit, stash or
+/// checkpoint (header, files, diff).
 struct DetailPane: View {
     @Bindable var model: RepoModel
     /// The unstaged files a discard is asked for, and how many staged ones in the selection it leaves alone.
@@ -12,6 +13,12 @@ struct DetailPane: View {
     @AppStorage("filesWidth") private var filesWidth = 320.0
     @AppStorage("filesHeight") private var filesHeight = 230.0
     @State private var steps = DiffSteps()
+    /// The suggestion being edited.
+    @State private var editing: ReviewItem?
+    /// The thread being answered.
+    @State private var answering: PullRequestThread?
+    /// The line a comment is being written on.
+    @State private var commenting: NewComment?
 
     var body: some View {
         let outer = wide ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
@@ -22,8 +29,8 @@ struct DetailPane: View {
                     if model.history == .uncommitted {
                         // Picking a file means reading its diff: the history makes room (see RepoModel.reading).
                         List(selection: Binding(get: { model.marked }, set: { model.select($0); model.reading = true })) {
-                            section("Unstaged", model.rows.filter { !$0.staged })
-                            section("Staged", model.rows.filter(\.staged))
+                            section("Unstaged", model.section(staged: false))
+                            section("Staged", model.section(staged: true))
                         }
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 96) // the commit box never squeezes the files away
@@ -54,14 +61,22 @@ struct DetailPane: View {
                     } else {
                         if let stash = model.stashes.first(where: { model.history == .stash($0.id) }) {
                             StashHeader(model: model, stash: stash)
+                        } else if let checkpoint = model.checkpoints.first(where: { model.history == .checkpoint($0.id) }) {
+                            CheckpointHeader(model: model, checkpoint: checkpoint, wide: wide)
+                                .layoutPriority(wide ? 0 : 1) // stacked, a summary gets what the files can spare
+                        } else if case let .branch(base) = model.history {
+                            BranchHeader(model: model, base: base)
                         } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                         Divider()
-                        List(model.commitFiles, id: \.self,
+                        List(model.listedCommitFiles, id: \.self,
                              selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
-                            FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed)
+                            FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed,
+                                    lostTests: model.commitLostTests.of(file.path),
+                                    suggestions: model.suggestions(for: file.path).count, threads: model.threads(for: file.path).count)
                                 .contextMenu { fileMenu(file) }
                         }
                         .scrollContentBackground(.hidden)
+                        .frame(minHeight: 84)
                         .onKeyPress(keys: [.upArrow, .downArrow], action: arrow)
                     }
                 }
@@ -76,7 +91,21 @@ struct DetailPane: View {
             } else {
                 SplitHandle(value: $filesWidth, axis: .horizontal, range: 240...560)
             }
-            diff.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
+            VStack(spacing: 0) {
+                if let review = model.reviews[model.history] {
+                    ReviewBar(model: model, review: review)
+                    Divider()
+                }
+                diff.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
+        }
+        .sheet(item: $editing) { item in SuggestionEditor(item: item) { model.edit(item.id, $0) } }
+        .sheet(item: $answering) { thread in
+            if let discussion = model.discussion { ReplySheet(model: model, pullRequest: discussion.pullRequest, thread: thread) }
+        }
+        .sheet(item: $commenting) { new in
+            if let discussion = model.discussion { ReplySheet(model: model, pullRequest: discussion.pullRequest, thread: nil, line: new.line) }
         }
         .background { StepKeys(step: step) } // also from the file list, and past files without a diff to show
     }
@@ -99,12 +128,11 @@ struct DetailPane: View {
             return files[i + direction]
         }
         if model.history == .uncommitted {
-            let listed = model.rows.filter { !$0.staged } + model.rows.filter(\.staged)
-            guard let next = neighbour(listed, of: model.selected) else { NSSound.beep(); return }
+            guard let next = neighbour(model.listed, of: model.selected) else { NSSound.beep(); return }
             steps.entering = (id(of: next), wholeFile ? 1 : direction)
             model.selected = next
         } else {
-            guard let next = neighbour(model.commitFiles, of: model.commitFile) else { NSSound.beep(); return }
+            guard let next = neighbour(model.listedCommitFiles, of: model.commitFile) else { NSSound.beep(); return }
             steps.entering = (id(of: next), wholeFile ? 1 : direction)
             model.commitFile = next
         }
@@ -120,8 +148,18 @@ struct DetailPane: View {
     @ViewBuilder private var diff: some View {
         if model.history != .uncommitted {
             if let diff = model.commitDiff, let file = model.commitDiffFile, model.commitFile != nil {
-                DiffView(diff: diff, path: file.path, row: nil, id: id(of: file), steps: steps, openInEditor: { model.openInEditor(file.path) },
-                         onHunk: { _, _, _ in }, onFocus: { model.reading = true }, step: step)
+                noted(model.commitLostTests.of(file.path)) {
+                    DiffView(diff: diff, path: file.path, row: nil, id: id(of: file), steps: steps, openInEditor: { model.openInEditor(file.path) },
+                             onHunk: { _, _, _ in }, suggestions: suggestions(for: file.path), onFocus: { model.reading = true }, step: step)
+                }
+            } else if case .branch = model.history, model.commitFiles.isEmpty {
+                ContentUnavailableView("No committed changes on this branch", systemImage: "checkmark.circle")
+            } else if case .checkpoint = model.history {
+                if model.comparison?.files.isEmpty == true {
+                    ContentUnavailableView("No changes since this checkpoint", systemImage: "checkmark.circle")
+                } else {
+                    Color.clear
+                }
             } else if model.commit != nil, model.commitFiles.isEmpty {
                 ContentUnavailableView("No file changes", systemImage: "doc")
             } else {
@@ -130,13 +168,40 @@ struct DetailPane: View {
         } else if let row = model.selected, row.kind == .conflicted {
             ConflictedFile(model: model, path: row.path)
         } else if let diff = model.diff, let row = model.diffRow, model.selected != nil {
-            DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
-                     onHunk: { model.applyHunk($0, lines: $1, action: $2) }, onFocus: { model.reading = true }, step: step)
+            noted(model.lostTests.of(row.path)) {
+                DiffView(diff: diff, path: row.path, row: row, id: id(of: row), steps: steps, openInEditor: { model.openInEditor(row.path) },
+                         onHunk: { model.applyHunk($0, lines: $1, action: $2) }, suggestions: suggestions(for: row.path),
+                         onFocus: { model.reading = true }, step: step)
+            }
         } else if model.rows.isEmpty {
             ContentUnavailableView("Working tree clean", systemImage: "checkmark.circle")
         } else {
             ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass")
         }
+    }
+
+    private func noted(_ tests: [LostTest], @ViewBuilder diff: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            if !tests.isEmpty {
+                LostTestsNote(tests: tests)
+                Divider()
+            }
+            diff()
+        }
+    }
+
+    private func suggestions(for path: String) -> Suggestions {
+        Suggestions(items: model.suggestions(for: path), threads: model.threads(for: path),
+                    revealed: model.revealedThread.map(AnyHashable.init) ?? model.revealed.map(AnyHashable.init), act: { item, action in
+            switch action {
+            case .keep: model.keep(item.id)
+            case .edit: editing = item
+            case .dismiss: model.dismiss(item.id)
+            }
+        }, reply: { answering = $0 }, comment: model.shownDiscussion == nil ? nil : { line in
+            let removed = line.kind == .removed
+            commenting = NewComment(line: ThreadLine(path: path, line: removed ? line.oldLine : line.newLine, removed: removed, code: line.text, place: .exact))
+        })
     }
 
     /// Take one file's change from the selected commit into the working tree.
@@ -174,6 +239,8 @@ struct DetailPane: View {
                 // in sight or not, on each change to find its tag (80 ms per click with 600 files).
                 ForEach(rows, id: \.pick) { row in
                     FileRow(path: row.path, oldPath: nil, kind: row.kind, added: row.added, removed: row.removed,
+                            lostTests: model.lostTests.of(row.path),
+                            suggestions: model.suggestions(for: row.path).count,
                             action: (staged ? String(localized: "Unstage") : String(localized: "Stage"), staged ? "minus.circle" : "plus.circle", { model.toggleStage(row) }))
                         .contextMenu {
                             // On a picked file the menu is for the whole selection, else for this file only.
@@ -222,6 +289,12 @@ struct FileRow: View {
     let kind: ChangeKind
     let added: UInt32?
     let removed: UInt32?
+    /// Tests this file lost: a warning beside the counts.
+    var lostTests: [LostTest] = []
+    /// How many suggestions a review has for it.
+    var suggestions = 0
+    /// How many open threads its pull request has on it.
+    var threads = 0
     /// Shown instead of the line counts while the pointer is over the row: (title, symbol, run).
     var action: (String, String, () -> Void)? // title is already localized
     @State private var hovering = false
@@ -243,6 +316,20 @@ struct FileRow: View {
             }
             .help(oldPath.map { "\($0) → \(path)" } ?? path)
             Spacer(minLength: 4)
+            if !lostTests.isEmpty {
+                let why = lostTests.sentences.joined(separator: "\n")
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(why).accessibilityLabel(why)
+            }
+            if threads > 0 {
+                Label("\(threads)", systemImage: "bubble.left.and.bubble.right")
+                    .labelStyle(.titleAndIcon).font(.caption.monospacedDigit())
+                    .help("\(threads) open threads on the pull request")
+            }
+            if suggestions > 0 {
+                Label("\(suggestions)", systemImage: "text.bubble")
+                    .labelStyle(.titleAndIcon).font(.caption.monospacedDigit())
+                    .help("\(suggestions) suggestions")
+            }
             if hovering, let (title, symbol, run) = action {
                 Button(title, systemImage: symbol, action: run)
                     .labelStyle(.iconOnly)
