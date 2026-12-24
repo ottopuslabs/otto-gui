@@ -945,7 +945,7 @@ final class RepoModel {
 
 struct RepoView: View {
     let path: String?
-    @State private var model = RepoModel()
+    @State private var model: RepoModel
     @State private var addingWorktree = false
     /// History list height above the detail pane; dragged with the handle between them.
     @AppStorage("historyHeight") private var historyHeight = 260.0
@@ -965,6 +965,12 @@ struct RepoView: View {
     /// The sidebar as it was before the merge page.
     @State private var sidebarBefore = NavigationSplitViewVisibility.all
     @State private var fullScreen = false
+
+    /// `model` from outside is for the measurements, which drive the window through it.
+    init(path: String?, model: RepoModel = RepoModel()) {
+        self.path = path
+        _model = State(initialValue: model)
+    }
 
     var body: some View {
         panes
