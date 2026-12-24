@@ -23,6 +23,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### Fixed
 
+- Going back with Previous Change to a file that was only renamed no longer quits Otto
 - One commit with a malformed author or date no longer keeps the whole history from being read ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))
 - A tag named like a branch shows its own name, not `tags/…`
 - When the rest of a long history can't be read, Otto says so instead of ending the list there ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))

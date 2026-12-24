@@ -339,7 +339,7 @@ struct DiffTable: NSViewRepresentable {
             guard let table else { return }
             current = changes.isEmpty ? nil : change
             table.layoutSubtreeIfNeeded()
-            if change == 0 { table.scrollRowToVisible(0) } else { show(change) } // the first one with the lines above it
+            if change <= 0 { table.scrollRowToVisible(0) } else { show(change) } // the first one with the lines above it; -1 without any
         }
 
         func takeFocus() { table?.window?.makeFirstResponder(table) }

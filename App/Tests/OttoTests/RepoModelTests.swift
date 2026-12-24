@@ -472,7 +472,7 @@ import Testing
         let desk = WorktreeDesk(model)
         desk.read()
         #expect(await until { desk.states.count == 3 && desk.loaded })
-        let all = desk.worktrees
+        let all = desk.worktrees.sorted { $0.branch ?? "" < $1.branch ?? "" } // git's order differs between systems
         #expect(all.map(\.name) == ["one", "two", "three"])
         let (one, two, three) = (all[0], all[1], all[2])
         #expect(desk.chosen(one) == ["new1.txt", "notes.txt"])
@@ -495,7 +495,7 @@ import Testing
         #expect(desk.isClosed(one) && desk.isClosed(two) && !desk.isClosed(three))
         #expect(desk.problems[three.path] != nil && desk.problems.count == 1)
         #expect(desk.results[one.path]?.branch == "agent/1" && desk.results[one.path]?.committed == true)
-        #expect(desk.worktrees.map(\.path).sorted() == paths.sorted(), "closed ones stay in the list")
+        #expect(desk.worktrees.map(\.name).sorted() == ["one", "three", "two"], "closed ones stay in the list")
         #expect(model.branches.contains { $0.name == "agent/1" } && model.branch == "main")
 
         // Undone, it is an open one again.
