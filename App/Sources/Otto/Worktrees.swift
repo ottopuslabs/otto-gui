@@ -6,11 +6,15 @@ extension WorktreeRow {
     /// Its folder's name.
     var name: String { URL(fileURLWithPath: path).lastPathComponent }
 
+    /// Its folder as people write it: `~` for the home folder.
+    var place: String { (path as NSString).abbreviatingWithTildeInPath }
+
     /// What is checked out in it.
     var checkout: String { branch ?? String(localized: "detached \(String(head.prefix(8)))") }
 }
 
-/// A folder with a branch in it: a worktree is a branch with a folder of its own. No system symbol says that.
+/// A folder with a branch in it: a worktree is a branch with a folder of its own. No system symbol says that,
+/// and the system's folder has a line across its front that the branch would run into, so the outline is drawn here.
 @MainActor enum WorktreeIcon {
     /// For the toolbar.
     static let regular = draw(height: 16)
@@ -18,15 +22,25 @@ extension WorktreeRow {
     static let small = draw(height: 11)
 
     private static func draw(height: CGFloat) -> NSImage {
-        func symbol(_ name: String, _ size: CGFloat, _ weight: NSFont.Weight) -> NSImage {
-            NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight)) ?? NSImage()
-        }
-        let folder = symbol("folder", height, .regular), branch = symbol("arrow.triangle.branch", height * 0.46, .bold)
-        let size = folder.size
-        let image = NSImage(size: size, flipped: false) { rect in
-            folder.draw(in: rect)
+        let k = height / 16
+        let branch = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: height / 2, weight: .bold)) ?? NSImage()
+        let image = NSImage(size: NSSize(width: 18 * k, height: 16 * k), flipped: false) { rect in
+            let box = rect.insetBy(dx: 0.75 * k, dy: 1.5 * k), front = box.maxY - 1.5 * k, tab = box.minX + 6 * k, round = 2 * k
+            let bottom = NSPoint(x: box.midX, y: box.minY), left = NSPoint(x: box.minX, y: box.minY), right = NSPoint(x: box.maxX, y: box.minY)
+            let folder = NSBezierPath()
+            folder.move(to: bottom)
+            folder.appendArc(from: right, to: NSPoint(x: box.maxX, y: front), radius: round)
+            folder.appendArc(from: NSPoint(x: box.maxX, y: front), to: NSPoint(x: tab, y: front), radius: round)
+            folder.line(to: NSPoint(x: tab + 1.5 * k, y: front))
+            folder.line(to: NSPoint(x: tab, y: box.maxY))
+            folder.appendArc(from: NSPoint(x: box.minX, y: box.maxY), to: left, radius: round)
+            folder.appendArc(from: left, to: bottom, radius: round)
+            folder.close()
+            (folder.lineWidth, folder.lineJoinStyle) = (1.25 * k, .round)
+            folder.stroke()
             // In the middle of the folder's front, which is below its tab.
-            branch.draw(in: NSRect(x: rect.midX - branch.size.width / 2, y: rect.midY - height * 0.07 - branch.size.height / 2,
+            branch.draw(in: NSRect(x: box.midX - branch.size.width / 2, y: (box.minY + front - branch.size.height) / 2,
                                    width: branch.size.width, height: branch.size.height))
             return true
         }
@@ -89,9 +103,9 @@ struct ElsewhereDialog: ViewModifier {
         } message: {
             if let w = model.elsewhere?.worktree {
                 if w.prunable {
-                    Text("Its folder is gone: \(w.path). The branch and its commits are still here; Otto can forget the worktree and check the branch out in this one.")
+                    Text("Its folder is gone: \(w.place). The branch and its commits are still here; Otto can forget the worktree and check the branch out in this one.")
                 } else {
-                    Text("Git has a branch checked out in one place at a time. This one is in “\(w.name)”: \(w.path)")
+                    Text("Git has a branch checked out in one place at a time. This one is in “\(w.name)”: \(w.place)")
                 }
             }
         }
@@ -153,6 +167,8 @@ struct WorktreeItem: View {
             if let b = model.branches.first(where: { !$0.remote && $0.name == worktree.branch }) { model.view(ViewedRef(b), tip: b.id) }
             else { model.reveal(worktree.head) }
         })
+        // Onto a branch, it stands for what is checked out in it. Without this the list takes the clicks for itself.
+        .draggable(worktree.branch ?? worktree.head)
         .contextMenu { WorktreeActions(model: model, worktree: worktree) }
     }
 }

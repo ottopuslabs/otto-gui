@@ -143,7 +143,7 @@ struct BranchTreeTests {
     @Test func aBranchNamedLikeAFolderIsARowOfItsOwn() {
         let remote = ["origin/feature", "origin/feature/x"].map { Self.branch($0, remote: "origin") }
         for rows in [Self.tree(["feature", "feature/x"]).local, Self.tree([], remote: remote).remote] {
-            #expect(Self.lines(rows).suffix(3).map { $0.trimmingCharacters(in: .whitespaces) } == ["feature", "▾ feature", "feature/x"])
+            #expect(Self.lines(rows).suffix(3).map { $0.trimmingCharacters(in: .whitespaces) } == ["feature", "▾ feature", "x"])
             #expect(Set(rows.map(\.id)).count == rows.count)
         }
     }

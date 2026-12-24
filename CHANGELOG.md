@@ -23,8 +23,10 @@ User-visible changes per version. The release workflow uses the matching section
 ### Fixed
 
 - One commit with a malformed author or date no longer keeps the whole history from being read ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))
+- A tag named like a branch shows its own name, not `tags/…`
 - When the rest of a long history can't be read, Otto says so instead of ending the list there ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))
 - All Branches also shows commits made in another worktree without a branch, and branches whose name ends in `/HEAD` ([#65](https://github.com/ottopuslabs/otto-gui/issues/65))
+- A worktree's window follows what happens in the others: commits, branches and worktrees that come and go
 - The toolbar's search no longer hides branches in the sidebar ([#66](https://github.com/ottopuslabs/otto-gui/issues/66))
 - Search finds İ, I, ı and i as the same letter, text that runs over a line break, and messages that aren't written in UTF-8. A search that fails says why instead of looking as if there were no matches ([#67](https://github.com/ottopuslabs/otto-gui/issues/67))
 

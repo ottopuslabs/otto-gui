@@ -144,36 +144,13 @@ struct BranchList: View {
 
     private func row(_ b: BranchRow, _ label: String) -> some View {
         let holder = model.holder(of: b)
-        return HStack {
-            Label {
-                Text(label).fontWeight(b.isHead ? .semibold : .regular).truncationMode(.middle)
-            } icon: {
-                RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
-            }
-            .help(b.isHead ? String(localized: "\(b.name) (checked out)") : b.name)
-            Spacer()
-            if model.switching == ViewedRef(b) {
-                ProgressView().controlSize(.mini)
-            } else if b.isHead {
-                // The row with a grey background is only looked at; this one is where commits go.
-                Text("Current").font(.caption.weight(.semibold)).fixedSize()
-                    .foregroundStyle(Color(nsColor: .ottoOnAccent))
-                    .padding(.horizontal, 6)
-                    .background(Color.ottoAccent, in: Capsule())
-            } else if let holder {
-                Image(nsImage: WorktreeIcon.small)
-                    .foregroundStyle(.secondary)
-                    .help("Checked out in the worktree \(holder.name)")
-                    .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
-            }
-            if b.gone {
-                Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
-            } else if b.ahead + b.behind > 0 {
-                Text([b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " "))
-                    .font(.caption.monospacedDigit())
-                    .padding(.horizontal, 5)
-                    .background(.quaternary, in: Capsule())
-                    .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
+        return Group {
+            if b.isHead {
+                // The mark shrinks before the name does.
+                ViewThatFits(in: .horizontal) { line(b, label) { Text("Current") }; line(b, label) { Image(systemName: "checkmark") } }
+                    .accessibilityElement(children: .combine)
+            } else {
+                line(b, label) { EmptyView() }
             }
         }
         .contentShape(Rectangle())
@@ -219,6 +196,43 @@ struct BranchList: View {
                 Divider()
                 Button("Delete on \(remote)…", role: .destructive) { model.deleting = (b, false) }
                     .disabled(model.busy != nil)
+            }
+        }
+    }
+
+    /// A branch's name and state. `mark` is on the checked-out one: a row with a grey background is only in
+    /// view, this one is where commits go.
+    private func line(_ b: BranchRow, _ label: String, @ViewBuilder mark: () -> some View) -> some View {
+        HStack {
+            Label {
+                Text(label).fontWeight(b.isHead ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
+            } icon: {
+                RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
+            }
+            .help(b.isHead ? String(localized: "\(b.name) (checked out)") : b.name)
+            Spacer(minLength: 4)
+            if model.switching == ViewedRef(b) {
+                ProgressView().controlSize(.small)
+            } else if b.isHead {
+                mark().font(.caption.weight(.semibold)).fixedSize()
+                    .foregroundStyle(Color(nsColor: .ottoOnAccent))
+                    .padding(.horizontal, 6)
+                    .background(Color.ottoAccent, in: Capsule())
+            } else if let holder = model.holder(of: b) {
+                Image(nsImage: WorktreeIcon.small)
+                    .foregroundStyle(.secondary)
+                    .help("Checked out in the worktree \(holder.name)")
+                    .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
+            }
+            if b.gone {
+                Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
+            } else if b.ahead + b.behind > 0 {
+                Text([b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " "))
+                    .font(.caption.monospacedDigit())
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .background(.quaternary, in: Capsule())
+                    .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
             }
         }
     }

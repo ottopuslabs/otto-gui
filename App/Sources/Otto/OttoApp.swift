@@ -1192,15 +1192,17 @@ struct HistoryStrip: View {
         if Self.shows(model) {
             HStack(spacing: 8) {
                 Image(systemName: icon).foregroundStyle(.secondary)
-                Text(title).lineLimit(1).truncationMode(.middle).help(title)
+                Text(title).lineLimit(1).truncationMode(.middle).help(title).layoutPriority(1)
+                // In a narrow history the name of the branch in view goes first; the toolbar has this one too.
+                if let checkedOut { ViewThatFits(in: .horizontal) { Text(checkedOut).foregroundStyle(.secondary).lineLimit(1); Color.clear.frame(width: 0, height: 0) } }
                 Spacer(minLength: 8)
                 if model.results != nil {
-                    Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }
+                    Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }.fixedSize()
                 } else {
                     if let branch = model.branches.first(where: { ViewedRef($0) == model.viewed }), !branch.isHead {
-                        Button("Checkout") { model.checkout(branch) }.disabled(model.busy != nil)
+                        Button("Checkout") { model.checkout(branch) }.disabled(model.busy != nil).fixedSize()
                     }
-                    Button("Back to \(model.scope.title)") { model.endView() }
+                    Button("Back") { model.endView() }.fixedSize().help("Back to \(model.scope.title)")
                 }
             }
             .buttonStyle(.link)
@@ -1216,13 +1218,19 @@ struct HistoryStrip: View {
         return model.results != nil ? "magnifyingglass" : "arrow.triangle.branch"
     }
 
+    /// The checked-out branch, while another one is in view.
+    private var checkedOut: String? {
+        guard model.results == nil, !model.branches.contains(where: { $0.isHead && ViewedRef($0) == model.viewed }) else { return nil }
+        return String(localized: "Checked out: \(model.branch)")
+    }
+
     private var title: String {
         let name = model.searchedName
         if let problem = model.searchProblem { return String(localized: "The search failed: \(problem)") }
         guard let found = model.results?.count else {
             let viewed = model.viewed?.name ?? ""
             if model.branches.contains(where: { $0.isHead && ViewedRef($0) == model.viewed }) { return String(localized: "\(viewed) (checked out)") }
-            return String(localized: "Looking at \(viewed), checked out is \(model.branch)")
+            return String(localized: "Viewing \(viewed)")
         }
         if found == 0 { return String(localized: "No matches in \(name)") }
         if found == RepoModel.searchLimit { return String(localized: "Newest \(found) matches in \(name)") }

@@ -84,6 +84,31 @@ fn a_commit_made_in_another_worktree_refreshes_the_main_window() {
     fs::remove_dir_all(&linked).unwrap();
 }
 
+/// The list of worktrees is shared too: one that is added, or forgotten after its folder went, shows in every window.
+#[test]
+fn a_worktree_that_comes_or_goes_refreshes_the_other_windows() {
+    let tmp = fresh_repo("watch-list");
+    commit_file(&tmp, "a.txt", "a", "init");
+    let (linked, other) = (tmp.with_extension("linked"), tmp.with_extension("other"));
+    let _ = (fs::remove_dir_all(&linked), fs::remove_dir_all(&other));
+    git(&tmp, &["worktree", "add", "-q", "-b", "agent", linked.to_str().unwrap()]);
+    let handles = [(RepoHandle::open(tmp.display().to_string()).unwrap(), &tmp), (RepoHandle::open(linked.display().to_string()).unwrap(), &linked)];
+    let windows = handles.each_ref().map(|(repo, dir)| watched(repo, dir));
+
+    git(&tmp, &["worktree", "add", "-q", "--detach", other.to_str().unwrap()]);
+    for rx in &windows {
+        assert!(events(rx).contains(&ChangeEvent::Refs));
+    }
+    fs::remove_dir_all(&other).unwrap();
+    git(&tmp, &["worktree", "remove", other.to_str().unwrap()]);
+    for rx in &windows {
+        assert!(events(rx).contains(&ChangeEvent::Refs));
+    }
+    drop(handles);
+    fs::remove_dir_all(&tmp).unwrap();
+    fs::remove_dir_all(&linked).unwrap();
+}
+
 #[test]
 fn git_bookkeeping_does_not_cause_refreshes_but_real_changes_in_git_do() {
     let tmp = fresh_repo("watch-noise");

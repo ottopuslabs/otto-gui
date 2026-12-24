@@ -32,7 +32,8 @@ pub fn start(repo: gix::ThreadSafeRepository, observer: std::sync::Arc<dyn RepoO
     let r = repo.to_thread_local();
     let workdir = r.workdir().map(Path::to_path_buf);
     let git_dir = r.git_dir().to_path_buf();
-    let common_dir = r.common_dir().to_path_buf();
+    // For a linked worktree gix gives <git_dir>/../.., which would pass for a folder inside git_dir below.
+    let common_dir = canonical(r.common_dir());
 
     let mut debouncer = new_debouncer(Duration::from_millis(100), move |res: DebounceEventResult| {
         let event = match res {
