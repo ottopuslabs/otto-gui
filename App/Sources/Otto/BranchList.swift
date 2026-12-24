@@ -198,7 +198,7 @@ struct BranchList: View {
         }
     }
 
-    /// A branch's name and state. `mark` is on the checked-out one: a row with a grey background is only in
+    /// A branch's name and state. HEAD is on the checked-out one: a row with a grey background is only in
     /// view, this one is where commits go.
     private func line(_ b: BranchRow, _ label: String) -> some View {
         HStack {
