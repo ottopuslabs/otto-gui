@@ -201,14 +201,14 @@ struct BranchList: View {
     /// A branch's name and state. HEAD is on the checked-out one: a row with a grey background is only in
     /// view, this one is where commits go.
     private func line(_ b: BranchRow, _ label: String) -> some View {
-        HStack {
+        HStack(spacing: 4) { // what is saved goes to the name
             Label {
                 Text(label).fontWeight(b.isHead ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
             } icon: {
                 RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
             }
             .help(b.isHead ? String(localized: "\(b.name) (checked out)") : b.name)
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             if model.switching == ViewedRef(b) {
                 ProgressView().controlSize(.small)
             } else if b.isHead {
