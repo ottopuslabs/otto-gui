@@ -177,7 +177,7 @@ struct WorktreeResult {
                     let result = Result { if let plan { try repo.bringInWorktree(plan: plan) } else { try repo.removeWorktree(path: w.path, force: false) } }
                     return (result, repo.undoLabel())
                 }.value
-                if model.isOpen(repo) { model.undoLabel = undo } // the page that offers ⌥⌘Z is up before the refresh is through
+                if model.isOpen(repo) { model.wrote(undo: undo) }
                 switch result {
                 case .success:
                     results[w.path] = WorktreeResult(worktree: w, branch: plan?.branch ?? w.branch, committed: plan?.paths.isEmpty == false,

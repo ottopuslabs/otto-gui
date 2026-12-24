@@ -115,7 +115,9 @@ final class RepoModel {
     var diff: FileDiff?
     /// The row `diff` is of, as `commitDiffFile`.
     private(set) var diffRow: ChangeRow?
-    var undoLabel: String?
+    private(set) var undoLabel: String?
+    /// How often `wrote` was called: what a read that began before says about undo is out of date.
+    @ObservationIgnored private var writes = 0
     var checkpoints: [Checkpoint] = []
     var branches: [BranchRow] = []
     var tags: [TagRow] = []
@@ -433,6 +435,7 @@ final class RepoModel {
         async let name = Result { try repo.headName() }
         async let status = Result { try repo.statusWithLostTests() }
         async let state = try? repo.operationState()
+        let before = writes
         async let undo = repo.undoLabel()
         async let stashList = (try? repo.stashes()) ?? []
         async let branchList = (try? repo.branches()) ?? []
@@ -454,7 +457,7 @@ final class RepoModel {
         self.aiEnabled = aiEnabled
         self.operation = operation
         self.worktrees = worktrees
-        self.undoLabel = undoLabel
+        if writes == before { self.undoLabel = undoLabel }
         self.branches = branches
         if busy == nil { switching = nil }
         self.stashes = stashes
@@ -503,7 +506,7 @@ final class RepoModel {
                 let done = repo.undoLabel()
                 await MainActor.run {
                     success?()
-                    if self.isOpen(repo) { self.undoLabel = done; self.announce(done) } // ⌥⌘Z works before the refresh is through
+                    if self.isOpen(repo) { self.wrote(undo: done); self.announce(done) }
                 }
             } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
@@ -546,6 +549,12 @@ final class RepoModel {
             try? "# Files Otto never sends to AI, one pattern per line (like .gitignore).\n".write(to: url, atomically: true, encoding: .utf8)
         }
         openInEditor(".ottoignore")
+    }
+
+    /// Something was done that ⌥⌘Z takes back from now on, not only once the refresh is through.
+    func wrote(undo label: String?) {
+        undoLabel = label
+        writes += 1
     }
 
     /// Shows what just happened in the toolbar for a few seconds.
