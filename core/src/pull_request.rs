@@ -236,6 +236,11 @@ fn open(repo: &RepoHandle, tools: &Tools, draft: &PullRequestDraft, stop: &StopS
     };
     opened.map(|pull_request| PullRequestOutcome::Open { pull_request }).map_err(|e| {
         let e = e.to_string();
+        // GitHub has them only in some plans' private repositories.
+        if draft.unfinished && e.to_lowercase().contains("draft pull requests are not supported") {
+            let msg = format!("{branch} was pushed, but this repository doesn't allow draft pull requests. Turn off Open as Draft and try again.");
+            return CoreError::coded("pr_no_drafts", &[&branch], msg);
+        }
         CoreError::coded("pr_not_opened", &[&branch, &e], format!("{branch} was pushed, but the pull request was not opened: {e}"))
     })
 }
@@ -407,7 +412,8 @@ case "$1 $5 $6" in
   auth*) [ ! -e "$d/signed-out" ] ;;
   *"GET repos/you/shop/pulls"*) cat "$d/open" 2>/dev/null || echo '[]' ;;
   *"GET repos/you/shop") echo '{"default_branch":"main"}' ;;
-  *"POST repos/you/shop/pulls") cat > "$d/made"; [ -e "$d/no-create" ] && { echo 'no permission' >&2; exit 1; }
+  *"POST repos/you/shop/pulls") cat > "$d/made"; [ -e "$d/no-drafts" ] && grep -q '"draft":true' "$d/made" && { echo 'gh: Draft pull requests are not supported in this repository. (HTTP 422)' >&2; exit 1; }
+     [ -e "$d/no-create" ] && { echo 'no permission' >&2; exit 1; }
      echo '{"number":7,"html_url":"https://github.com/you/shop/pull/7","base":{"ref":"main"}}' ;;
   *reviews) n=$(ls "$d" | grep -c '^review'); cat > "$d/review$n"
      if [ -e "$d/picky" ] && ! grep -q '"comments":\[\]' "$d/review$n"; then echo 'gh: Unprocessable Entity (HTTP 422)' >&2; exit 1; fi; echo '{}' ;;
@@ -865,6 +871,16 @@ esac
             assert_eq!((&w.read("made")["title"], &w.read("made")["draft"]), (&json!(title), &flag));
             assert_eq!(w.git(&["log", "-1", "--format=%s"]), "Better a", "the commit isn't one");
         }
+        let w = World::new("no-drafts");
+        fs::write(w.dir.join("no-drafts"), "").unwrap();
+        w.write("a.txt", "one\n");
+        let mut draft = w.draft(new("better"), &["a.txt"]);
+        draft.unfinished = true;
+        assert!(matches!(w.open(&draft), Err(CoreError::Coded { code, .. }) if code == "pr_no_drafts"));
+        (draft.place, draft.unfinished) = (PullRequestPlace::Current, false);
+        draft.paths.clear();
+        assert_eq!(w.open(&draft).unwrap().number, 7);
+
         let site = Site::of(&World::at("draft-title", "git@gitlab.com:group/sub/shop.git").work, &Tools { gh: None, glab: None }).unwrap();
         assert_eq!([site.titled("draft: é", true), site.titled("é", true), site.titled("é", false)], ["draft: é", "Draft: é", "é"]);
     }

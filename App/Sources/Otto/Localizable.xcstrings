@@ -7198,6 +7198,23 @@
           }
         }
       }
+    },
+    "core.pr_no_drafts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ was pushed, but this repository doesn't allow draft pull requests. Turn off “Open as Draft” and try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ push’landı ama bu repo taslak pull request’e izin vermiyor. “Taslak Olarak Aç”ı kapatıp yeniden dene."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
