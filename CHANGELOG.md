@@ -7,6 +7,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### New
 
 - Click a branch or a tag in the sidebar to see its history as a tree, without checking it out. A line above the history says whose commits these are and which branch is checked out, and leads back ([#64](https://github.com/ottopuslabs/otto-gui/issues/64))
+- Pin a folder of branches to the top of the sidebar, as you can a branch: right-click it and choose Pin
 
 ### Better
 

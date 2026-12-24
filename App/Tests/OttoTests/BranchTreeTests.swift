@@ -69,7 +69,32 @@ struct BranchTreeTests {
         #expect(Self.lines(Self.tree(["main"], closed: ["pinned//"], head: "main", pinned: pinned).pinned) == ["▸1 Pinned*"])
         #expect(Self.inside(Self.tree(["feature/login", "main"], filters: ["LOG"], pinned: pinned).pinned) == ["feature/login"])
         #expect(Self.tree(["develop"], pinned: pinned).pinned.isEmpty)
-        #expect(BranchTree.folders(of: "feature/login", pinned: true) == [tree.pinned[0].id])
+        #expect(BranchTree.folders(of: "feature/login", pinned: pinned) == [tree.pinned[0].id])
+    }
+
+    /// A pinned folder moves to Pinned with all that is in it, and keeps its folders.
+    @Test func foldersCanBePinned() {
+        let remote = ["origin/feature/x", "origin/main"].map { Self.branch($0, remote: "origin") }
+        let names = ["feature/login", "feature/ui/menu", "fix/a", "main"]
+        let open = Self.tree(names, remote: remote, head: "main")
+        #expect(open.local.filter { $0.ref == nil }.map { Pins.key(folder: $0.id) } == [nil, "heads/feature/", "heads/feature/ui/", "heads/fix/"])
+        #expect(open.remote.filter { $0.ref == nil }.map { Pins.key(folder: $0.id) } == [nil, "remotes/origin/", "remotes/origin/feature/"])
+        #expect(Pins.key(folder: "tags//v//") == nil && Pins.key(folder: "pinned//") == nil)
+
+        var pinned: Set = ["heads/feature/", "remotes/origin/feature/", "heads/fix/a"]
+        var tree = Self.tree(names, remote: remote, head: "feature/ui/menu", pinned: pinned)
+        #expect(Self.lines(tree.pinned) == ["▾ Pinned*", "  ▾ feature*", "    ▾ ui*", "      feature/ui/menu", "    feature/login", "  fix/a",
+                                            "  ▾ origin/feature", "    origin/feature/x"])
+        #expect(Self.inside(tree.local) == ["main"] && Self.inside(tree.remote) == ["▾ origin", "  main"])
+        // In Pinned its key is the same, so it can be unpinned there; and a checkout opens the way to the branch.
+        #expect(tree.pinned.filter { $0.ref == nil }.map { Pins.key(folder: $0.id) } == [nil, "heads/feature/", "heads/feature/ui/", "remotes/origin/feature/"])
+        #expect(BranchTree.folders(of: "feature/ui/menu", pinned: pinned) == tree.pinned.prefix(3).map(\.id))
+        // A folder or branch in a pinned folder can be pinned by itself.
+        pinned = ["heads/feature/", "heads/feature/ui/", "heads/feature/login"]
+        tree = Self.tree(names, pinned: pinned)
+        #expect(Self.lines(tree.pinned) == ["▾ Pinned", "  feature/login", "  ▾ feature/ui", "    feature/ui/menu"])
+        // A branch named like the folder isn't in it.
+        #expect(Self.tree(["feature"], pinned: ["heads/feature/"]).pinned.isEmpty)
     }
 
     @Test func aLocalAndARemoteBranchOfOneNameArePinnedApart() {

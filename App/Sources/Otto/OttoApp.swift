@@ -346,8 +346,9 @@ final class RepoModel {
         branches.first { $0.remote && $0.name == b.upstream && $0.name == "\($0.remoteName ?? "")/\(b.name)" }
     }
 
-    func togglePin(_ b: BranchRow) {
-        pins.formSymmetricDifference([Pins.key(b)])
+    /// `key` is a branch's or a folder's, see `Pins`.
+    func togglePin(_ key: String) {
+        pins.formSymmetricDifference([key])
         Pins.save(pins, for: path, in: pinStore)
     }
 

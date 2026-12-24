@@ -117,7 +117,7 @@ import Testing
         let model = opened(a)
         model.copyPin(of: main, to: "other", in: a.path) // not pinned: nothing to take along
         #expect(model.pins.isEmpty)
-        model.togglePin(main)
+        model.togglePin(Pins.key(main))
         #expect(model.pins == ["heads/main"] && opened(a).pins == ["heads/main"])
         model.open(b.path, remember: false)
         #expect(model.pins.isEmpty)
@@ -125,7 +125,7 @@ import Testing
         model.copyPin(of: main, to: "trunk", in: a.path)
         #expect(model.pins.isEmpty && opened(a).pins == ["heads/main", "heads/trunk"])
         model.open(a.path, remember: false)
-        model.togglePin(main)
+        model.togglePin(Pins.key(main))
         #expect(opened(a).pins == ["heads/trunk"])
     }
 
