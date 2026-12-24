@@ -15,7 +15,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### Better
 
 - The worktree icon in the toolbar is a folder with a branch in it, and its menu names what each worktree has checked out
-- Checking out a branch is plain to see: its row and the toolbar say so while it runs and once it is done, the history goes to that branch, and the checked-out branch is labelled Current in the sidebar
+- Checking out a branch is plain to see: its row and the toolbar say so while it runs and once it is done, the history goes to that branch, and the checked-out branch is labelled HEAD in the sidebar
 - Search always looks through the branch in view: the one you clicked, else the checked-out one, whatever the history is set to show. It says where it looked and how much it found, and searches all branches with one click. Results follow a checkout, a commit and a fetch ([#67](https://github.com/ottopuslabs/otto-gui/issues/67))
 - A branch in a folder is listed by the rest of its name: `feature/login` is `login` under `feature`, for local and remote branches, tags and pinned folders. The whole name shows on hover
 - Closing Local, Remote, Tags or a folder in the sidebar closes the folders inside it as well: opened again, it shows a short list instead of everything that was open before. A remote that is the only one stays open in Remote

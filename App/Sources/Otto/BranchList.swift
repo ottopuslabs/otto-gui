@@ -146,11 +146,9 @@ struct BranchList: View {
         let holder = model.holder(of: b)
         return Group {
             if b.isHead {
-                // The mark shrinks before the name does.
-                ViewThatFits(in: .horizontal) { line(b, label) { Text("Current") }; line(b, label) { Image(systemName: "checkmark") } }
-                    .accessibilityElement(children: .combine)
+                line(b, label).accessibilityElement(children: .combine)
             } else {
-                line(b, label) { EmptyView() }
+                line(b, label)
             }
         }
         .contentShape(Rectangle())
@@ -202,7 +200,7 @@ struct BranchList: View {
 
     /// A branch's name and state. `mark` is on the checked-out one: a row with a grey background is only in
     /// view, this one is where commits go.
-    private func line(_ b: BranchRow, _ label: String, @ViewBuilder mark: () -> some View) -> some View {
+    private func line(_ b: BranchRow, _ label: String) -> some View {
         HStack {
             Label {
                 Text(label).fontWeight(b.isHead ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
@@ -214,7 +212,7 @@ struct BranchList: View {
             if model.switching == ViewedRef(b) {
                 ProgressView().controlSize(.small)
             } else if b.isHead {
-                mark().font(.caption.weight(.semibold)).fixedSize()
+                Text(verbatim: "HEAD").font(.caption.weight(.semibold)).fixedSize()
                     .foregroundStyle(Color(nsColor: .ottoOnAccent))
                     .padding(.horizontal, 6)
                     .background(Color.ottoAccent, in: Capsule())
