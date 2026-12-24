@@ -95,6 +95,18 @@ struct AnimationBench {
         _ = window.performKeyEquivalent(with: event)
     }
 
+    func click(_ table: NSTableView, row: Int) {
+        guard row < table.numberOfRows, let window = table.window else { return }
+        let rect = table.rect(ofRow: row)
+        let at = table.convert(NSPoint(x: rect.minX + 60, y: rect.midY), to: nil)
+        func event(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        NSApp.postEvent(event(.leftMouseUp), atStart: false) // first: the table waits for it inside the press
+        window.sendEvent(event(.leftMouseDown))
+    }
+
     @Test func animations() async throws {
         let defaults = UserDefaults.standard // the test runner's own, not Otto's
         for layout in ["stacked", "columns"] {
@@ -133,6 +145,12 @@ struct AnimationBench {
             }
             if let branch = model.branches.first(where: { !$0.isHead && $0.name.contains("/") }) ?? model.branches.last {
                 await measure("\(layout): branch pinned and back", in: window, seconds: 0.6) { _ in withAnimation { model.togglePin(Pins.key(branch)) } }
+            }
+            // The sidebar's folders: Local, then the first folder in it, by a click on its row.
+            if let list = descendants(window.contentView!).compactMap({ $0 as? NSOutlineView }).max(by: { $0.numberOfRows < $1.numberOfRows }) {
+                for (name, row) in [("Local", 0), ("a folder", 2)] {
+                    await measure("\(layout): \(name) in the sidebar closed and opened", in: window, seconds: 0.6) { _ in click(list, row: row) }
+                }
             }
             let size = layout == "stacked" ? "historyHeight" : "historyWidth"
             await measure("\(layout): history dragged larger and smaller", in: window, runs: 5, seconds: 1,
