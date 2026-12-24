@@ -5,6 +5,10 @@ import SwiftUI
 @main
 struct OttoApp: App {
     init() {
+        // Messages, comments and suggested code go out as typed: no curly quotes, no long dashes, no corrected names.
+        for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticSpellingCorrectionEnabled", "NSAutomaticTextReplacementEnabled"] {
+            UserDefaults.standard.set(false, forKey: key)
+        }
         // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
         // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
         setenv("PATH", "\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"):/opt/homebrew/bin:/usr/local/bin", 1)

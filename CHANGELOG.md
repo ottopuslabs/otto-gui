@@ -24,6 +24,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### Fixed
 
+- Commit messages stay as you type them: macOS no longer makes quotes curly, joins dashes or corrects names in them
 - When Claude can't answer, because its sign-in expired for example, the message says so instead of showing raw data
 
 ## 0.4.0
