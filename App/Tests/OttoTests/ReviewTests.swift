@@ -199,6 +199,15 @@ import Testing
         #expect(PullRequestSheet.slug(String(repeating: "a", count: 80)).count == 50)
     }
 
+    @Test func theReviewsLanguageIsAChoice() {
+        let before = UserDefaults.standard.string(forKey: ReviewLanguage.key)
+        defer { UserDefaults.standard.set(before, forKey: ReviewLanguage.key) }
+        UserDefaults.standard.removeObject(forKey: ReviewLanguage.key)
+        #expect(ReviewLanguage.chosen.forAgent == nil)
+        UserDefaults.standard.set(ReviewLanguage.turkish.rawValue, forKey: ReviewLanguage.key)
+        #expect(ReviewLanguage.chosen.forAgent == "Turkish")
+    }
+
     @Test func suggestionsAreCopiedAsMarkdown() {
         func comment(_ title: String, _ code: String?) -> ReviewComment {
             ReviewComment(path: "a.txt", line: 3, removed: false, code: "", severity: .low, title: title, body: "Why", suggestion: code, original: nil)

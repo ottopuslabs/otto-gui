@@ -4841,6 +4841,16 @@
         }
       }
     },
+    "Review Language": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İnceleme Dili"
+          }
+        }
+      }
+    },
     "Review This Commit": {
       "localizations": {
         "tr": {
@@ -4867,6 +4877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI ile İncele"
+          }
+        }
+      }
+    },
+    "Same as Commits": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lerle Aynı"
           }
         }
       }

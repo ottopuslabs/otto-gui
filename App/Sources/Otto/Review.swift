@@ -55,9 +55,10 @@ extension RepoModel {
         guard let agent = agent ?? preferredAgent else { return }
         let (shown, before) = (history, reviews[history])
         let session = ReviewSession(agent: agent.name)
+        let language = ReviewLanguage.chosen.forAgent
         reviews[shown] = session
         Task.detached {
-            let result = Result { try repo.review(target: target, agent: agent, stop: session.stop) }
+            let result = Result { try repo.review(target: target, language: language, agent: agent, stop: session.stop) }
             await MainActor.run {
                 // Stopped, or another repository is open.
                 guard self.isOpen(repo), self.reviews[shown]?.id == session.id else { return }
@@ -146,6 +147,7 @@ extension RepoModel {
 /// The toolbar's menu: review what the window shows, or what the branch changed.
 struct ReviewMenu: View {
     let model: RepoModel
+    @AppStorage(ReviewLanguage.key) private var language = ReviewLanguage.commits
 
     var body: some View {
         Menu("Review with AI", systemImage: "text.bubble") {
@@ -157,6 +159,7 @@ struct ReviewMenu: View {
                     ForEach(model.agents, id: \.name) { Text(verbatim: $0.name).tag($0.name) }
                 }
             }
+            ReviewLanguagePicker(language: $language)
             Divider()
             Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
         }
@@ -168,6 +171,28 @@ struct ReviewMenu: View {
         case .commit: "Review This Commit"
         case .branch: "Review Changes on This Branch"
         default: "Review Uncommitted Changes"
+        }
+    }
+}
+
+/// What an agent writes its review in. People on the pull request read it too, so by default as they write commits.
+enum ReviewLanguage: String {
+    static let key = "reviewLanguage"
+    case commits, english, turkish
+
+    static var chosen: Self { UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? .commits }
+    /// nil: the agent goes by the commits.
+    var forAgent: String? { switch self { case .commits: nil; case .english: "English"; case .turkish: "Turkish" } }
+}
+
+struct ReviewLanguagePicker: View {
+    @Binding var language: ReviewLanguage
+
+    var body: some View {
+        Picker("Review Language", selection: $language) {
+            Text("Same as Commits").tag(ReviewLanguage.commits)
+            Text(verbatim: "English").tag(ReviewLanguage.english)
+            Text(verbatim: "Türkçe").tag(ReviewLanguage.turkish)
         }
     }
 }
