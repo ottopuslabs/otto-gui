@@ -7613,16 +7613,6 @@
         }
       }
     },
-    "Commit them on a branch to keep them. ⌥⌘Z brings a closed worktree back with its changes.": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kalmalarını istersen onları bir branch’e commit et. ⌥⌘Z kapatılan worktree’yi değişiklikleriyle geri getirir."
-          }
-        }
-      }
-    },
     "Committed, not in %@": {
       "localizations": {
         "tr": {
@@ -8184,6 +8174,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ içinde kaybolacak iş var"
+          }
+        }
+      }
+    },
+    "⌥⌘Z brings a closed worktree back with its changes.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥⌘Z kapatılan worktree’yi değişiklikleriyle geri getirir."
+          }
+        }
+      }
+    },
+    "The chosen files are committed on the branch first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce seçili dosyalar branch’e commit edilir."
+          }
+        }
+      }
+    },
+    "Bring in %@ and close the worktree?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ alınıp worktree kapatılsın mı?"
+          }
+        }
+      }
+    },
+    "Bring In and Discard the Rest": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al, Kalanı At"
+          }
+        }
+      }
+    },
+    "Bring In and Close": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al ve Kapat"
+          }
+        }
+      }
+    },
+    "Nothing to commit: its branch is in the main project already": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit edilecek bir şey yok: branch’i ana projede zaten var"
+          }
+        }
+      }
+    },
+    "Bring in %lld worktrees and close them?": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bring in %lld worktree and close it?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bring in %lld worktrees and close them?"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld worktree alınıp kapatılsın mı?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld worktree alınıp kapatılsın mı?"
+                }
+              }
+            }
           }
         }
       }

@@ -20,6 +20,9 @@ struct WorktreeOrder {
     let warning: String?
     /// The warning is about changes or commits, not only ignored files or a lock.
     let discards: Bool
+
+    /// Something is committed or gets a branch, before anything is closed.
+    var bringsIn: Bool { jobs.contains { $0.plan.map { !$0.paths.isEmpty || $0.branch != nil } == true } }
 }
 
 /// How it went for a worktree.
@@ -119,7 +122,8 @@ struct WorktreeResult {
     }
 
     func canBringIn(_ list: [WorktreeRow]) -> Bool {
-        working == nil && !list.isEmpty && list.allSatisfy { w in
+        // Where nothing is new the branch has it all: such a one goes along with others, or is closed.
+        working == nil && list.contains { !chosen($0).isEmpty || newBranch($0) != nil } && list.allSatisfy { w in
             guard let s = states[w.path], !w.prunable, !s.busy, writing[w.path] == nil else { return false }
             return !needsBranch(w) && !needsMessage(w) && (!chosen(w).isEmpty || newBranch(w) != nil || willClose(w))
         }
@@ -258,7 +262,7 @@ struct WorktreesSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
-            buttons(chosen).padding(.horizontal, 16).padding(.vertical, 12)
+            buttons(chosen.filter { !desk.isClosed($0) }).padding(.horizontal, 16).padding(.vertical, 12)
         }
         .frame(width: 940, height: 640)
         .interactiveDismissDisabled(desk.working != nil)
@@ -271,16 +275,25 @@ struct WorktreesSheet: View {
         .onChange(of: model.worktrees) { desk.read() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in desk.read() }
         .confirmationDialog(question, isPresented: Binding(get: { desk.asking != nil }, set: { if !$0 { desk.asking = nil } }), presenting: desk.asking) { order in
-            Button(order.discards ? "Close and Discard" : "Close Worktree", role: .destructive) { desk.run(order) }
+            Button(yes(order), role: .destructive) { desk.run(order) }
         } message: { order in
-            Text(verbatim: [order.warning ?? "", order.discards ? String(localized: "Commit them on a branch to keep them. ⌥⌘Z brings a closed worktree back with its changes.") : ""]
+            Text(verbatim: [order.bringsIn ? String(localized: "The chosen files are committed on the branch first.") : "", order.warning ?? "", order.discards ? String(localized: "⌥⌘Z brings a closed worktree back with its changes.") : ""]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n"))
         }
     }
 
     private var question: Text {
         let jobs = desk.asking?.jobs ?? []
+        if desk.asking?.bringsIn == true {
+            return jobs.count == 1 ? Text("Bring in \(jobs[0].worktree.name) and close the worktree?") : Text("Bring in \(jobs.count) worktrees and close them?")
+        }
         return jobs.count == 1 ? Text("Close the worktree \(jobs[0].worktree.name)?") : Text("Close \(jobs.count) worktrees?")
+    }
+
+    private func yes(_ order: WorktreeOrder) -> LocalizedStringKey {
+        if order.bringsIn { return order.discards ? "Bring In and Discard the Rest" : "Bring In and Close" }
+        if order.discards { return "Close and Discard" }
+        return order.jobs.count == 1 ? "Close Worktree" : "Close Worktrees"
     }
 
     @ViewBuilder private func detail(_ w: WorktreeRow) -> some View {
@@ -322,6 +335,7 @@ struct WorktreesSheet: View {
         if chosen.contains(where: { desk.states[$0.path]?.busy == true }) { return "A merge or rebase is under way there. Finish or abort it first." }
         if chosen.contains(where: desk.needsBranch) { return "It is on no branch: give its work a branch name" }
         if chosen.contains(where: desk.needsMessage) { return "Write a commit message first" }
+        if !chosen.isEmpty, !desk.canBringIn(chosen), chosen.allSatisfy({ desk.states[$0.path] != nil && desk.chosen($0).isEmpty }) { return "Nothing to commit: its branch is in the main project already" }
         return nil
     }
 }
@@ -460,8 +474,7 @@ private struct WorktreeDetail: View {
                         .tag(Item(path: f.path, committed: false))
                     }
                 } header: {
-                    Toggle(isOn: Binding(get: { desk.drafts[worktree.path]?.left.isEmpty ?? true },
-                                         set: { desk.drafts[worktree.path, default: .init()].left = $0 ? [] : Set(state.files.map(\.path)) })) {
+                    Toggle(sources: state.files.map { included($0.path) }, isOn: \.self) {
                         Text("Commit \(desk.chosen(worktree).count) Files")
                     }
                     .toggleStyle(.checkbox)
@@ -669,14 +682,16 @@ private struct WorktreeOutcome: View {
             Text("⌥⌘Z brings it back.")
         } actions: {
             if let branch {
-                Button("Checkout") { next { model.checkout(branch) } }.disabled(branch.isHead)
-                Button("Merge \(branch.name) into \(model.branch)") { next { model.perform { try $0.merge(branch: branch.name) } } }
-                    .disabled(branch.isHead || model.operation != nil)
-                Button("Open Pull Request…") {
-                    next { if branch.isHead { model.openingPullRequest = true } else { model.checkout(branch) { model.openingPullRequest = true } } }
+                VStack { // side by side they are wider than the sheet
+                    Button("Checkout") { next { model.checkout(branch) } }.disabled(branch.isHead)
+                    Button("Merge \(branch.name) into \(model.branch)") { next { model.perform { try $0.merge(branch: branch.name) } } }
+                        .disabled(branch.isHead || model.operation != nil)
+                    Button("Open Pull Request…") {
+                        next { if branch.isHead { model.openingPullRequest = true } else { model.checkout(branch) { model.openingPullRequest = true } } }
+                    }
+                    .help("Checks the branch out first")
+                    .disabled(model.operation != nil)
                 }
-                .help("Checks the branch out first")
-                .disabled(model.operation != nil)
             }
         }
         .disabled(desk.working != nil)
