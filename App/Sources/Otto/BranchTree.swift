@@ -22,10 +22,11 @@ struct RefRow<Ref>: Identifiable {
 extension RefRow {
     /// The rows for `refs` under a top node `title` (Local, Remote, Tags), without those inside a closed
     /// node; none at all without refs. Everything stays in the order it comes in, git's by name, with a
-    /// folder where its first branch was: `develop`, `feature ▸`, `main`. A ref's row reads `label`,
-    /// its full name: `release/0.3.0` inside `release` says what it is without the folders around.
+    /// folder where its first branch was: `develop`, `feature ▸`, `main`. In a folder a ref's row reads
+    /// the last step of its path, `login` in `feature`; right under the top node, `label`.
+    /// `folder` names the folders right under the top node, by their step of the path.
     static func rows(_ refs: [Ref], in root: String, title: String, closed: Set<String>, path: (Ref) -> [String],
-                     label: (Ref) -> String, isHead: (Ref) -> Bool = { _ in false }) -> [RefRow] {
+                     label: (Ref) -> String, folder: (String) -> String = { $0 }, isHead: (Ref) -> Bool = { _ in false }) -> [RefRow] {
         guard !refs.isEmpty else { return [] }
         let top = root + "//"
         var rows = [RefRow(id: top, label: title, depth: 0, ref: nil, count: refs.count, hasHead: refs.contains(where: isHead),
@@ -35,11 +36,11 @@ extension RefRow {
             for (path, ref) in refs {
                 let name = path.first ?? ""
                 if path.count < 2 {
-                    rows.append(RefRow(id: parent + name, label: label(ref), depth: depth, ref: ref))
+                    rows.append(RefRow(id: parent + name, label: depth == 1 ? label(ref) : name, depth: depth, ref: ref))
                 } else if let inside = folders.removeValue(forKey: name) {
                     let id = parent + name + "//"
                     let open = !closed.contains(id)
-                    rows.append(RefRow(id: id, label: name, depth: depth, ref: nil, count: inside.count,
+                    rows.append(RefRow(id: id, label: depth == 1 ? folder(name) : name, depth: depth, ref: nil, count: inside.count,
                                        hasHead: inside.contains { isHead($0.ref) }, open: open))
                     if open { add(inside.map { ($0.path.dropFirst(), $0.ref) }, to: id, depth: depth + 1) }
                 }
@@ -60,14 +61,14 @@ struct BranchTree {
         var filters: [String] = []
         /// The ids of the folders that are closed.
         var closed: Set<String> = []
-        /// The keys (`Pins.key`) of the pinned branches.
+        /// The keys (`Pins.key`) of the pinned branches and folders.
         var pinned: Set<String> = []
     }
 
     /// The main worktree first; none while it is the only one.
     let worktrees: [RefRow<WorktreeRow>]
     /// Each starts with its top node: Local, Remote (a folder per remote in it), Tags.
-    /// Pinned branches, local and remote, are above them and without folders; not in Local or Remote as well.
+    /// Pinned branches and folders, local and remote, are above them; not in Local or Remote as well.
     let pinned: [RefRow<BranchRow>]
     let local: [RefRow<BranchRow>]
     let remote: [RefRow<BranchRow>]
@@ -79,12 +80,17 @@ struct BranchTree {
         worktrees = RefRow.rows(trees, in: "worktrees", title: String(localized: "Worktrees"), closed: input.closed, path: { [$0.path] },
                                 label: \.name, isHead: \.isCurrent)
         let matching = input.branches.filter { Self.matches($0.name, input.filters) }
-        let branches = matching.filter { !input.pinned.contains(Pins.key($0)) }
+        let folders = Pins.folders(input.pinned)
+        func isPinned(_ b: BranchRow) -> Bool { Pins.path(Pins.key(b), in: input.pinned, folders) != nil }
+        let branches = matching.filter { !isPinned($0) }
         // The checked-out branch first, and the folder it is in: rows keep the order they come in.
-        let pins = matching.filter { input.pinned.contains(Pins.key($0)) }
-        // The key as the only step of the path: no folders, and a row each for a local and a remote branch of one name.
-        pinned = RefRow.rows(pins.filter(\.isHead) + pins.filter { !$0.isHead && !$0.remote } + pins.filter(\.remote), in: "pinned",
-                             title: String(localized: "Pinned"), closed: input.closed, path: { [Pins.key($0)] }, label: \.name, isHead: \.isHead)
+        let pins = matching.filter(isPinned)
+        let (single, inFolders) = (pins.filter { input.pinned.contains(Pins.key($0)) }, pins.filter { !input.pinned.contains(Pins.key($0)) })
+        // The key as a step of the path: a row each for a local and a remote branch, or folder, of one name.
+        pinned = RefRow.rows(pins.filter(\.isHead) + single.filter { !$0.isHead && !$0.remote } + single.filter(\.remote) + inFolders.filter { !$0.isHead },
+                             in: "pinned", title: String(localized: "Pinned"), closed: input.closed,
+                             path: { Pins.path(Pins.key($0), in: input.pinned, folders) ?? [] }, label: \.name,
+                             folder: { $0.split(separator: "/", maxSplits: 1).last.map(String.init) ?? $0 }, isHead: \.isHead)
         let local = branches.filter { !$0.remote }
         self.local = RefRow.rows(local.filter(\.isHead) + local.filter { !$0.isHead }, in: "heads", title: String(localized: "Local"), closed: input.closed,
                             path: { Self.path($0.name) }, label: \.name, isHead: \.isHead)
@@ -105,11 +111,11 @@ struct BranchTree {
         filters.allSatisfy { $0.isEmpty || name.localizedCaseInsensitiveContains($0) }
     }
 
-    /// The ids of the nodes local branch `name` lies in, Local first; only Pinned when it is pinned.
-    static func folders(of name: String, pinned: Bool = false) -> [String] {
-        if pinned { return ["pinned//"] }
-        var id = "heads//"
-        return [id] + path(name).dropLast().map { id += $0 + "//"; return id }
+    /// The ids of the nodes local branch `name` lies in, Local or Pinned first.
+    static func folders(of name: String, pinned: Set<String> = []) -> [String] {
+        let pin = Pins.path(Pins.key(name, remote: false), in: pinned, Pins.folders(pinned))
+        var id = pin == nil ? "heads//" : "pinned//"
+        return [id] + (pin ?? path(name)).dropLast().map { id += $0 + "//"; return id }
     }
 
     /// The closed folders after a click on `folder`: it opens or closes, and those in it close, at any depth,
@@ -128,8 +134,7 @@ struct BranchTree {
                 return row.id != folder && row.id.hasPrefix(folder) && row.count != around.last ? row.id : nil
             }
         }
-        // Worktrees and Pinned have no folders.
-        return input.closed.union(inside(tree.local) + inside(tree.remote) + inside(tree.tags)).symmetricDifference([folder])
+        return input.closed.union(inside(tree.pinned) + inside(tree.local) + inside(tree.remote) + inside(tree.tags)).symmetricDifference([folder])
     }
 
     private static func path(_ name: String) -> [String] { name.split(separator: "/").map(String.init) }
@@ -152,14 +157,33 @@ enum ClosedFolders {
     }
 }
 
-/// The branches pinned to the top of the sidebar in each repository. By name, and kept when a branch
-/// goes away: undoing the delete or rename brings its pin back too.
+/// The branches and folders pinned to the top of the sidebar in each repository. By name, and kept when a
+/// branch goes away: undoing the delete or rename brings its pin back too.
 enum Pins {
     private static let key = "pinnedBranches"
 
     /// Local and remote apart: `origin/x` can be either.
     static func key(_ b: BranchRow) -> String { key(b.name, remote: b.remote) }
     static func key(_ name: String, remote: Bool) -> String { (remote ? "remotes/" : "heads/") + name }
+
+    /// The key of the folder with row `id`, wherever it is shown: "heads/feature/". The "/" at the end tells it
+    /// from a branch. Nil for the top nodes and for folders of tags.
+    static func key(folder id: String) -> String? {
+        let key = (id.hasPrefix("pinned//") ? String(id.dropFirst("pinned//".count)) : id).replacingOccurrences(of: "//", with: "/")
+        return ["heads/", "remotes/"].contains { key.hasPrefix($0) && key != $0 } ? key : nil
+    }
+
+    /// The folders among `pins`, the deepest first: a branch is shown in the nearest one.
+    static func folders(_ pins: Set<String>) -> [String] {
+        pins.filter { $0.hasSuffix("/") }.sorted { ($0.count, $0) > ($1.count, $1) }
+    }
+
+    /// The way to branch `key` under Pinned: itself when it is pinned, else its pinned folder first. Nil without either.
+    static func path(_ key: String, in pins: Set<String>, _ folders: [String]) -> [String]? {
+        if pins.contains(key) { return [key] }
+        guard let folder = folders.first(where: { key.hasPrefix($0) }) else { return nil }
+        return [String(folder.dropLast())] + key.dropFirst(folder.count).split(separator: "/").map(String.init)
+    }
 
     static func load(_ repo: String, from defaults: UserDefaults = .standard) -> Set<String> {
         Set(defaults.dictionary(forKey: key)?[repo] as? [String] ?? [])

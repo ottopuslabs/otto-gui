@@ -1,8 +1,8 @@
 import OttoCore
 import SwiftUI
 
-/// Sidebar: the worktrees when there are several, pinned branches, Local, Remote (a folder per remote) and Tags,
-/// names with "/" in folders, then stashes; and a field above to filter them all. Click shows a branch's history, double-click checks it out,
+/// Sidebar: the worktrees when there are several, pinned branches and folders, Local, Remote (a folder per remote) and
+/// Tags, names with "/" in folders, then stashes; and a field above to filter them all. Click shows a branch's history, double-click checks it out,
 /// and dragging one branch onto a local branch merges or rebases.
 struct BranchList: View {
     let model: RepoModel
@@ -53,7 +53,7 @@ struct BranchList: View {
         .onChange(of: filters) { closedInResults = [] }
         .onChange(of: Head(repo: model.path, loaded: !model.branches.isEmpty, name: model.branches.first(where: \.isHead)?.name)) { old, new in
             guard old.repo == new.repo, old.loaded, let name = new.name else { return }
-            let hidden = closed.intersection(BranchTree.folders(of: name, pinned: model.pins.contains(Pins.key(name, remote: false))))
+            let hidden = closed.intersection(BranchTree.folders(of: name, pinned: model.pins))
             if !hidden.isEmpty { remember(closed.subtracting(hidden)) }
         }
     }
@@ -89,9 +89,9 @@ struct BranchList: View {
         // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
         Section {
             RefRows(rows: tree.worktrees, toggle: toggle) { WorktreeItem(model: model, worktree: $0, label: $1) }
-            RefRows(rows: tree.pinned, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }, targeted: { !$0.remote && $0.name == dropTarget }) { row($0, $1) }
-            RefRows(rows: tree.local, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }, targeted: { $0.name == dropTarget }) { row($0, $1) }
-            RefRows(rows: tree.remote, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }) { row($0, $1) }
+            RefRows(rows: tree.pinned, toggle: toggle, pin: folderPin, viewed: { ViewedRef($0) == model.viewed }, targeted: { !$0.remote && $0.name == dropTarget }) { row($0, $1) }
+            RefRows(rows: tree.local, toggle: toggle, pin: folderPin, viewed: { ViewedRef($0) == model.viewed }, targeted: { $0.name == dropTarget }) { row($0, $1) }
+            RefRows(rows: tree.remote, toggle: toggle, pin: folderPin, viewed: { ViewedRef($0) == model.viewed }) { row($0, $1) }
             RefRows(rows: tree.tags, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }) { tag, label in
                 Label { Text(label).truncationMode(.middle) } icon: { RefGlyph(kind: .tag) }
                     .help(tag.name)
@@ -118,6 +118,11 @@ struct BranchList: View {
 
     /// Results are always in sight, until the user closes their folder.
     private var closedNow: Set<String> { searching ? closedInResults : closed }
+
+    /// Whether the folder with this id is pinned, and what changes that; nil where folders can't be.
+    private func folderPin(_ id: String) -> (pinned: Bool, toggle: () -> Void)? {
+        Pins.key(folder: id).map { key in (model.pins.contains(key), { withAnimation { model.togglePin(key) } }) }
+    }
 
     private func toggle(_ folder: String) {
         // Results stay in sight in the folders of an opened one.
@@ -197,7 +202,7 @@ struct BranchList: View {
                 Button("Checkout") { model.checkout(b) }.disabled(b.isHead)
             }
             Button("New Branch from \(b.name)…") { newBranch(b.name) }
-            Button(model.pins.contains(Pins.key(b)) ? "Unpin" : "Pin") { withAnimation { model.togglePin(b) } }
+            Button(model.pins.contains(Pins.key(b)) ? "Unpin" : "Pin") { withAnimation { model.togglePin(Pins.key(b)) } }
             if !b.isHead {
                 Divider()
                 Button("Merge \(b.name) into \(model.branch)") { model.perform { try $0.merge(branch: b.name) } }
@@ -254,6 +259,8 @@ private struct RefRows<Ref, Content: View>: View {
     let rows: [RefRow<Ref>]
     /// Opens or closes the folder with the given id.
     let toggle: (String) -> Void
+    /// A folder's pin, for its context menu.
+    var pin: (String) -> (pinned: Bool, toggle: () -> Void)? = { _ in nil }
     /// Whether the history shows a ref's commits.
     var viewed: (Ref) -> Bool = { _ in false }
     /// Whether something is being dragged onto a ref.
@@ -306,6 +313,9 @@ private struct RefRows<Ref, Content: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(row.open ? Text("Expanded") : Text("Collapsed"))
+        .contextMenu {
+            if let pin = self.pin(row.id) { Button(pin.pinned ? "Unpin" : "Pin", action: pin.toggle) }
+        }
     }
 }
 

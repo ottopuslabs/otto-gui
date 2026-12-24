@@ -9,12 +9,14 @@ User-visible changes per version. The release workflow uses the matching section
 - Click a branch or a tag in the sidebar to see its history as a tree, without checking it out. A line above the history says whose commits these are and which branch is checked out, and leads back ([#64](https://github.com/ottopuslabs/otto-gui/issues/64))
 - Worktrees are listed at the top of the sidebar once there are several, each with the branch checked out in it. Click one to see its history, double-click it to go to its window, right-click it for Finder, its path and removing it
 - Checking out a branch that is open in another worktree says where it is and takes you there, instead of failing with git's message. Such branches carry the worktree icon in the sidebar. If the worktree's folder is gone, Otto offers to forget it and check the branch out here
+- Pin a folder of branches to the top of the sidebar, as you can a branch: right-click it and choose Pin
 
 ### Better
 
 - The worktree icon in the toolbar is a folder with a branch in it, and its menu names what each worktree has checked out
 - Checking out a branch is plain to see: its row and the toolbar say so while it runs and once it is done, the history goes to that branch, and the checked-out branch is labelled Current in the sidebar
 - Search always looks through the branch in view: the one you clicked, else the checked-out one, whatever the history is set to show. It says where it looked and how much it found, and searches all branches with one click. Results follow a checkout, a commit and a fetch ([#67](https://github.com/ottopuslabs/otto-gui/issues/67))
+- A branch in a folder is listed by the rest of its name: `feature/login` is `login` under `feature`, for local and remote branches, tags and pinned folders. The whole name shows on hover
 - Closing Local, Remote, Tags or a folder in the sidebar closes the folders inside it as well: opened again, it shows a short list instead of everything that was open before. A remote that is the only one stays open in Remote
 - A commit you go to from a search or a parent link is shown in the history however far down it is
 
