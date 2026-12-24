@@ -51,14 +51,6 @@ struct BranchList: View {
             (filter, closed) = ("", ClosedFolders.load(path))
         }
         .onChange(of: filters) { closedInResults = [] }
-        .confirmationDialog(dropTitle, isPresented: Binding(get: { drop != nil }, set: { if !$0 { drop = nil } })) {
-            if let (source, target) = drop {
-                Button("Merge \(source) into \(target)") { run(target) { try $0.merge(branch: source) } }
-                Button("Rebase \(target) onto \(source)") { run(target) { try $0.rebase(onto: source) } }
-            }
-        } message: {
-            Text(dropMessage)
-        }
         .onChange(of: Head(repo: model.path, loaded: !model.branches.isEmpty, name: model.branches.first(where: \.isHead)?.name)) { old, new in
             guard old.repo == new.repo, old.loaded, let name = new.name else { return }
             let hidden = closed.intersection(BranchTree.folders(of: name, pinned: model.pins))
@@ -151,60 +143,14 @@ struct BranchList: View {
     }
 
     private func row(_ b: BranchRow, _ label: String) -> some View {
-        BranchItem(model: model, b: b, label: label, newBranch: newBranch, drop: { drop = ($0, b.name) }) { inside in
-            dropTarget = inside ? b.name : (dropTarget == b.name ? nil : dropTarget)
-        }
-        .equatable()
-    }
-
-    private var dropTitle: String { drop.map { "\($0.source) → \($0.target)" } ?? "" }
-
-    private var dropMessage: String {
-        guard let drop, drop.target != model.branch else { return String(localized: "Both steps can be undone with ⌥⌘Z.") }
-        return model.rows.isEmpty
-            ? String(localized: "Otto switches to \(drop.target) first. Each step can be undone with ⌥⌘Z.")
-            : String(localized: "Otto switches to \(drop.target) first. You have uncommitted changes: git refuses to switch if they would be overwritten. Each step can be undone with ⌥⌘Z.")
-    }
-
-    /// Switches to `target` when it isn't checked out, then runs `work` (merge or rebase) there.
-    private func run(_ target: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
-        let needsSwitch = target != model.branch
-        if needsSwitch, let b = model.branches.first(where: { !$0.remote && $0.name == target }), model.holder(of: b) != nil {
-            drop = nil
-            return model.checkout(b) // says where it is
-        }
-        model.perform { repo in
-            if needsSwitch { try repo.checkout(name: target, remote: false) }
-            try work(repo)
-        }
-        drop = nil
-    }
-}
-
-/// A branch's row in the sidebar.
-private struct BranchItem: View, Equatable {
-    let model: RepoModel
-    let b: BranchRow
-    let label: String
-    let newBranch: (String?) -> Void
-    /// Something was dropped on it: the name of a branch or tag.
-    let drop: (String) -> Void
-    /// Something is dragged over it, or no more.
-    let targeted: (Bool) -> Void
-
-    /// The closures do the same for the same branch. Without this, opening a folder makes every row in sight
-    /// again, with its gestures and menu, on top of those that come in.
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.model === b.model && a.b == b.b && a.label == b.label }
-
-    var body: some View {
         let holder = model.holder(of: b)
         return Group {
             if b.isHead {
                 // The mark shrinks before the name does.
-                ViewThatFits(in: .horizontal) { line { Text("Current") }; line { Image(systemName: "checkmark") } }
+                ViewThatFits(in: .horizontal) { line(b, label) { Text("Current") }; line(b, label) { Image(systemName: "checkmark") } }
                     .accessibilityElement(children: .combine)
             } else {
-                line { EmptyView() }
+                line(b, label) { EmptyView() }
             }
         }
         .contentShape(Rectangle())
@@ -213,10 +159,18 @@ private struct BranchItem: View, Equatable {
         .draggable(b.name)
         .dropDestination(for: String.self) { names, _ in
             guard !b.remote, let source = names.first, source != b.name else { return false }
-            drop(source)
+            drop = (source, b.name)
             return true
         } isTargeted: { inside in
-            if !b.remote { targeted(inside) }
+            if !b.remote { dropTarget = inside ? b.name : (dropTarget == b.name ? nil : dropTarget) }
+        }
+        .confirmationDialog(dropTitle, isPresented: Binding(get: { drop?.target == b.name }, set: { if !$0 { drop = nil } })) {
+            if let (source, target) = drop {
+                Button("Merge \(source) into \(target)") { run(target) { try $0.merge(branch: source) } }
+                Button("Rebase \(target) onto \(source)") { run(target) { try $0.rebase(onto: source) } }
+            }
+        } message: {
+            Text(dropMessage)
         }
         .contextMenu {
             if let holder {
@@ -234,9 +188,9 @@ private struct BranchItem: View, Equatable {
             if !b.remote {
                 Divider()
                 Button("Rename…") { model.renaming = b }
-                Button("Delete", role: .destructive) { delete(force: false) }
+                Button("Delete", role: .destructive) { delete(b, force: false) }
                     .disabled(b.isHead)
-                Button("Force Delete (unmerged)", role: .destructive) { delete(force: true) }
+                Button("Force Delete (unmerged)", role: .destructive) { delete(b, force: true) }
                     .disabled(b.isHead)
             } else if let remote = b.remoteName {
                 Divider()
@@ -248,7 +202,7 @@ private struct BranchItem: View, Equatable {
 
     /// A branch's name and state. `mark` is on the checked-out one: a row with a grey background is only in
     /// view, this one is where commits go.
-    private func line(@ViewBuilder mark: () -> some View) -> some View {
+    private func line(_ b: BranchRow, _ label: String, @ViewBuilder mark: () -> some View) -> some View {
         HStack {
             Label {
                 Text(label).fontWeight(b.isHead ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
@@ -284,9 +238,32 @@ private struct BranchItem: View, Equatable {
     }
 
     /// Asks first when there is one on the remote to delete along with it.
-    private func delete(force: Bool) {
+    private func delete(_ b: BranchRow, force: Bool) {
         if model.published(b) != nil { model.deleting = (b, force) }
         else { model.perform { try $0.deleteBranch(name: b.name, force: force) } }
+    }
+
+    private var dropTitle: String { drop.map { "\($0.source) → \($0.target)" } ?? "" }
+
+    private var dropMessage: String {
+        guard let drop, drop.target != model.branch else { return String(localized: "Both steps can be undone with ⌥⌘Z.") }
+        return model.rows.isEmpty
+            ? String(localized: "Otto switches to \(drop.target) first. Each step can be undone with ⌥⌘Z.")
+            : String(localized: "Otto switches to \(drop.target) first. You have uncommitted changes: git refuses to switch if they would be overwritten. Each step can be undone with ⌥⌘Z.")
+    }
+
+    /// Switches to `target` when it isn't checked out, then runs `work` (merge or rebase) there.
+    private func run(_ target: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
+        let needsSwitch = target != model.branch
+        if needsSwitch, let b = model.branches.first(where: { !$0.remote && $0.name == target }), model.holder(of: b) != nil {
+            drop = nil
+            return model.checkout(b) // says where it is
+        }
+        model.perform { repo in
+            if needsSwitch { try repo.checkout(name: target, remote: false) }
+            try work(repo)
+        }
+        drop = nil
     }
 }
 
