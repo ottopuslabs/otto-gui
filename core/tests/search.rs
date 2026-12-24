@@ -132,28 +132,34 @@ fn limit_and_order_hold_across_batches() {
     fs::remove_dir_all(&tmp).unwrap();
 }
 
+/// Has `disturb` run over and over beside a search until it ends one. The search may be through before, on a busy
+/// machine: then it has everything, never a part.
+fn ends_a_search(all: impl Fn() -> usize + Sync, disturb: impl Fn()) {
+    for _ in 0..20 {
+        let found = thread::scope(|s| {
+            let search = s.spawn(&all);
+            while !search.is_finished() {
+                disturb();
+                thread::sleep(Duration::from_micros(200));
+            }
+            search.join().unwrap()
+        });
+        if found == 0 {
+            return;
+        }
+        assert_eq!(found, MANY, "a stale search returns nothing, not a partial list");
+    }
+    panic!("no search was ended");
+}
+
 #[test]
 fn a_cancelled_search_stops_and_the_next_one_runs() {
     let (tmp, repo) = many("search-cancel");
     let all = || repo.search_commits("c".into(), LogScope::All, 100_000).unwrap().len();
     assert_eq!(all(), MANY);
-    thread::scope(|s| {
-        let search = s.spawn(all);
-        while !search.is_finished() {
-            repo.cancel_search();
-            thread::sleep(Duration::from_micros(200));
-        }
-        assert_eq!(search.join().unwrap(), 0, "a stale search returns nothing, not a partial list");
-    });
+    ends_a_search(all, || repo.cancel_search());
     assert_eq!(all(), MANY, "cancelling only ends the search that is running");
     // A newer search ends an older one just the same.
-    thread::scope(|s| {
-        let older = s.spawn(all);
-        while !older.is_finished() {
-            assert!(repo.search_commits("nothing".into(), LogScope::All, 10).unwrap().is_empty());
-            thread::sleep(Duration::from_micros(200));
-        }
-        assert_eq!(older.join().unwrap(), 0);
-    });
+    ends_a_search(all, || assert!(repo.search_commits("nothing".into(), LogScope::All, 10).unwrap().is_empty()));
     fs::remove_dir_all(&tmp).unwrap();
 }

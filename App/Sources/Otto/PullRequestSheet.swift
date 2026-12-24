@@ -24,6 +24,8 @@ struct PullRequestSheet: View {
     @State private var source = HistorySelection.uncommitted
     /// Comments are headed Otto Agent and the commit names it, or nothing says so.
     @AppStorage("signAsOttoAgent") private var signed = true
+    /// Opened as a draft.
+    @State private var unfinished = false
     @State private var stop = StopSignal()
     @State private var stopping = false
     /// An agent is writing title and description; what they were before it did.
@@ -48,6 +50,8 @@ struct PullRequestSheet: View {
     private var branchName: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? Self.slug(title) : name.trimmingCharacters(in: .whitespaces) }
     /// Pushing to the branch updates the pull request it has.
     private var existing: PullRequest? { newBranch ? nil : setup?.existing }
+    /// The page in the browser has its own button for it, except that GitLab goes by the title.
+    private var canBeDraft: Bool { existing == nil && (setup?.ready == true || setup?.forge == .gitLab) }
     private var files: [String] { submitted ?? Set(model.rows.map(\.path)).sorted() }
     private var chosen: [String] { files.filter(picked.contains) }
 
@@ -188,6 +192,11 @@ struct PullRequestSheet: View {
                 }
             } else {
                 texts
+            }
+            if canBeDraft {
+                Section { Toggle("Open as Draft", isOn: $unfinished) } footer: {
+                    Text("Nobody is asked for a review until you mark it as ready on the site.").foregroundStyle(.secondary)
+                }
             }
             if !files.isEmpty {
                 Section {
@@ -415,7 +424,8 @@ struct PullRequestSheet: View {
             if case let .commit(id) = source { pick = id }
         }
         return PullRequestDraft(place: newBranch ? .newBranch(name: branchName, fromBase: fromBase) : .current,
-                                base: existing?.base ?? base, title: title, body: text, paths: paths, pick: pick, signed: signed)
+                                base: existing?.base ?? base, title: title, body: text, paths: paths, pick: pick, signed: signed,
+                                unfinished: canBeDraft && unfinished)
     }
 
     private func write() {
