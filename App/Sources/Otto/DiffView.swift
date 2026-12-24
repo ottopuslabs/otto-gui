@@ -679,6 +679,9 @@ final class DiffLineView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// The mouse is the row's: what it is made of takes no clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
     private func redraw() {
         first.needsDisplay = true
         second.needsDisplay = true
