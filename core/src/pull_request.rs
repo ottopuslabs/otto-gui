@@ -69,6 +69,8 @@ pub struct PullRequestDraft {
     pub pick: Option<String>,
     /// Names Otto Agent as co-author of the commit made of `paths`.
     pub signed: bool,
+    /// Opens it as a draft: nobody is asked for a review yet.
+    pub unfinished: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -219,6 +221,7 @@ fn open(repo: &RepoHandle, tools: &Tools, draft: &PullRequestDraft, stop: &StopS
     })?;
     let Pushed { branch, head, created, said } = pushed.unwrap();
     let title = Some(draft.title.trim()).filter(|t| !t.is_empty()).unwrap_or(&branch);
+    let title = &site.titled(title, draft.unfinished);
     if stop.stopped() {
         return Ok(PullRequestOutcome::Stopped { remote: site.remote, branch, head, created });
     }
@@ -227,7 +230,7 @@ fn open(repo: &RepoHandle, tools: &Tools, draft: &PullRequestDraft, stop: &StopS
         return Ok(PullRequestOutcome::OnPage { branch, url });
     }
     let opened = match site.open_for(&branch, &head) {
-        Ok(None) => site.create(&branch, &draft.base, &head, title, &draft.body),
+        Ok(None) => site.create(&branch, &draft.base, &head, title, &draft.body, draft.unfinished),
         Ok(Some(there)) => Ok(there),
         Err(e) => Err(e),
     };
@@ -484,7 +487,7 @@ esac
         }
 
         fn draft(&self, place: PullRequestPlace, paths: &[&str]) -> PullRequestDraft {
-            PullRequestDraft { place, base: "main".into(), title: "Better a".into(), body: "Why".into(), paths: paths.iter().map(|p| p.to_string()).collect(), pick: None, signed: false }
+            PullRequestDraft { place, base: "main".into(), title: "Better a".into(), body: "Why".into(), paths: paths.iter().map(|p| p.to_string()).collect(), pick: None, signed: false, unfinished: false }
         }
 
         fn review(&self, n: u32) -> Value {
@@ -846,6 +849,24 @@ esac
         w.write("a.txt", "two\n");
         w.open(&w.draft(PullRequestPlace::Current, &["a.txt"])).unwrap();
         assert_eq!(w.git(&["log", "-1", "--format=%B"]), "Better a");
+    }
+
+    #[test]
+    fn a_draft_is_opened_as_one() {
+        for (name, url, title, flag) in [
+            ("draft-github", "git@github.com:you/shop.git", "Better a", json!(true)),
+            ("draft-gitlab", "git@gitlab.com:group/sub/shop.git", "Draft: Better a", Value::Null),
+        ] {
+            let w = World::at(name, url);
+            w.write("a.txt", "one\n");
+            let mut draft = w.draft(new("better"), &["a.txt"]);
+            draft.unfinished = true;
+            w.open(&draft).unwrap();
+            assert_eq!((&w.read("made")["title"], &w.read("made")["draft"]), (&json!(title), &flag));
+            assert_eq!(w.git(&["log", "-1", "--format=%s"]), "Better a", "the commit isn't one");
+        }
+        let site = Site::of(&World::at("draft-title", "git@gitlab.com:group/sub/shop.git").work, &Tools { gh: None, glab: None }).unwrap();
+        assert_eq!([site.titled("draft: é", true), site.titled("é", true), site.titled("é", false)], ["draft: é", "Draft: é", "é"]);
     }
 
     #[test]

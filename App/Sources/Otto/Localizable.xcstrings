@@ -7178,6 +7178,26 @@
           }
         }
       }
+    },
+    "Open as Draft": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taslak Olarak Aç"
+          }
+        }
+      }
+    },
+    "Nobody is asked for a review until you mark it as ready on the site.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitede hazır olarak işaretleyene kadar kimseden inceleme istenmez."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

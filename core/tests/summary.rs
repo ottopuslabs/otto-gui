@@ -97,7 +97,7 @@ fn a_pull_requests_text_is_about_what_goes_into_it() {
     fs::write(tmp.join(".github/pull_request_template.md"), "## Why\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     let write = |place, paths: &[&str], pick| {
-        let draft = PullRequestDraft { place, base: "main".into(), title: "".into(), body: "".into(), paths: paths.iter().map(|p| p.to_string()).collect(), pick, signed: false };
+        let draft = PullRequestDraft { place, base: "main".into(), title: "".into(), body: "".into(), paths: paths.iter().map(|p| p.to_string()).collect(), pick, signed: false, unfinished: false };
         let agent = writer(&tmp, "pr-text", r###"{"title":"Add b\nx","body":"## Why\nBecause"}"###);
         let text = repo.write_pull_request(draft, "origin".into(), agent, Default::default());
         (text, sent(&tmp).unwrap_or_default())

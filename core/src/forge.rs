@@ -231,10 +231,16 @@ impl Site {
         Ok(list.as_array().into_iter().flatten().find(ours).and_then(|v| self.pull_request(v, branch, head)))
     }
 
-    pub fn create(&self, branch: &str, base: &str, head: &str, title: &str, body: &str) -> Result<PullRequest, CoreError> {
+    /// GitLab knows a draft by its title.
+    pub fn titled(&self, title: &str, draft: bool) -> String {
+        let marked = title.get(..6).is_some_and(|t| t.eq_ignore_ascii_case("draft:"));
+        if draft && self.forge == Forge::GitLab && !marked { format!("Draft: {title}") } else { title.into() }
+    }
+
+    pub fn create(&self, branch: &str, base: &str, head: &str, title: &str, body: &str, draft: bool) -> Result<PullRequest, CoreError> {
         let made = match self.forge {
             Forge::GitLab => self.api("POST", "/merge_requests", Some(json!({ "source_branch": branch, "target_branch": base, "title": title, "description": body })))?,
-            _ => self.api("POST", "/pulls", Some(json!({ "head": branch, "base": base, "title": title, "body": body })))?,
+            _ => self.api("POST", "/pulls", Some(json!({ "head": branch, "base": base, "title": title, "body": body, "draft": draft })))?,
         };
         self.pull_request(&made, branch, head).ok_or_else(|| CoreError::Git { msg: made.to_string() })
     }
