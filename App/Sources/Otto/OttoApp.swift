@@ -202,6 +202,10 @@ final class RepoModel {
     var picking = false
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
+    /// The sheet with all worktrees is open, those with these paths selected.
+    var managingWorktrees: Set<String>?
+    /// What to do once that sheet is gone.
+    @ObservationIgnored var afterWorktrees: (@MainActor () -> Void)?
     /// The open repository's folder; empty before one is open.
     private(set) var path = ""
     /// Commit messages not committed yet, per repository: kept while looking at commits or other repositories.
@@ -327,7 +331,7 @@ final class RepoModel {
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (marked, lostTests) = ([], [])
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
-        (undoLabel, checkpoints, operation, worktrees, elsewhere) = (nil, [], nil, [], nil)
+        (undoLabel, checkpoints, operation, worktrees, elsewhere, managingWorktrees) = (nil, [], nil, [], nil, nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         reviews.values.forEach { $0.stop.stop() }
@@ -574,13 +578,14 @@ final class RepoModel {
     /// Switches to a branch: its row and the toolbar say so while it runs, and the toolbar once it is done.
     /// The history then shows that branch from the top, its working tree selected. One that another
     /// worktree has checked out can't be here as well: asks what to do.
-    func checkout(_ b: BranchRow) {
+    func checkout(_ b: BranchRow, then: (@MainActor () -> Void)? = nil) {
         guard !b.isHead, busy == nil, repo != nil else { return }
         if let worktree = holder(of: b) { elsewhere = Elsewhere(branch: b, worktree: worktree); return }
         let name = b.remoteName.map { String(b.name.dropFirst($0.count + 1)) } ?? b.name // the local branch it becomes
         switching = ViewedRef(b)
         sync("Switching to \(name)…", done: "Switched to \(name)", { try $0.checkout(name: b.name, remote: b.remote) }, then: { [self] in
             (viewed, history) = (nil, .uncommitted)
+            then?()
         })
     }
 
@@ -1022,6 +1027,10 @@ struct RepoView: View {
         .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
         .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
+            model.afterWorktrees?()
+            model.afterWorktrees = nil
+        }) { WorktreesSheet(model: model, picked: model.managingWorktrees ?? []) }
         .modifier(DeleteBranchDialog(model: model))
         .modifier(ElsewhereDialog(model: model))
         .focusedSceneValue(\.repoModel, model)

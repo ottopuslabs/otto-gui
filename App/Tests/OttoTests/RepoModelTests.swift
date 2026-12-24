@@ -454,6 +454,58 @@ import Testing
         #expect(model.elsewhere == nil)
     }
 
+    /// Worktrees are brought in together, one that fails apart, and closed; what is lost is asked about first.
+    @Test func worktreesAreBroughtInAndClosed() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "base.txt")
+        let paths = ["one", "two", "three"].map { folder.url.appending(path: $0).path }
+        for (i, path) in paths.enumerated() {
+            a.git("worktree", "add", "-q", "-b", "agent/\(i + 1)", path)
+            Repo(path: path).write("new\(i + 1).txt")
+        }
+        Repo(path: paths[0]).write("notes.txt")
+        a.git("config", "user.name", "t")
+        a.git("config", "user.email", "t@example.com")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.worktrees.count == 4 })
+        let desk = WorktreeDesk(model)
+        desk.read()
+        #expect(await until { desk.states.count == 3 && desk.loaded })
+        let all = desk.worktrees
+        #expect(all.map(\.name) == ["one", "two", "three"])
+        let (one, two, three) = (all[0], all[1], all[2])
+        #expect(desk.chosen(one) == ["new1.txt", "notes.txt"])
+        #expect(!desk.canBringIn(all) && desk.canClose(all), "they need messages")
+        for w in all { desk.drafts[w.path]?.message = "work of \(w.name)" }
+        #expect(desk.canBringIn(all))
+
+        // A file left out would be lost: nothing happens before a yes.
+        desk.drafts[one.path]?.left = ["notes.txt"]
+        desk.ask([one], bringIn: true)
+        #expect(desk.asking?.discards == true && desk.asking?.warning?.contains("notes.txt") == true && desk.working == nil)
+        desk.asking = nil
+        desk.drafts[one.path]?.left = []
+
+        // The third changed meanwhile: it stays, and is read again.
+        Repo(path: three.path).write("later.txt")
+        desk.ask(all, bringIn: true)
+        #expect(desk.asking == nil && desk.working != nil)
+        #expect(await until { desk.working == nil && model.worktrees.count == 2 && desk.states[three.path]?.files.count == 2 })
+        #expect(desk.isClosed(one) && desk.isClosed(two) && !desk.isClosed(three))
+        #expect(desk.problems[three.path] != nil && desk.problems.count == 1)
+        #expect(desk.results[one.path]?.branch == "agent/1" && desk.results[one.path]?.committed == true)
+        #expect(desk.worktrees.map(\.path).sorted() == paths.sorted(), "closed ones stay in the list")
+        #expect(model.branches.contains { $0.name == "agent/1" } && model.branch == "main")
+
+        // Undone, it is an open one again.
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.worktrees.count == 3 })
+        desk.read()
+        #expect(await until { desk.states.count == 2 })
+        #expect(!desk.isClosed(two) && desk.chosen(two) == ["new2.txt"])
+    }
+
     /// A commit from a search or a parent link is in the list even when it is far below what was loaded.
     @Test func aCommitFarDownIsReached() async throws {
         let folder = Folder()

@@ -3222,16 +3222,6 @@
         }
       }
     },
-    "Force Remove (discards its changes)": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zorla Kaldır (değişikliklerini atar)"
-          }
-        }
-      }
-    },
     "From": {
       "localizations": {
         "tr": {
@@ -7429,6 +7419,771 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ başka bir worktree’de checkout’ta: %2$@"
+          }
+        }
+      }
+    },
+    "A merge or rebase is under way there. Finish or abort it first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orada bir merge ya da rebase sürüyor. Önce onu bitir ya da iptal et."
+          }
+        }
+      }
+    },
+    "Bring In as Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch Olarak Al"
+          }
+        }
+      }
+    },
+    "Bring In as Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch Olarak Al"
+          }
+        }
+      }
+    },
+    "Bring In or Close…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçeri Al ya da Kapat…"
+          }
+        }
+      }
+    },
+    "Manage Worktrees…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree’leri Yönet…"
+          }
+        }
+      }
+    },
+    "Brought in: the main project has it as %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alındı: ana projede %@ olarak duruyor"
+          }
+        }
+      }
+    },
+    "Can't be read": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okunamıyor"
+          }
+        }
+      }
+    },
+    "Changes that are not committed go with it:": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit edilmemiş şu değişiklikler de gider:"
+          }
+        }
+      }
+    },
+    "Checks the branch out first": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce branch’i checkout eder"
+          }
+        }
+      }
+    },
+    "Choose a worktree": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir worktree seç"
+          }
+        }
+      }
+    },
+    "Choose several to bring them in or close them together.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birlikte almak ya da kapatmak için birkaçını seç."
+          }
+        }
+      }
+    },
+    "Close Worktree": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree’yi Kapat"
+          }
+        }
+      }
+    },
+    "Close Worktrees": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree’leri Kapat"
+          }
+        }
+      }
+    },
+    "Close and Discard": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapat ve At"
+          }
+        }
+      }
+    },
+    "Close the worktree %@?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ worktree’si kapatılsın mı?"
+          }
+        }
+      }
+    },
+    "Close the worktree afterwards": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonra worktree’yi kapat"
+          }
+        }
+      }
+    },
+    "Close the worktrees afterwards": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonra worktree’leri kapat"
+          }
+        }
+      }
+    },
+    "Closed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapatıldı"
+          }
+        }
+      }
+    },
+    "Commit the chosen files on the worktree's branch, which the main project then has too (⌘↩)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçili dosyaları worktree’nin branch’ine commit et; branch ana projede de olur (⌘↩)"
+          }
+        }
+      }
+    },
+    "Commit them on a branch to keep them. ⌥⌘Z brings a closed worktree back with its changes.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalmalarını istersen onları bir branch’e commit et. ⌥⌘Z kapatılan worktree’yi değişiklikleriyle geri getirir."
+          }
+        }
+      }
+    },
+    "Committed, not in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit edilmiş, %@ içinde yok"
+          }
+        }
+      }
+    },
+    "Each keeps its own branch and gets its own commit. One that fails doesn't stop the others.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her biri kendi branch’inde kalır ve kendi commit’ini alır. Biri başarısız olursa ötekiler durmaz."
+          }
+        }
+      }
+    },
+    "Failed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başarısız"
+          }
+        }
+      }
+    },
+    "Files git ignores go with the folder, and undo can't bring them back:": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git’in yok saydığı şu dosyalar klasörle birlikte gider, geri alma da onları getiremez:"
+          }
+        }
+      }
+    },
+    "Git still lists the worktree at %@. Closing it makes git forget it; its branch stays.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git %@ konumundaki worktree’yi hâlâ listeliyor. Kapatınca unutur; branch’i kalır."
+          }
+        }
+      }
+    },
+    "Have an agent write the commit message from the chosen files": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit mesajını seçili dosyalara bakarak bir agent yazsın"
+          }
+        }
+      }
+    },
+    "Ignored by git, goes with the folder: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git’in yok saydığı, klasörle birlikte giden: %@"
+          }
+        }
+      }
+    },
+    "It is locked.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kilitli."
+          }
+        }
+      }
+    },
+    "It is locked: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kilitli: %@"
+          }
+        }
+      }
+    },
+    "It is on no branch: give its work a branch name": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir branch’te değil: işine bir branch adı ver"
+          }
+        }
+      }
+    },
+    "Its branch %@ is still here.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’i duruyor."
+          }
+        }
+      }
+    },
+    "Its changes are committed on %@, in the main project.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri ana projede, %@ branch’inde commit’li."
+          }
+        }
+      }
+    },
+    "Its folder is gone": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasörü yok"
+          }
+        }
+      }
+    },
+    "Locked": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kilitli"
+          }
+        }
+      }
+    },
+    "Locked: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kilitli: %@"
+          }
+        }
+      }
+    },
+    "New Worktree… in the toolbar's Worktrees menu adds one.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç çubuğundaki Worktree’ler menüsünden Yeni Worktree… ile eklenir."
+          }
+        }
+      }
+    },
+    "New branch, e.g. agent/fix-login": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni branch, örneğin agent/fix-login"
+          }
+        }
+      }
+    },
+    "No other worktrees": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka worktree yok"
+          }
+        }
+      }
+    },
+    "No uncommitted changes, and %@ has all of its commits.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit edilmemiş değişiklik yok; commit’lerinin hepsi %@ içinde var."
+          }
+        }
+      }
+    },
+    "Not in %@ yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz %@ içinde değil"
+          }
+        }
+      }
+    },
+    "Nothing new in it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçinde yeni bir şey yok"
+          }
+        }
+      }
+    },
+    "Remove its folder once the commit is on the branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit branch’e girince klasörünü kaldır"
+          }
+        }
+      }
+    },
+    "Remove the folder; the branch stays": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasörü kaldır; branch kalır"
+          }
+        }
+      }
+    },
+    "The worktree is closed": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree kapatıldı"
+          }
+        }
+      }
+    },
+    "This window": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu pencere"
+          }
+        }
+      }
+    },
+    "This window shows it. Close it from another worktree's window.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu pencerede açık. Başka bir worktree’nin penceresinden kapatabilirsin."
+          }
+        }
+      }
+    },
+    "Working on %@…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde çalışılıyor…"
+          }
+        }
+      }
+    },
+    "Write a commit message first": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce bir commit mesajı yaz"
+          }
+        }
+      }
+    },
+    "%@ (type another name for a new branch)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (yeni branch için başka bir ad yaz)"
+          }
+        }
+      }
+    },
+    "%lld of %lld files": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld dosyadan %1$lld tanesi"
+          }
+        }
+      }
+    },
+    "nothing new": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yeni bir şey yok"
+          }
+        }
+      }
+    },
+    "⌥⌘Z brings it back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥⌘Z geri getirir."
+          }
+        }
+      }
+    },
+    "%lld commits": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commits"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld uncommitted": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uncommitted"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uncommitted"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld değişiklik"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld değişiklik"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld commits that are on no branch go with it.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit that is on no branch goes with it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commits that are on no branch go with it."
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hiçbir branch’te olmayan %lld commit de gider."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hiçbir branch’te olmayan %lld commit de gider."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Close %lld worktrees?": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Close %lld worktree?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Close %lld worktrees?"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld worktree kapatılsın mı?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld worktree kapatılsın mı?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "core.worktree_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A merge or rebase is under way in %@. Finish or abort it there first."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde bir merge ya da rebase sürüyor. Önce orada bitir ya da iptal et."
+          }
+        }
+      }
+    },
+    "core.worktree_locked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is locked"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kilitli"
+          }
+        }
+      }
+    },
+    "core.worktree_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed since it was shown. Look at it again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gösterildiğinden beri değişti. Yeniden bak."
+          }
+        }
+      }
+    },
+    "core.worktree_nameless": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is on no branch. Give its work a branch name."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bir branch’te değil. İşine bir branch adı ver."
+          }
+        }
+      }
+    },
+    "core.worktree_dirty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has work that would be lost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde kaybolacak iş var"
           }
         }
       }
