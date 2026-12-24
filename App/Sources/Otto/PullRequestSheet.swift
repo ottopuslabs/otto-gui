@@ -135,7 +135,8 @@ struct PullRequestSheet: View {
     private var ready: Bool {
         guard setup != nil, !working, writing == nil else { return false }
         if opened != nil { return true }
-        let titled = !title.trimmingCharacters(in: .whitespaces).isEmpty
+        // An open pull request keeps its title: only a commit needs one.
+        let titled = !title.trimmingCharacters(in: .whitespaces).isEmpty || (existing != nil && chosen.isEmpty)
         return titled && (newBranch ? !branchName.isEmpty : setup?.branch != nil && (existing != nil || setup?.branch != base))
     }
 
@@ -179,31 +180,14 @@ struct PullRequestSheet: View {
             if let hint = hint(setup) {
                 Section { Label(hint, systemImage: "safari").fixedSize(horizontal: false, vertical: true) }
             }
-            Section {
-                TextField("Title", text: $title).disabled(writing != nil)
-                if existing == nil {
-                    VStack(alignment: .leading) {
-                        Text("Description")
-                        TextEditor(text: $text).font(.body).frame(minHeight: 90).accessibilityLabel("Description").disabled(writing != nil)
+            if existing != nil {
+                if !chosen.isEmpty {
+                    Section { TextField("Commit Message", text: $title) } footer: {
+                        Text("The pull request keeps its title and description.").foregroundStyle(.secondary)
                     }
                 }
-                HStack {
-                    if let writing {
-                        ProgressView().controlSize(.small)
-                        Text("Writing…").foregroundStyle(.secondary)
-                        Button("Stop") { writing.stop(); self.writing = nil }
-                    } else {
-                        Button("Write with AI", systemImage: "sparkles") { write() }
-                            .disabled(model.aiBlocker != nil)
-                            .help(model.aiBlocker ?? String(localized: "Have an agent write title and description from what goes into the pull request"))
-                        if let replaced {
-                            Button("Undo") { (title, text, self.replaced) = (replaced.title, replaced.text, nil) }.help("Back to the texts from before")
-                        }
-                    }
-                }
-                .controlSize(.small)
-            } footer: {
-                if !chosen.isEmpty { Text("The title is also the message of the commit.").foregroundStyle(.secondary) }
+            } else {
+                texts
             }
             if !files.isEmpty {
                 Section {
@@ -235,6 +219,34 @@ struct PullRequestSheet: View {
         }
         .formStyle(.grouped)
         .disabled(working)
+    }
+
+    /// Title and description of a new pull request.
+    private var texts: some View {
+        Section {
+            TextField("Title", text: $title).disabled(writing != nil)
+            VStack(alignment: .leading) {
+                Text("Description")
+                TextEditor(text: $text).font(.body).frame(minHeight: 90).accessibilityLabel("Description").disabled(writing != nil)
+            }
+            HStack {
+                if let writing {
+                    ProgressView().controlSize(.small)
+                    Text("Writing…").foregroundStyle(.secondary)
+                    Button("Stop") { writing.stop(); self.writing = nil }
+                } else {
+                    Button("Write with AI", systemImage: "sparkles") { write() }
+                        .disabled(model.aiBlocker != nil)
+                        .help(model.aiBlocker ?? String(localized: "Have an agent write title and description from what goes into the pull request"))
+                    if let replaced {
+                        Button("Undo") { (title, text, self.replaced) = (replaced.title, replaced.text, nil) }.help("Back to the texts from before")
+                    }
+                }
+            }
+            .controlSize(.small)
+        } footer: {
+            if !chosen.isEmpty { Text("The title is also the message of the commit.").foregroundStyle(.secondary) }
+        }
     }
 
     /// Why the browser is needed, and how to do without it.
@@ -468,7 +480,13 @@ struct PullRequestSheet: View {
     static func slug(_ title: String) -> String {
         let latin = title.applyingTransform(StringTransform("Any-Latin; Latin-ASCII"), reverse: false) ?? title
         let words = latin.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
-        return String(words.joined(separator: "-").prefix(50)).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        // Whole words, unless the first one is too long already.
+        var out = String((words.first ?? "").prefix(50))
+        for word in words.dropFirst() {
+            guard out.count + 1 + word.count <= 50 else { break }
+            out += "-" + word
+        }
+        return out
     }
 }
 

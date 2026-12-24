@@ -207,7 +207,8 @@ fn publish(dir: &Path, git_dir: &Path, remote: &str, draft: &PullRequestDraft, s
 }
 
 fn open(repo: &RepoHandle, tools: &Tools, draft: &PullRequestDraft, stop: &StopSignal) -> Result<PullRequestOutcome, CoreError> {
-    if draft.title.trim().is_empty() {
+    // More commits for a branch that has a pull request need none.
+    if draft.title.trim().is_empty() && (draft.place != PullRequestPlace::Current || !draft.paths.is_empty()) {
         return Err(CoreError::coded("pr_untitled", &[], "Give the pull request a title"));
     }
     let site = Site::of(&repo.workdir_path()?, tools)?;
@@ -217,15 +218,16 @@ fn open(repo: &RepoHandle, tools: &Tools, draft: &PullRequestDraft, stop: &StopS
         Ok(vec![]) // it is on the remote, see push()
     })?;
     let Pushed { branch, head, created, said } = pushed.unwrap();
+    let title = Some(draft.title.trim()).filter(|t| !t.is_empty()).unwrap_or(&branch);
     if stop.stopped() {
         return Ok(PullRequestOutcome::Stopped { remote: site.remote, branch, head, created });
     }
     if !site.ready() {
-        let url = site.page(&branch, &draft.base, draft.title.trim(), &draft.body, &said);
+        let url = site.page(&branch, &draft.base, title, &draft.body, &said);
         return Ok(PullRequestOutcome::OnPage { branch, url });
     }
     let opened = match site.open_for(&branch, &head) {
-        Ok(None) => site.create(&branch, &draft.base, &head, draft.title.trim(), &draft.body),
+        Ok(None) => site.create(&branch, &draft.base, &head, title, &draft.body),
         Ok(Some(there)) => Ok(there),
         Err(e) => Err(e),
     };

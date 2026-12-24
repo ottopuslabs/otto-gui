@@ -73,7 +73,7 @@ fn uncommitted_changes_are_reviewed_and_nothing_changes() {
     ]);
     assert_eq!(r.comments[0].severity, Severity::High);
     let request = sent(&tmp);
-    for wanted in ["### File `a.txt`", "   20 + changed 20\n", "   30 - line 30\n", "### File `new.txt`", "    1 + fresh\n"] {
+    for wanted in ["### File `a.txt`", "   20 + changed 20\n", "   30 - line 30\n", "### File `new.txt`", "    1 + fresh\n", "only for the language:\ninit\n"] {
         assert!(request.contains(wanted), "{wanted:?} is not in:\n{request}");
     }
     assert_eq!(git_out(&tmp, &["status", "--porcelain"]), before);

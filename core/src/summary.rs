@@ -165,7 +165,7 @@ impl RepoHandle {
             },
             "required": ["title", "text", "points"]
         });
-        let answer = ai::ask_with_timeout(&agent, &format!("{SUMMARY}- Write in {language}.\n{}", m.text), &schema, TIMEOUT, &stop)?;
+        let answer = ai::ask_with_timeout(&agent, &format!("{SUMMARY}- Write title, text and points in {language}, whatever language the commits and the diff are in.\n{}", m.text), &schema, TIMEOUT, &stop)?;
         let title = text(&answer, "title").lines().next().unwrap_or("").to_string();
         if title.is_empty() {
             return Err(untitled());

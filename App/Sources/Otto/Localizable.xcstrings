@@ -1844,6 +1844,16 @@
         }
       }
     },
+    "Commit Message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit Mesajı"
+          }
+        }
+      }
+    },
     "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.": {
       "localizations": {
         "tr": {
@@ -5301,6 +5311,16 @@
         }
       }
     },
+    "Stop writing the message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesajı yazmayı durdur"
+          }
+        }
+      }
+    },
     "Stop; what isn't pushed yet is undone": {
       "localizations": {
         "tr": {
@@ -5577,6 +5597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull request açıldı ama öneriler yazılamadı: %@"
+          }
+        }
+      }
+    },
+    "The pull request keeps its title and description.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’in başlığı ve açıklaması değişmez."
           }
         }
       }

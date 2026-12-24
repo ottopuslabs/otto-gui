@@ -115,8 +115,12 @@ struct CommitBox: View {
     }
 
     @ViewBuilder private var suggestButton: some View {
-        if model.writing.contains(model.path) {
-            ProgressView().controlSize(.small).help("Writing a commit message…")
+        if model.writing[model.path] != nil {
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.small).help("Writing a commit message…")
+                Button("Stop", systemImage: "stop.circle") { model.stopWriting() }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Stop writing the message")
+            }
         } else {
             Menu {
                 ForEach(model.agents, id: \.name) { a in

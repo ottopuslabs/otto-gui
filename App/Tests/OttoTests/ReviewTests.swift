@@ -135,6 +135,23 @@ import Testing
         #expect(model.history == .uncommitted)
     }
 
+    @Test func writingACommitMessageCanBeStopped() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.write("b.txt"); a.git("add", "b.txt")
+        let model = RepoModel()
+        model.agents = [agent(folder, "exit 1")]
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.rows.count == 1 })
+        model.suggestMessage(with: agent(folder, "sleep 5"))
+        let first = model.writing[model.path]
+        model.stopWriting()
+        #expect(first?.stopped() == true && model.writing.isEmpty)
+        model.suggestMessage(with: agent(folder, #"echo '{"subject":"Add b","body":""}'"#))
+        #expect(await base.until { model.writing.isEmpty })
+        #expect(model.drafts[model.path]?.summary == "Add b" && model.alert == nil)
+    }
+
     @Test func theBranchsChangesFollowItsCommits() async {
         let folder = RepoModelTests.Folder()
         let a = folder.repo("a", file: "one.txt")
@@ -178,6 +195,8 @@ import Testing
         #expect(PullRequestSheet.slug("Fix the login (again)!") == "fix-the-login-again")
         #expect(PullRequestSheet.slug("Giriş ışığı: çöz") == "giris-isigi-coz")
         #expect(PullRequestSheet.slug("  ") == "")
+        #expect(PullRequestSheet.slug("Check stock against the quantity already in the warehouse") == "check-stock-against-the-quantity-already-in-the", "no half word")
+        #expect(PullRequestSheet.slug(String(repeating: "a", count: 80)).count == 50)
     }
 
     @Test func suggestionsAreCopiedAsMarkdown() {

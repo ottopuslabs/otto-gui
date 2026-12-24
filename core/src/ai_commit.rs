@@ -1,6 +1,6 @@
 //! AI commit message for the staged changes, in the repository's own style.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use serde_json::json;
 
@@ -8,6 +8,7 @@ use crate::{
     CoreError, RepoHandle,
     ai::{self, AgentKind},
     ops::git,
+    process::StopSignal,
 };
 
 /// Diff budget sent to the agent; larger diffs are cut (the stat still lists every file).
@@ -47,8 +48,8 @@ fn staged(dir: &Path, args: &[&str]) -> Result<String, CoreError> {
 
 #[uniffi::export]
 impl RepoHandle {
-    /// A commit message for what is staged, written by `agent`. Doesn't change anything.
-    pub fn suggest_commit_message(&self, agent: AgentKind) -> Result<String, CoreError> {
+    /// A commit message for what is staged, written by `agent` until `stop`. Doesn't change anything.
+    pub fn suggest_commit_message(&self, agent: AgentKind, stop: Arc<StopSignal>) -> Result<String, CoreError> {
         let dir = self.workdir_path()?;
         // Both names of a renamed file: the diff shows lines of the old one.
         let names = staged(&dir, &["--name-only", "--no-renames", "-z"])?;
@@ -59,7 +60,7 @@ impl RepoHandle {
         ai::guard(&dir, &paths)?;
         let recent = git(&dir, &["log", "-20", "--format=%s"], &[128]).unwrap_or_default();
         let p = prompt(&staged(&dir, &["--stat"])?, &staged(&dir, &[])?, &recent);
-        let answer = ai::ask(&agent, &p, &schema())?;
+        let answer = ai::ask_with_timeout(&agent, &p, &schema(), ai::TIMEOUT, &stop)?;
         let subject = answer["subject"].as_str().unwrap_or("").lines().next().unwrap_or("").trim().to_string();
         if subject.is_empty() {
             return Err(CoreError::coded("empty_subject", &[], "The agent returned an empty subject"));
