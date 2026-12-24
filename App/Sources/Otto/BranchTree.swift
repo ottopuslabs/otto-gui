@@ -105,6 +105,26 @@ struct BranchTree {
         return [id] + path(name).dropLast().map { id += $0 + "//"; return id }
     }
 
+    /// The closed folders after a click on `folder`: it opens or closes, and those in it close, at any depth,
+    /// so that it always opens as a short list. One that holds all there is around it (the only remote in
+    /// Remote) stays as it was: alone in the list it would only be another click.
+    static func toggled(_ folder: String, in input: Input) -> Set<String> {
+        var all = input
+        (all.filters, all.closed) = ([], [])
+        let tree = BranchTree(all)
+        func inside<Ref>(_ rows: [RefRow<Ref>]) -> [String] {
+            var around: [Int] = [] // the counts of the folders on the way down
+            return rows.compactMap { row in
+                guard row.ref == nil else { return nil }
+                around.removeLast(around.count - row.depth)
+                defer { around.append(row.count) }
+                return row.id != folder && row.id.hasPrefix(folder) && row.count != around.last ? row.id : nil
+            }
+        }
+        // Pinned has no folders.
+        return input.closed.union(inside(tree.local) + inside(tree.remote) + inside(tree.tags)).symmetricDifference([folder])
+    }
+
     private static func path(_ name: String) -> [String] { name.split(separator: "/").map(String.init) }
 }
 

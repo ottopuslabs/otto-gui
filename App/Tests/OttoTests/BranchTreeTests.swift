@@ -148,6 +148,37 @@ struct BranchTreeTests {
         #expect(Self.tree(["feature/ui/menu"], closed: [around[2]]).local.last?.id == around[2])
     }
 
+    static func toggled(_ folder: String, _ local: [String], remote: [BranchRow] = [], tags: [String] = [], closed: Set<String> = []) -> Set<String> {
+        BranchTree.toggled(folder, in: .init(branches: local.map { branch($0) } + remote, tags: tags.map { TagRow(name: $0, id: $0) }, closed: closed))
+    }
+
+    /// Local closed and opened again: the folders in it are closed, those elsewhere as they were.
+    @Test func aFolderOpensWithThoseInItClosed() {
+        let names = ["feature/login", "feature/ui/menu", "fix/a", "main"]
+        let shut = Self.toggled("heads//", names, tags: ["v/1", "x"])
+        #expect(shut == ["heads//", "heads//feature//", "heads//feature//ui//", "heads//fix//"])
+        let open = Self.toggled("heads//", names, tags: ["v/1", "x"], closed: shut)
+        #expect(Self.lines(Self.tree(names, closed: open).local) == ["▾ Local", "  ▸2 feature", "  ▸1 fix", "  main"])
+        // A folder in it too, and only what is in that one.
+        let feature = Self.toggled("heads//feature//", names, closed: open)
+        #expect(Self.lines(Self.tree(names, closed: feature).local) == ["▾ Local", "  ▾ feature", "    feature/login", "    ▸1 ui", "  ▸1 fix", "  main"])
+        // Closed with the folders in it still open, as saved by an older version or at first: the same.
+        #expect(Self.toggled("heads//", names, closed: ["heads//"]) == open)
+    }
+
+    /// The only remote is open in Remote; one of several is a folder like any other.
+    @Test func aFolderAloneInAnotherStaysOpen() {
+        let one = ["origin/feature/a", "origin/main"].map { Self.branch($0, remote: "origin") }
+        let opened = Self.toggled("remotes//", ["main"], remote: one, closed: ClosedFolders.initial)
+        #expect(opened == ["remotes//origin//feature//", "tags//"])
+        #expect(Self.lines(Self.tree([], remote: one, closed: opened).remote) == ["▾ Remote", "  ▾ origin", "    ▸1 feature", "    main"])
+        let two = one + [Self.branch("upstream/main", remote: "upstream")]
+        #expect(Self.lines(Self.tree([], remote: two, closed: Self.toggled("remotes//", [], remote: two, closed: ["remotes//"])).remote)
+            == ["▾ Remote", "  ▸2 origin", "  ▸1 upstream"])
+        // Closed by hand, it stays closed.
+        #expect(Self.toggled("remotes//", [], remote: one, closed: ["remotes//", "remotes//origin//"]).contains("remotes//origin//"))
+    }
+
     /// Matches are found in Local, Remote and Tags alike, with every node around them open.
     @Test func filtersByTheFullNameInAnyCase() {
         let names = ["feature/login", "feature/ui/Menu", "main"]

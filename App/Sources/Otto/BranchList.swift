@@ -119,8 +119,9 @@ struct BranchList: View {
     private var closedNow: Set<String> { searching ? closedInResults : closed }
 
     private func toggle(_ folder: String) {
-        let folders = closedNow.symmetricDifference([folder])
-        if searching { closedInResults = folders } else { remember(folders) }
+        // Results stay in sight in the folders of an opened one.
+        if searching { closedInResults.formSymmetricDifference([folder]) }
+        else { remember(BranchTree.toggled(folder, in: .init(branches: model.branches, tags: model.tags, closed: closed, pinned: model.pins))) }
     }
 
     /// A section's own state, except that the field here opens it as it does a folder.
