@@ -33,6 +33,17 @@ pub struct PullRequestNote {
     pub verdict: Option<Verdict>,
 }
 
+/// How well a thread's line is known in the changes here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum LinePlace {
+    /// `line` is its number here.
+    Exact,
+    /// `line` is its number in a commit that isn't here.
+    Near,
+    /// It was changed or deleted since; `line` is its number from then.
+    Gone,
+}
+
 /// The line a thread is about.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ThreadLine {
@@ -42,8 +53,7 @@ pub struct ThreadLine {
     pub removed: bool,
     /// The line's text when it was written, if it is known: the file may have changed since.
     pub code: Option<String>,
-    /// The line was changed or deleted since; `line` is its number from then.
-    pub outdated: bool,
+    pub place: LinePlace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -132,15 +142,20 @@ impl<'a> Lines<'a> {
         Some(u32::try_from(i64::from(n) + shift).ok())
     }
 
-    /// Brings a thread's line from commit `from` to the checked-out one. Lines the pull request removed stay as they are.
-    fn bring(&mut self, at: &mut ThreadLine, from: Option<&str>, head: &str) {
-        let Some((n, from)) = at.line.zip(from).filter(|(_, from)| !at.removed && is_id(from)) else { return };
-        match self.follow(from, head, &at.path, n) {
-            Some(Some(now)) => at.line = Some(now),
-            Some(None) => at.outdated = true,
+    /// Brings a thread's line from commit `from` to commit `to`, in which the file is called `path`.
+    fn bring(&mut self, at: &mut ThreadLine, from: Option<&str>, to: &str, path: &str) {
+        let Some((n, from)) = at.line.zip(from.filter(|f| is_id(f))) else { return };
+        match self.follow(from, to, path, n) {
+            Some(Some(now)) => (at.line, at.place) = (Some(now), LinePlace::Exact),
+            Some(None) => at.place = LinePlace::Gone,
             None => {} // its text has to do
         }
     }
+}
+
+/// The commit a branch started from when it was at `head`. None when git can't tell.
+fn start_of(dir: &Path, base: &str, head: &str) -> Option<String> {
+    git(dir, &["merge-base", base, head], &[]).ok().map(|s| s.trim().to_string())
 }
 
 fn is_id(rev: &str) -> bool {
@@ -152,7 +167,7 @@ fn on_github(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
     let (owner, name) = path.split_once('/').unwrap_or((path, ""));
     let answer = site.graphql(json!({ "query": QUERY, "variables": { "owner": owner, "name": name, "number": pr.number } }))?;
     let mut lines = Lines::new(dir);
-    let head = pr.head.as_str();
+    let (head, base) = (pr.head.as_str(), site.tracking(&pr.base));
     let pr = &answer["data"]["repository"]["pullRequest"];
     if pr.is_null() {
         return Err(CoreError::Git { msg: answer.to_string() });
@@ -188,10 +203,17 @@ fn on_github(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
             removed: t["diffSide"] == "LEFT",
             // The hunk ends at the line; the first character is its mark.
             code: line.and(first["diffHunk"].as_str()).and_then(|h| h.lines().last()).filter(|l| !l.starts_with("@@")).map(|l| l.chars().skip(1).collect()),
-            outdated: false,
+            place: LinePlace::Near,
         };
         // GitHub has no number for a line that is gone from the pull request, only the one from then.
-        lines.bring(&mut at, if t["line"].is_null() { &first["originalCommit"]["oid"] } else { &pr["headRefOid"] }.as_str(), head);
+        let then = if t["line"].is_null() { &first["originalCommit"]["oid"] } else { &pr["headRefOid"] }.as_str().filter(|c| is_id(c));
+        let path = at.path.clone();
+        if !at.removed {
+            lines.bring(&mut at, then, head, &path);
+        } else if let Some((then, now)) = then.and_then(|c| start_of(dir, &base, c)).zip(start_of(dir, &base, head)) {
+            // Counted in the commit the pull request started from.
+            lines.bring(&mut at, Some(&then), &now, &path);
+        }
         out.push(PullRequestThread {
             id: first["databaseId"].to_string(),
             at: Some(at),
@@ -210,6 +232,7 @@ fn on_gitlab(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
     // Files as they were when commented on, each read once.
     let mut files: HashMap<String, Option<String>> = HashMap::new();
     let mut lines = Lines::new(dir);
+    let start = start_of(dir, &site.tracking(&pr.base), &pr.head);
     for page in 1..=PAGES {
         let answer = site.api("GET", &format!("/merge_requests/{}/discussions?per_page=100&page={page}", pr.number), None)?;
         let list = answer.as_array().ok_or_else(|| CoreError::Git { msg: answer.to_string() })?;
@@ -227,8 +250,10 @@ fn on_gitlab(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
                     let file = files.entry(object).or_insert_with_key(|o| git(dir, &["cat-file", "blob", o], &[]).ok());
                     file.as_ref()?.lines().nth((n as usize).checked_sub(1)?).map(String::from)
                 });
-                let mut at = ThreadLine { path: text(&p["new_path"]), line, removed, code, outdated: false };
-                lines.bring(&mut at, rev.as_str(), &pr.head);
+                let mut at = ThreadLine { path: text(&p["new_path"]), line, removed, code, place: LinePlace::Near };
+                if let Some(to) = if removed { start.as_deref() } else { Some(pr.head.as_str()) } {
+                    lines.bring(&mut at, rev.as_str(), to, path.as_str().unwrap_or_default());
+                }
                 at
             });
             let resolvable = || notes.iter().filter(|n| n["resolvable"] == true);
@@ -302,10 +327,9 @@ pub(crate) fn comment(dir: &Path, site: &Site, pr: &PullRequest, base: &str, at:
     for branch in [&pr.base, &pr.branch] {
         fetch(dir, &site.remote, branch, &StopSignal::new())?;
     }
-    let on_remote = |branch: &str| format!("refs/remotes/{}/{branch}", site.remote);
     let here = head(dir)?;
-    let head = git(dir, &["rev-parse", &on_remote(&pr.branch)], &[])?.trim().to_string();
-    let from = git(dir, &["merge-base", &on_remote(&pr.base), &head], &[])?.trim().to_string();
+    let head = git(dir, &["rev-parse", &site.tracking(&pr.branch)], &[])?.trim().to_string();
+    let from = git(dir, &["merge-base", &site.tracking(&pr.base), &head], &[])?.trim().to_string();
     let gone = || CoreError::coded("line_not_in_pr", &[], "This line isn't in the pull request on the site. If you changed it since, push first.");
     let file = changes_between(dir, &from, &head)?.into_iter().find(|f| f.path == at.path).ok_or_else(gone)?;
     let diff = file_diff_between(dir, &from, &head, &file)?;
@@ -350,8 +374,12 @@ pub(crate) fn comment(dir: &Path, site: &Site, pr: &PullRequest, base: &str, at:
 }
 
 fn locate(diff: &FileDiff, at: &ThreadLine) -> Option<CommentPlace> {
-    let line = at.line.filter(|_| !at.outdated)?;
+    let line = at.line.filter(|_| at.place != LinePlace::Gone)?;
     let Some(code) = &at.code else { return review::place_number(diff, line, at.removed) };
+    if at.place == LinePlace::Exact {
+        // The same text elsewhere is another line, also when this one isn't in the diff.
+        return review::place_number(diff, line, at.removed).filter(|p| diff.hunks[p.hunk as usize].lines[p.line as usize].text == *code);
+    }
     let comment = ReviewComment {
         path: at.path.clone(),
         line,
@@ -366,8 +394,8 @@ fn locate(diff: &FileDiff, at: &ThreadLine) -> Option<CommentPlace> {
     review::place(diff, &comment)
 }
 
-/// Where each thread is in its file's diff: at the line with the text it was written about, or at its
-/// number when that text isn't known. None when it isn't there.
+/// Where each thread is in its file's diff: at its line, or at the nearest one with its text when the line's
+/// number here isn't known. None when it isn't there.
 #[uniffi::export]
 pub fn place_threads(diff: FileDiff, threads: Vec<PullRequestThread>) -> Vec<Option<CommentPlace>> {
     threads.iter().map(|t| locate(&diff, t.at.as_ref()?)).collect()

@@ -407,7 +407,10 @@ final class RepoModel {
             if branch != self.branch { // another branch has other changes
                 reviews = reviews.filter { if case .branch = $0.key { false } else { true } }
             }
-            if moved, case .branch = self.history { loadCommit(keeping: commitFile?.path) }
+            if moved, case .branch = self.history {
+                loadCommit(keeping: commitFile?.path)
+                if discussion != nil { loadDiscussion() } // a new commit moves the lines the threads are on
+            }
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.

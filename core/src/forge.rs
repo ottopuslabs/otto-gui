@@ -125,6 +125,11 @@ pub(crate) struct Site {
 }
 
 impl Site {
+    /// What is known here of a branch on the site.
+    pub fn tracking(&self, branch: &str) -> String {
+        format!("refs/remotes/{}/{branch}", self.remote)
+    }
+
     /// The site of the remote pull requests go to: "origin", or the only one.
     pub fn of(dir: &Path, tools: &Tools) -> Result<Self, CoreError> {
         let all = remotes(dir)?;

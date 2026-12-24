@@ -364,7 +364,7 @@ impl RepoHandle {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use crate::discussion::{self, ThreadLine, Verdict, place_threads};
+    use crate::discussion::{self, LinePlace, ThreadLine, Verdict, place_threads};
     use serde_json::{Value, json};
     use std::{fs, os::unix::fs::PermissionsExt, path::{Path, PathBuf}, thread, time::Duration};
 
@@ -739,7 +739,7 @@ esac
         lines.insert_str(0, "not pushed\n");
         w.write("a.txt", &lines);
         w.git(&["commit", "-q", "-am", "later"]);
-        let at = |line: u32, removed: bool, code: &str| ThreadLine { path: "a.txt".into(), line: Some(line), removed, code: Some(code.into()), outdated: false };
+        let at = |line: u32, removed: bool, code: &str| ThreadLine { path: "a.txt".into(), line: Some(line), removed, code: Some(code.into()), place: LinePlace::Exact };
         discussion::comment(&w.work, &site, &d.pull_request, "main", &at(6, false, "new 5"), "Why 5?").unwrap();
         assert_eq!(w.read("new-comment"), json!({ "body": "Why 5?", "commit_id": pushed, "path": "a.txt", "line": 5, "side": "RIGHT" }));
         discussion::comment(&w.work, &site, &d.pull_request, "main", &at(5, true, "line 5"), "Old").unwrap();
@@ -767,7 +767,7 @@ esac
         w.git(&["commit", "-q", "-am", "later"]);
         let site = Site::of(&w.work, &w.tools).unwrap();
         let pr = PullRequest { number: 4, url: "".into(), base: "main".into(), branch: "work".into(), head: w.git(&["rev-parse", "HEAD"]) };
-        let at = |line: u32, code: &str| ThreadLine { path: "b.txt".into(), line: Some(line), removed: false, code: Some(code.into()), outdated: false };
+        let at = |line: u32, code: &str| ThreadLine { path: "b.txt".into(), line: Some(line), removed: false, code: Some(code.into()), place: LinePlace::Exact };
         discussion::comment(&w.work, &site, &pr, "main", &at(26, "}"), "x").unwrap();
         assert_eq!(w.read("new-comment")["line"], json!(20));
         for (line, code) in [(3, "new"), (16, "} // end"), (26, "f19")] {
@@ -780,11 +780,30 @@ esac
             r#"{{"data":{{"repository":{{"pullRequest":{{"headRefOid":"{pushed}","reviewThreads":{{"nodes":[{},{},{}]}}}}}}}}}}"#,
             thread(1, "20"), thread(2, "null"), thread(3, "10"))).unwrap();
         let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
-        let lines: Vec<_> = d.threads.iter().map(|t| t.at.as_ref().map(|a| (a.line, a.outdated)).unwrap()).collect();
-        assert_eq!(lines, [(Some(26), false), (Some(26), false), (Some(10), true)]);
+        let lines: Vec<_> = d.threads.iter().map(|t| t.at.as_ref().map(|a| (a.line, a.place)).unwrap()).collect();
+        assert_eq!(lines, [(Some(26), LinePlace::Exact), (Some(26), LinePlace::Exact), (Some(10), LinePlace::Gone)]);
         let files = w.repo.branch_files("main".into()).unwrap();
         let diff = w.repo.branch_file_diff("main".into(), files[0].clone()).unwrap();
-        assert_eq!(place_threads(diff, d.threads).iter().map(|p| p.map(|p| p.line)).collect::<Vec<_>>(), [Some(25), Some(25), None]);
+        assert_eq!(place_threads(diff, d.threads.clone()).iter().map(|p| p.map(|p| p.line)).collect::<Vec<_>>(), [Some(25), Some(25), None]);
+        // Compared with what was pushed, line 26 isn't among the changes, but others with its text are.
+        w.git(&["branch", "-q", "near", &pushed]);
+        let files = w.repo.branch_files("near".into()).unwrap();
+        let diff = w.repo.branch_file_diff("near".into(), files[0].clone()).unwrap();
+        assert!(diff.hunks.iter().flat_map(|h| &h.lines).any(|l| l.text == "}" && l.new_line.is_some()));
+        assert_eq!(place_threads(diff, d.threads), [None; 3]);
+
+        // A removed line is counted in the commit the branch started from, which moves when the base is merged in.
+        w.git(&["switch", "-q", "main"]);
+        w.write("a.txt", &("top\n".repeat(2) + &(1..=9).map(|n| format!("line {n}\n")).collect::<String>()));
+        w.git(&["commit", "-q", "-am", "base"]);
+        w.git(&["push", "-q", "origin", "main"]);
+        w.git(&["switch", "-q", "work"]);
+        w.git(&["merge", "-q", "--no-edit", "main"]);
+        fs::write(w.dir.join("threads"), format!(
+            r#"{{"data":{{"repository":{{"pullRequest":{{"headRefOid":"{pushed}","reviewThreads":{{"nodes":[{}]}}}}}}}}}}"#,
+            thread(1, "5").replace("b.txt", "a.txt").replace("RIGHT", "LEFT").replace("+}", "-line 5"))).unwrap();
+        let at = discussion::read(&w.repo, &w.tools).unwrap().unwrap().threads[0].at.clone().unwrap();
+        assert_eq!((at.line, at.place), (Some(7), LinePlace::Exact));
     }
 
     #[test]
@@ -800,7 +819,7 @@ esac
             {{"id":"d3","notes":[{{"id":3,"system":false,"body":"Fine","author":{{"username":"bob"}},"created_at":"2026-01-03","resolvable":false}}]}}]"#)).unwrap();
         let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
         assert_eq!(d.threads.iter().map(|t| (t.id.as_str(), t.resolved)).collect::<Vec<_>>(), [("c2", true), ("d3", false)]);
-        assert_eq!(d.threads[0].at, Some(ThreadLine { path: "a.txt".into(), line: Some(3), removed: false, code: Some("line 3".into()), outdated: false }));
+        assert_eq!(d.threads[0].at, Some(ThreadLine { path: "a.txt".into(), line: Some(3), removed: false, code: Some("line 3".into()), place: LinePlace::Exact }));
         assert_eq!((d.threads[1].notes[0].url.as_str(), d.cut), ("https://gitlab.com/x/3#note_3", false));
         discussion::answer(&Site::of(&w.work, &w.tools).unwrap(), 3, Some("c2"), "Because").unwrap();
         assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "projects/group%2Fsub%2Fshop/merge_requests/3/discussions/c2/notes");
@@ -808,7 +827,7 @@ esac
         w.write("a.txt", &(1..=9).map(|n| if n == 5 { "new 5\n".into() } else { format!("line {n}\n") }).collect::<String>());
         w.git(&["commit", "-q", "-am", "change"]);
         w.git(&["push", "-q", "origin", "work"]);
-        let at = ThreadLine { path: "a.txt".into(), line: Some(4), removed: false, code: Some("line 4".into()), outdated: false };
+        let at = ThreadLine { path: "a.txt".into(), line: Some(4), removed: false, code: Some("line 4".into()), place: LinePlace::Exact };
         discussion::comment(&w.work, &Site::of(&w.work, &w.tools).unwrap(), &d.pull_request, "main", &at, "Here").unwrap();
         let sent = w.review(0);
         assert_eq!((&sent["body"], &sent["position"]["old_line"], &sent["position"]["new_line"]), (&json!("Here"), &json!(4), &json!(4)));
