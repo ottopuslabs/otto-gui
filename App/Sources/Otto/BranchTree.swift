@@ -22,8 +22,8 @@ struct RefRow<Ref>: Identifiable {
 extension RefRow {
     /// The rows for `refs` under a top node `title` (Local, Remote, Tags), without those inside a closed
     /// node; none at all without refs. Everything stays in the order it comes in, git's by name, with a
-    /// folder where its first branch was: `develop`, `feature ▸`, `main`. A ref's row reads `label`,
-    /// its full name: `release/0.3.0` inside `release` says what it is without the folders around.
+    /// folder where its first branch was: `develop`, `feature ▸`, `main`. In a folder a ref's row reads
+    /// the last step of its path, `login` in `feature`; right under the top node, `label`.
     /// `folder` names the folders right under the top node, by their step of the path.
     static func rows(_ refs: [Ref], in root: String, title: String, closed: Set<String>, path: (Ref) -> [String],
                      label: (Ref) -> String, folder: (String) -> String = { $0 }, isHead: (Ref) -> Bool = { _ in false }) -> [RefRow] {
@@ -36,7 +36,7 @@ extension RefRow {
             for (path, ref) in refs {
                 let name = path.first ?? ""
                 if path.count < 2 {
-                    rows.append(RefRow(id: parent + name, label: label(ref), depth: depth, ref: ref))
+                    rows.append(RefRow(id: parent + name, label: depth == 1 ? label(ref) : name, depth: depth, ref: ref))
                 } else if let inside = folders.removeValue(forKey: name) {
                     let id = parent + name + "//"
                     let open = !closed.contains(id)
