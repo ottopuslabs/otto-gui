@@ -539,9 +539,10 @@ extension View {
     /// The code: the one opaque surface in the window, so text never sits on blur.
     func paperSheet(_ radius: CGFloat = 14) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(Color(nsColor: .ottoPaper))
-            .clipShape(shape)
+        // The shadow is the sheet's, not the content's: that would be worked out again from every line of
+        // the diff on each frame of an animation.
+        return clipShape(shape)
             .overlay(shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.5)))
-            .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+            .background { shape.fill(Color(nsColor: .ottoPaper)).shadow(color: .black.opacity(0.16), radius: 12, y: 4) }
     }
 }

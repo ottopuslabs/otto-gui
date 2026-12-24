@@ -174,7 +174,7 @@ struct DiffTable: NSViewRepresentable {
         table.selectionHighlightStyle = .none // lines draw their own selection over the +/- tint
         table.allowsMultipleSelection = true
         table.allowsEmptySelection = true
-        table.backgroundColor = .ottoPaper
+        table.backgroundColor = .clear // the paper is behind it: painted here too, it would be filled again at every size
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         let column = NSTableColumn(identifier: .init("diff"))
         column.resizingMask = .autoresizingMask
@@ -185,6 +185,7 @@ struct DiffTable: NSViewRepresentable {
 
         let scroll = DiffScrollView()
         scroll.documentView = table
+        scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.onHorizontal = { [weak coordinator = context.coordinator] dx in coordinator?.shift(by: dx) }
