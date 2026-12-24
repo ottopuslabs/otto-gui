@@ -491,6 +491,8 @@ import Testing
         Repo(path: three.path).write("later.txt")
         desk.ask(all, bringIn: true)
         #expect(desk.asking == nil && desk.working != nil)
+        #expect(await until { desk.isClosed(one) })
+        #expect(model.undoLabel != nil, "its page offers undo at once")
         #expect(await until { desk.working == nil && model.worktrees.count == 2 && desk.states[three.path]?.files.count == 2 })
         #expect(desk.isClosed(one) && desk.isClosed(two) && !desk.isClosed(three))
         #expect(desk.problems[three.path] != nil && desk.problems.count == 1)

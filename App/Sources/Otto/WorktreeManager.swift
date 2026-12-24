@@ -173,9 +173,11 @@ struct WorktreeResult {
             for (w, plan) in order.jobs {
                 working = w
                 problems[w.path] = nil
-                let result = await Task.detached {
-                    Result { if let plan { try repo.bringInWorktree(plan: plan) } else { try repo.removeWorktree(path: w.path, force: false) } }
+                let (result, undo) = await Task.detached {
+                    let result = Result { if let plan { try repo.bringInWorktree(plan: plan) } else { try repo.removeWorktree(path: w.path, force: false) } }
+                    return (result, repo.undoLabel())
                 }.value
+                if model.isOpen(repo) { model.wrote(undo: undo) }
                 switch result {
                 case .success:
                     results[w.path] = WorktreeResult(worktree: w, branch: plan?.branch ?? w.branch, committed: plan?.paths.isEmpty == false,
@@ -485,9 +487,10 @@ private struct WorktreeDetail: View {
             }
             if !state.committed.isEmpty {
                 Section {
-                    ForEach(state.committed, id: \.path) { f in
+                    // Not by path: one that also has uncommitted changes would be the same row twice.
+                    ForEach(state.committed.map { (item: Item(path: $0.path, committed: true), file: $0) }, id: \.item) { item, f in
                         FileRow(path: f.path, oldPath: f.oldPath, kind: f.kind, added: f.added, removed: f.removed)
-                            .tag(Item(path: f.path, committed: true))
+                            .tag(item)
                     }
                 } header: {
                     Text("Committed, not in \(state.base)")
