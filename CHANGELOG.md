@@ -2,7 +2,7 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
-## Unreleased
+## 0.5.0
 
 ### New
 
