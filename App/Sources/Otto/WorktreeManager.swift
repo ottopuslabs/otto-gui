@@ -173,9 +173,11 @@ struct WorktreeResult {
             for (w, plan) in order.jobs {
                 working = w
                 problems[w.path] = nil
-                let result = await Task.detached {
-                    Result { if let plan { try repo.bringInWorktree(plan: plan) } else { try repo.removeWorktree(path: w.path, force: false) } }
+                let (result, undo) = await Task.detached {
+                    let result = Result { if let plan { try repo.bringInWorktree(plan: plan) } else { try repo.removeWorktree(path: w.path, force: false) } }
+                    return (result, repo.undoLabel())
                 }.value
+                if model.isOpen(repo) { model.undoLabel = undo } // the page that offers ⌥⌘Z is up before the refresh is through
                 switch result {
                 case .success:
                     results[w.path] = WorktreeResult(worktree: w, branch: plan?.branch ?? w.branch, committed: plan?.paths.isEmpty == false,

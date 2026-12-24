@@ -503,7 +503,7 @@ final class RepoModel {
                 let done = repo.undoLabel()
                 await MainActor.run {
                     success?()
-                    if self.isOpen(repo) { self.announce(done) }
+                    if self.isOpen(repo) { self.undoLabel = done; self.announce(done) } // ⌥⌘Z works before the refresh is through
                 }
             } catch { await MainActor.run { self.alert = error.message } }
             await MainActor.run { self.refresh() }
