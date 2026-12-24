@@ -108,6 +108,9 @@ struct AnimationBench {
             defaults.set(300.0, forKey: "historyHeight")
             let model = RepoModel()
             model.pinStore = UserDefaults(suiteName: "otto.bench")!
+            // The sidebar as in a repository seen for the first time, not as the last run left it.
+            model.pinStore.removeObject(forKey: "pinnedBranches")
+            defaults.removeObject(forKey: "closedFolders")
             let window = NSWindow(contentRect: CGRect(x: 60, y: 60, width: 1400, height: 880), styleMask: [.titled, .resizable, .closable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -164,6 +167,7 @@ struct AnimationBench {
                 NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
                 list.scrollRowToVisible(0)
                 try? await Task.sleep(for: .seconds(1))
+                print("ANIM | sidebar: \(list.numberOfRows) rows before the folders")
                 for (name, row) in [("Local", 1), ("a folder", 3)] {
                     await measure("\(name) in the sidebar closed and opened", in: window, seconds: 0.6) { _ in press(list, row: row) }
                 }
