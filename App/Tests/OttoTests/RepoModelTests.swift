@@ -575,7 +575,7 @@ import Testing
         model.open(a.path, remember: false)
         #expect(await until { model.rows.contains { $0.staged } })
         model.suggestMessage()
-        #expect(model.writing == [a.path])
+        #expect(Array(model.writing.keys) == [a.path])
         #expect(await until { model.writing.isEmpty })
         #expect(model.drafts[a.path]?.summary == "Add two" && model.drafts[a.path]?.details == "Because.")
         #expect(model.suggested == 1) // the commit box shows it
