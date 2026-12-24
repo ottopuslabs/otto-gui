@@ -5,6 +5,7 @@ import SwiftUI
 /// ⌘, — app-wide preferences. Per-repository ones live in the Repository menu (stored in the repo's git config).
 struct SettingsView: View {
     @AppStorage("preferredAgent") private var preferredAgent = "Claude"
+    @AppStorage(ReviewLanguage.key) private var reviewLanguage = ReviewLanguage.commits
     @AppStorage("maintenance") private var maintenance = true
     @AppStorage("autoHistory") private var autoHistory = true
     @AppStorage("windowLayout") private var layout = WindowLayout.stacked
@@ -21,6 +22,7 @@ struct SettingsView: View {
                         Text("Claude Code").tag("Claude")
                         Text("Codex").tag("Codex")
                     }
+                    ReviewLanguagePicker(language: $reviewLanguage)
                     LabeledContent("Installed") {
                         if let found {
                             Text(found.isEmpty ? String(localized: "none found") : found.map(\.name).joined(separator: ", "))

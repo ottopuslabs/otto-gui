@@ -5,6 +5,11 @@ import SwiftUI
 @main
 struct OttoApp: App {
     init() {
+        // Messages, comments and suggested code go out as typed: no curly quotes, no long dashes, no corrected names.
+        // The user's own text replacements stay.
+        for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticSpellingCorrectionEnabled"] {
+            UserDefaults.standard.set(false, forKey: key)
+        }
         // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
         // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
         setenv("PATH", "\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"):/opt/homebrew/bin:/usr/local/bin", 1)
@@ -163,7 +168,7 @@ final class RepoModel {
     var suggested = 0
     /// Repositories an agent is writing a commit message for. Here, not in the commit box: that view
     /// is recreated when the layout turns or a commit is looked at, and would lose the answer.
-    var writing: Set<String> = []
+    var writing: [String: StopSignal] = [:]
     /// Name of the running network operation, if any.
     var busy: String?
     /// The operation that just finished, shown briefly in the toolbar.
@@ -197,7 +202,15 @@ final class RepoModel {
     /// What changed since a checkpoint, by its id. Kept until closed, or another repository is opened.
     var summaries: [String: SummarySession] = [:]
     /// The suggestion the reader went to last.
-    var revealed: UUID?
+    var revealed: UUID? { didSet { if revealed != nil { revealedThread = nil } } }
+    /// What is written on the checked-out branch's pull request; see `shownDiscussion`.
+    var discussion: Discussion?
+    var discussing = false
+    var discussionProblem: String?
+    var showingDiscussion = false
+    @ObservationIgnored var discussionRead: Date?
+    /// The thread the reader went to from the window with all of them.
+    var revealedThread: String?
     var openingPullRequest = false
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
@@ -270,6 +283,8 @@ final class RepoModel {
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
         (reviews, revealed, openingPullRequest) = ([:], nil, false)
+        (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
+        (discussionRead, revealedThread) = (nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (refreshing, waiting, shown) = (false, nil, nil)
     }
@@ -392,7 +407,10 @@ final class RepoModel {
             if branch != self.branch { // another branch has other changes
                 reviews = reviews.filter { if case .branch = $0.key { false } else { true } }
             }
-            if moved, case .branch = self.history { loadCommit(keeping: commitFile?.path) }
+            if moved, case .branch = self.history {
+                loadCommit(keeping: commitFile?.path)
+                if discussion != nil { loadDiscussion() } // a new commit moves the lines the threads are on
+            }
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
@@ -745,14 +763,16 @@ final class RepoModel {
     /// repository's draft. Every way it can't says so in an alert.
     func suggestMessage(with agent: AgentKind? = nil) {
         let asked = path
-        guard let repo, !writing.contains(asked) else { return }
+        guard let repo, writing[asked] == nil else { return }
         if let why = aiBlocker { alert = why; return }
         guard let agent = agent ?? preferredAgent else { return }
-        writing.insert(asked)
+        let stop = StopSignal()
+        writing[asked] = stop
         Task.detached {
-            let result = Result { try repo.suggestCommitMessage(agent: agent) }
+            let result = Result { try repo.suggestCommitMessage(agent: agent, stop: stop) }
             await MainActor.run {
-                self.writing.remove(asked) // the user may have moved on: the draft is kept for that repository
+                guard !stop.stopped() else { return }
+                self.writing[asked] = nil // the user may have moved on: the draft is kept for that repository
                 switch result {
                 case let .success(text):
                     self.drafts[asked] = splitMessage(text)
@@ -762,6 +782,8 @@ final class RepoModel {
             }
         }
     }
+
+    func stopWriting() { writing.removeValue(forKey: path)?.stop() }
 
     /// Where a ref's chip gets its colour, for a commit shown outside the history.
     func chip(_ ref: String, on commit: String) -> (fill: NSColor, text: NSColor) {
@@ -903,6 +925,7 @@ struct RepoView: View {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
         }
         .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
+        .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .modifier(DeleteBranchDialog(model: model))
         .focusedSceneValue(\.repoModel, model)

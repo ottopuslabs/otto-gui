@@ -50,7 +50,7 @@ fn a_summary_links_only_to_files_of_the_change() {
     assert_eq!(s.points[0].files, ["a.txt", "new.txt"]);
     assert_eq!((s.withheld, s.cut), (vec![".env".to_string()], vec![]));
     let sent = sent(&tmp).unwrap();
-    assert!(sent.contains("### File `a.txt` (Modified)\n@@\n-one\n+two\n") && sent.contains("+fresh") && sent.contains("Write in Turkish"), "{sent}");
+    assert!(sent.contains("### File `a.txt` (Modified)\n@@\n-one\n+two\n") && sent.contains("+fresh") && sent.contains("title, text and points in Turkish"), "{sent}");
     assert!(!sent.contains("TOKEN") && !sent.contains(".env"));
     assert_eq!(git_out(&tmp, &["status", "--porcelain"]), before);
 

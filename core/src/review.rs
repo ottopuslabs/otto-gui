@@ -92,6 +92,13 @@ pub(crate) fn place(diff: &FileDiff, c: &ReviewComment) -> Option<CommentPlace> 
         .map(|(_, h, i)| CommentPlace { hunk: h as u32, line: i as u32 })
 }
 
+pub(crate) fn place_number(diff: &FileDiff, line: u32, removed: bool) -> Option<CommentPlace> {
+    diff.hunks.iter().enumerate().find_map(|(h, hunk)| {
+        let i = hunk.lines.iter().position(|l| number(l, removed) == Some(line))?;
+        Some(CommentPlace { hunk: h as u32, line: i as u32 })
+    })
+}
+
 /// Where each of a file's comments is in its diff: the line with the comment's text nearest to its
 /// number. None when that line isn't in the diff (any more).
 #[uniffi::export]
@@ -306,8 +313,8 @@ impl RepoHandle {
             .map(String::from))
     }
 
-    /// Has `agent` review `target`, until `stop`. Files an agent may not see are left out and named in the answer.
-    pub fn review(&self, target: ReviewTarget, agent: AgentKind, stop: Arc<StopSignal>) -> Result<Review, CoreError> {
+    /// Has `agent` review `target`, until `stop`. The comments are in `language`, or in that of the commits. Files an agent may not see are left out and named in the answer.
+    pub fn review(&self, target: ReviewTarget, language: Option<String>, agent: AgentKind, stop: Arc<StopSignal>) -> Result<Review, CoreError> {
         let dir = self.workdir_path()?;
         ai::guard(&dir, &[])?; // AI may be off altogether
         let (from, to) = self.ends(&dir, &target)?;
@@ -342,10 +349,18 @@ impl RepoHandle {
             };
         }
         let rules = repo_rules(&dir, &rules);
+        let language = match language {
+            Some(l) => format!("- Write title and body in {l}, whatever language the diff and the commits are in.\n"),
+            None => {
+                let recent = git(&dir, &["log", "-20", "--format=%s"], &[128]).unwrap_or_default();
+                let subjects = if recent.is_empty() { String::new() } else { format!("\nCommit subjects, only for the language:\n{recent}") };
+                format!("- Write title and body in the language of the repository's commit subjects, in English when they don't tell.\n{subjects}")
+            }
+        };
         let unusable = || CoreError::coded("review_unusable", &[], "The agent's answer was not a review. Try again.");
         // Finds, then has what it found checked by a request that doesn't know why it was found.
         let part = |request: &str| -> Result<Vec<ReviewComment>, CoreError> {
-            let answer = ai::ask_with_timeout(&agent, &format!("{RULES}{rules}{request}"), &schema(), TIMEOUT, &stop)?;
+            let answer = ai::ask_with_timeout(&agent, &format!("{RULES}{language}{rules}{request}"), &schema(), TIMEOUT, &stop)?;
             let found: Vec<_> = answer["comments"].as_array().ok_or_else(unusable)?.iter().filter_map(|i| check(i, &files)).collect();
             if found.is_empty() {
                 return Ok(found);

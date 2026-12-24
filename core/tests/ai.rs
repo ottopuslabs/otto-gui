@@ -22,7 +22,7 @@ fn staged_repo(name: &str) -> (std::path::PathBuf, std::sync::Arc<RepoHandle>) {
 }
 
 fn message(repo: &RepoHandle, agent: AgentKind) -> String {
-    repo.suggest_commit_message(agent).unwrap_err().to_string()
+    repo.suggest_commit_message(agent, Default::default()).unwrap_err().to_string()
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn answers_that_are_not_usable_never_become_a_commit_message() {
     }
     // Chatty but usable: fenced JSON, extra lines in the subject, a body.
     let fenced = fake_agent("ai-fenced", "printf 'Sure!\\n```json\\n{\"subject\":\"fix: a\\\\nignored\",\"body\":\" why \"}\\n```\\n'");
-    assert_eq!(repo.suggest_commit_message(fenced).unwrap(), "fix: a\n\nwhy");
+    assert_eq!(repo.suggest_commit_message(fenced, Default::default()).unwrap(), "fix: a\n\nwhy");
     assert_eq!(repo.undo_label(), None, "suggesting changes nothing");
     fs::remove_dir_all(&tmp).unwrap();
 }
@@ -81,12 +81,12 @@ fn the_agent_runs_in_an_empty_folder_and_may_ignore_its_input() {
     fs::write(tmp.join("CLAUDE.md"), "secret instructions").unwrap();
     // Neither the repository nor its CLAUDE.md is visible from where the agent runs.
     let agent = fake_agent("ai-cwd", &format!("[ -z \"$(ls -A)\" ] && [ \"$(pwd -P)\" != \"{}\" ] || {{ echo \"cwd: $(pwd) $(ls -A)\" >&2; exit 1; }}\n{GOOD}", tmp.canonicalize().unwrap().display()));
-    assert_eq!(repo.suggest_commit_message(agent).unwrap(), "feat: add b");
+    assert_eq!(repo.suggest_commit_message(agent, Default::default()).unwrap(), "feat: add b");
 
     // A huge staged file and an agent that never reads stdin: no hang, no error from the closed pipe.
     fs::write(tmp.join("big.txt"), "line of text\n".repeat(20_000)).unwrap();
     git(&tmp, &["add", "big.txt"]);
-    assert_eq!(repo.suggest_commit_message(fake_agent("ai-deaf", GOOD)).unwrap(), "feat: add b");
+    assert_eq!(repo.suggest_commit_message(fake_agent("ai-deaf", GOOD), Default::default()).unwrap(), "feat: add b");
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -105,7 +105,7 @@ fn nothing_is_sent_when_nothing_is_staged_or_a_file_is_excluded_or_ai_is_off() {
     git(&tmp, &["add", ".env", "b.txt"]);
     assert!(message(&repo, spy.clone()).contains(".env is excluded from AI"));
     // The app words these in its own language from the code and arguments.
-    match repo.suggest_commit_message(spy.clone()).unwrap_err() {
+    match repo.suggest_commit_message(spy.clone(), Default::default()).unwrap_err() {
         otto_core::CoreError::Coded { code, args, msg } => {
             assert_eq!((code.as_str(), args.len()), ("ai_excluded", 2));
             assert_eq!(args[0], ".env");
@@ -120,7 +120,7 @@ fn nothing_is_sent_when_nothing_is_staged_or_a_file_is_excluded_or_ai_is_off() {
     assert!(!sent.exists(), "the agent was never started");
 
     git(&tmp, &["config", "--unset", "otto.ai"]);
-    repo.suggest_commit_message(spy).unwrap();
+    repo.suggest_commit_message(spy, Default::default()).unwrap();
     assert!(sent.exists());
     // A rename out of an excluded name still counts: the diff would show the old file's lines.
     git(&tmp, &["reset", "-q"]);

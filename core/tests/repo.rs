@@ -493,17 +493,17 @@ cat <<'JSON'
 {"subject":"feat(core): greet the user\nsecond line dropped","body":"Adds a greeting."}
 JSON"#,
     );
-    assert!(repo.suggest_commit_message(agent.clone()).unwrap_err().to_string().contains("Stage some changes"));
+    assert!(repo.suggest_commit_message(agent.clone(), Default::default()).unwrap_err().to_string().contains("Stage some changes"));
 
     fs::write(tmp.join("a.txt"), "hello\n").unwrap();
     repo.stage(vec!["a.txt".into()]).unwrap();
-    assert_eq!(repo.suggest_commit_message(agent.clone()).unwrap(), "feat(core): greet the user\n\nAdds a greeting.");
+    assert_eq!(repo.suggest_commit_message(agent.clone(), Default::default()).unwrap(), "feat(core): greet the user\n\nAdds a greeting.");
     assert_eq!(repo.undo_label().as_deref(), Some("Stage"), "suggesting changes nothing");
 
     // Secrets never reach the agent.
     fs::write(tmp.join(".env"), "TOKEN=1").unwrap();
     repo.stage(vec![".env".into()]).unwrap();
-    assert!(repo.suggest_commit_message(agent).unwrap_err().to_string().contains(".env is excluded"));
+    assert!(repo.suggest_commit_message(agent, Default::default()).unwrap_err().to_string().contains(".env is excluded"));
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -519,7 +519,7 @@ fn real_claude_commit_message() {
     fs::write(tmp.join("calc.py"), "def add(a, b):\n    return a + b\n\n\ndef div(a, b):\n    if b == 0:\n        raise ZeroDivisionError(\"b must not be 0\")\n    return a / b\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.stage(vec!["calc.py".into()]).unwrap();
-    let msg = repo.suggest_commit_message(otto_core::AgentKind::Claude).unwrap();
+    let msg = repo.suggest_commit_message(otto_core::AgentKind::Claude, Default::default()).unwrap();
     println!("---\n{msg}\n---");
     assert!(msg.lines().next().unwrap().len() <= 72);
     fs::remove_dir_all(&tmp).unwrap();
@@ -1232,6 +1232,6 @@ fn a_renamed_secret_stays_away_from_the_agent() {
     git(&tmp, &["commit", "-q", "-m", "init"]);
     git(&tmp, &["mv", ".env", "settings.txt"]);
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
-    let e = repo.suggest_commit_message(otto_core::AgentKind::Custom { command: "/nonexistent".into() }).unwrap_err();
+    let e = repo.suggest_commit_message(otto_core::AgentKind::Custom { command: "/nonexistent".into() }, Default::default()).unwrap_err();
     assert!(e.to_string().contains("excluded from AI"), "{e}");
 }

@@ -27,8 +27,14 @@ enum SuggestionAction { case keep, edit, dismiss }
 /// What a diff shows of a review.
 struct Suggestions {
     var items: [ReviewItem] = []
-    var revealed: UUID?
+    /// The pull request's threads on the file.
+    var threads: [PullRequestThread] = []
+    /// The suggestion or thread to go to, by its id.
+    var revealed: AnyHashable?
     var act: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
+    var reply: (PullRequestThread) -> Void = { _ in }
+    /// Starts a thread on a line; nil where there is no pull request to do that on.
+    var comment: ((DiffLine) -> Void)?
 }
 
 extension RepoModel {
@@ -45,7 +51,8 @@ extension RepoModel {
     var canReview: Bool { reviewTarget != nil && aiBlocker == nil && reviews[history]?.running != true }
 
     func suggestions(for path: String) -> [ReviewItem] {
-        reviews[history]?.items.filter { $0.comment.path == path } ?? []
+        // Posted ones are among the pull request's threads, once those are read.
+        reviews[history]?.items.filter { $0.comment.path == path && ($0.state != .posted || shownDiscussion == nil) } ?? []
     }
 
     /// Has `agent` (the preferred one if nil) review what the window shows.
@@ -55,9 +62,10 @@ extension RepoModel {
         guard let agent = agent ?? preferredAgent else { return }
         let (shown, before) = (history, reviews[history])
         let session = ReviewSession(agent: agent.name)
+        let language = ReviewLanguage.chosen.forAgent
         reviews[shown] = session
         Task.detached {
-            let result = Result { try repo.review(target: target, agent: agent, stop: session.stop) }
+            let result = Result { try repo.review(target: target, language: language, agent: agent, stop: session.stop) }
             await MainActor.run {
                 // Stopped, or another repository is open.
                 guard self.isOpen(repo), self.reviews[shown]?.id == session.id else { return }
@@ -114,7 +122,7 @@ extension RepoModel {
     /// Goes to the next (1) or previous (-1) suggestion, in whichever file it is.
     func stepSuggestion(_ direction: Int) {
         // As the files are listed, so that it goes down the list.
-        let all = reviews[history]?.items ?? []
+        let all = (reviews[history]?.items ?? []).filter { $0.state != .posted || shownDiscussion == nil }
         var seen: Set<String> = []
         let paths = (history == .uncommitted ? listed.map(\.path) : listedCommitFiles.map(\.path)).filter { seen.insert($0).inserted }
         let items = paths.flatMap { path in all.filter { $0.comment.path == path } }
@@ -146,6 +154,7 @@ extension RepoModel {
 /// The toolbar's menu: review what the window shows, or what the branch changed.
 struct ReviewMenu: View {
     let model: RepoModel
+    @AppStorage(ReviewLanguage.key) private var language = ReviewLanguage.commits
 
     var body: some View {
         Menu("Review with AI", systemImage: "text.bubble") {
@@ -157,6 +166,7 @@ struct ReviewMenu: View {
                     ForEach(model.agents, id: \.name) { Text(verbatim: $0.name).tag($0.name) }
                 }
             }
+            ReviewLanguagePicker(language: $language)
             Divider()
             Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
         }
@@ -168,6 +178,28 @@ struct ReviewMenu: View {
         case .commit: "Review This Commit"
         case .branch: "Review Changes on This Branch"
         default: "Review Uncommitted Changes"
+        }
+    }
+}
+
+/// What an agent writes its review in. People on the pull request read it too, so by default as they write commits.
+enum ReviewLanguage: String {
+    static let key = "reviewLanguage"
+    case commits, english, turkish
+
+    static var chosen: Self { UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? .commits }
+    /// nil: the agent goes by the commits.
+    var forAgent: String? { switch self { case .commits: nil; case .english: "English"; case .turkish: "Turkish" } }
+}
+
+struct ReviewLanguagePicker: View {
+    @Binding var language: ReviewLanguage
+
+    var body: some View {
+        Picker("Review Language", selection: $language) {
+            Text("Same as Commits").tag(ReviewLanguage.commits)
+            Text(verbatim: "English").tag(ReviewLanguage.english)
+            Text(verbatim: "Türkçe").tag(ReviewLanguage.turkish)
         }
     }
 }
@@ -192,6 +224,7 @@ struct BranchHeader: View {
                     .help(model.aiBlocker ?? "")
                 Button("Done") { model.history = .uncommitted }.help("Back to the uncommitted changes (⌘1)")
             }
+            DiscussionRow(model: model)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)

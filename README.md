@@ -12,9 +12,11 @@ Agents write a lot of code quickly. Otto is where you look at it, keep what is g
 
 - **Review fast.** Walk every change with ↑ and ↓, file after file; stage hunks or single lines.
 - **Undo anything.** Commits, merges, resets, even discarded changes come back with ⌥⌘Z. Take a checkpoint
-  before letting an agent loose.
+  before letting an agent loose, then see what changed since, with a summary if you like.
+- **Review with AI.** Suggestions appear under the lines they are about. Keep the good ones and open a pull
+  request with them, on GitHub, GitLab or wherever your remote is.
 - **Stay current.** The window follows the repository while an agent works in it.
-- **Use the AI you already have.** Commit messages and conflict proposals run through your installed
+- **Use the AI you already have.** Reviews, summaries, commit messages and conflict proposals run through your installed
   `claude` or `codex` and its login. There is no API key to enter.
 
 ### Conflicts in an editor of their own
@@ -71,10 +73,10 @@ Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex 
 
 Otto runs your installed **Claude Code** (`claude`) or **Codex** (`codex`) CLI headless, so it
 uses the account you are already signed in with. No API key, and the app never reads a token.
-Requests run in an empty directory and get only what the feature needs: the staged diff, or the
-conflict regions with their context. Claude Code runs without tools, so it can't open any file;
+Requests run in an empty directory and get only what the feature needs: the staged diff, the
+conflict regions with their context, or the changes to review or summarize. Claude Code runs without tools, so it can't open any file;
 Codex runs in its read-only sandbox, which can't change files but may still read them.
-Nothing is staged without your approval.
+Nothing is staged without your approval, and nothing is pushed before you click.
 
 Keeping code away from AI:
 

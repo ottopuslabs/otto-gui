@@ -125,6 +125,11 @@ pub(crate) struct Site {
 }
 
 impl Site {
+    /// What is known here of a branch on the site.
+    pub fn tracking(&self, branch: &str) -> String {
+        format!("refs/remotes/{}/{branch}", self.remote)
+    }
+
     /// The site of the remote pull requests go to: "origin", or the only one.
     pub fn of(dir: &Path, tools: &Tools) -> Result<Self, CoreError> {
         let all = remotes(dir)?;
@@ -167,12 +172,13 @@ impl Site {
         self.cli.as_ref().ok_or_else(|| CoreError::Git { msg: format!("No command line tool is signed in to {}", self.name) })
     }
 
-    fn at(&self) -> (&str, &str) {
+    /// Host and path.
+    pub fn at(&self) -> (&str, &str) {
         self.at.as_ref().map_or(("", ""), |(h, p)| (h, p))
     }
 
     /// Calls the site's REST API; `path` starts after the repository.
-    fn api(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, CoreError> {
+    pub fn api(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, CoreError> {
         let (host, name) = self.at();
         let path = match self.forge {
             Forge::GitLab => format!("projects/{}{path}", encoded(name)),
@@ -183,6 +189,12 @@ impl Site {
             args.extend(["--header", "Content-Type: application/json", "--input", "-"]);
         }
         self.cli()?.json(&args, &body.map_or(String::new(), |b| b.to_string()))
+    }
+
+    /// GitHub tells which threads are resolved only here.
+    pub fn graphql(&self, request: Value) -> Result<Value, CoreError> {
+        let args = ["api", "--hostname", self.at().0, "--method", "POST", "graphql", "--header", "Content-Type: application/json", "--input", "-"];
+        self.cli()?.json(&args, &request.to_string())
     }
 
     pub fn default_base(&self) -> Result<String, CoreError> {
