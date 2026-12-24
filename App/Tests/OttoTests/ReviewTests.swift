@@ -227,6 +227,25 @@ import Testing
         #expect(table.items.map { $0.card?.id } == [AnyHashable("gone"), nil, nil, nil, AnyHashable("by text"), nil, AnyHashable("by number")])
     }
 
+    @Test func aCommentIsOnTheLineThatIsPointedAt() {
+        let old = DiffLine(kind: .removed, oldLine: 1, newLine: nil, text: "old", noEol: false, crlf: false, spans: [])
+        let new = DiffLine(kind: .added, oldLine: nil, newLine: 1, text: "new", noEol: false, crlf: false, spans: [])
+        let table = DiffTable.Coordinator(), view = NSTableView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+        table.table = view
+        table.diff = FileDiff(binary: false, truncated: false, hunks: [Hunk(header: "@@", lines: [old, new], split: [SplitRow(left: 0, right: 1)])])
+        var on: [String] = []
+        table.rebuild()
+        #expect(table.commentPlace(row: 1, x: 0) == nil, "no pull request")
+        table.onComment = { on.append($0.text) }
+        #expect(table.commentPlace(row: 0, x: 0) == nil, "a hunk's title")
+        table.commentPlace(row: 2, x: 300)?.run()
+        table.split = true
+        table.rebuild()
+        table.commentPlace(row: 1, x: 10)?.run()
+        table.commentPlace(row: 1, x: 300)?.run()
+        #expect(on == ["new", "old", "new"])
+    }
+
     @Test func aNotesCodeIsApartAndWhatTheSiteHidesIsNotShown() {
         let parts = NoteText.parts("Use this:\r\n```suggestion\r\n    let a = 1\r\n```\r\n<!-- bot:\r\nid -->\r\nThanks")
         #expect(parts == [.init(code: false, text: "Use this:"), .init(code: true, text: "    let a = 1"), .init(code: false, text: "Thanks")])

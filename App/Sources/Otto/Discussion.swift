@@ -258,11 +258,17 @@ struct DiscussionSheet: View {
     }
 }
 
-/// Writes an answer, or a comment on the pull request itself. The words stay until the site has them.
+struct NewComment: Identifiable {
+    let id = UUID()
+    let line: ThreadLine
+}
+
+/// Writes an answer, a comment on a line, or one on the pull request itself. The words stay until the site has them.
 struct ReplySheet: View {
     let model: RepoModel
     let pullRequest: PullRequest
     let thread: PullRequestThread?
+    var line: ThreadLine?
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var sending = false
@@ -273,6 +279,12 @@ struct ReplySheet: View {
             if let last = thread?.notes.last {
                 Text("Reply to \(last.author)").font(.headline)
                 ScrollView { NoteText(text: last.short).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 120)
+            } else if let line {
+                Text("Comment on \((line.path as NSString).lastPathComponent), line \(Int(line.line ?? 0))").font(.headline).help(line.path)
+                Text(verbatim: line.code ?? "").font(Font(DiffMetrics.textFont)).lineLimit(3).truncationMode(.tail)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
             } else {
                 Text("Comment on pull request #\(String(pullRequest.number))").font(.headline)
             }
@@ -298,9 +310,9 @@ struct ReplySheet: View {
     private func send() {
         guard let repo = model.repo else { return }
         (sending, problem) = (true, nil)
-        let (pr, id, body) = (pullRequest, thread.flatMap { $0.threaded ? $0.id : nil }, text)
+        let (pr, id, line, body) = (pullRequest, thread.flatMap { $0.threaded ? $0.id : nil }, line, text)
         Task.detached {
-            let result = Result { try repo.reply(pr: pr, thread: id, body: body) }
+            let result = Result { try line.map { try repo.commentOnLine(pr: pr, at: $0, body: body) } ?? repo.reply(pr: pr, thread: id, body: body) }
             await MainActor.run {
                 sending = false
                 switch result {

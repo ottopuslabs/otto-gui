@@ -33,6 +33,8 @@ struct Suggestions {
     var revealed: AnyHashable?
     var act: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
     var reply: (PullRequestThread) -> Void = { _ in }
+    /// Starts a thread on a line; nil where there is no pull request to do that on.
+    var comment: ((DiffLine) -> Void)?
 }
 
 extension RepoModel {

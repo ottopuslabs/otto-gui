@@ -17,6 +17,8 @@ struct DetailPane: View {
     @State private var editing: ReviewItem?
     /// The thread being answered.
     @State private var answering: PullRequestThread?
+    /// The line a comment is being written on.
+    @State private var commenting: NewComment?
 
     var body: some View {
         let outer = wide ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
@@ -101,6 +103,9 @@ struct DetailPane: View {
         .sheet(item: $editing) { item in SuggestionEditor(item: item) { model.edit(item.id, $0) } }
         .sheet(item: $answering) { thread in
             if let discussion = model.discussion { ReplySheet(model: model, pullRequest: discussion.pullRequest, thread: thread) }
+        }
+        .sheet(item: $commenting) { new in
+            if let discussion = model.discussion { ReplySheet(model: model, pullRequest: discussion.pullRequest, thread: nil, line: new.line) }
         }
         .background { StepKeys(step: step) } // also from the file list, and past files without a diff to show
     }
@@ -193,7 +198,10 @@ struct DetailPane: View {
             case .edit: editing = item
             case .dismiss: model.dismiss(item.id)
             }
-        }, reply: { answering = $0 })
+        }, reply: { answering = $0 }, comment: model.shownDiscussion == nil ? nil : { line in
+            let removed = line.kind == .removed
+            commenting = NewComment(line: ThreadLine(path: path, line: removed ? line.oldLine : line.newLine, removed: removed, code: line.text))
+        })
     }
 
     /// Take one file's change from the selected commit into the working tree.

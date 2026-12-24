@@ -1834,12 +1834,32 @@
         }
       }
     },
+    "Comment on %@, line %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, satır %lld için yorum"
+          }
+        }
+      }
+    },
     "Comment on pull request #%@": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Pull request #%@ için yorum"
+          }
+        }
+      }
+    },
+    "Comment on This Line…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Satıra Yorum Yaz…"
           }
         }
       }
@@ -2180,6 +2200,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commit id’sinin tamamını kopyala"
+          }
+        }
+      }
+    },
+    "core.line_not_in_pr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This line isn't in the pull request on the site. If you changed it since, push first."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu satır sitedeki pull request’te yok. Sonradan değiştirdiysen önce push et."
           }
         }
       }

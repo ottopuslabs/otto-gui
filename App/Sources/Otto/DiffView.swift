@@ -199,6 +199,8 @@ struct DiffTable: NSViewRepresentable {
         (c.table as? FocusTable)?.onStep = step
         c.onSuggestion = suggestions.act
         c.onReply = suggestions.reply
+        c.onComment = suggestions.comment
+        (c.table as? FocusTable)?.commentPlace = suggestions.comment == nil ? nil : { [weak c] in c?.commentPlace(row: $0, x: $1) }
         steps.table = c
         defer { c.reveal(suggestions.revealed) }
         guard c.id != id || c.suggestions != suggestions.items || c.threads != suggestions.threads || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
@@ -252,6 +254,7 @@ struct DiffTable: NSViewRepresentable {
         var onSuggestion: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
         var threads: [PullRequestThread] = []
         var onReply: (PullRequestThread) -> Void = { _ in }
+        var onComment: ((DiffLine) -> Void)?
         private var revealed: AnyHashable?
         /// Heights of the cards at `cardWidth`.
         private var cardHeights: [AnyHashable: CGFloat] = [:]
@@ -315,6 +318,19 @@ struct DiffTable: NSViewRepresentable {
             case let .line(h, i): return diff.hunks[h].lines[i].kind != .context
             case let .pair(h, r): return [r.left, r.right].contains { $0.map { diff.hunks[h].lines[Int($0)].kind != .context } ?? false }
             default: return false
+            }
+        }
+
+        /// What a comment started at this point is on, and where that line begins.
+        func commentPlace(row: Int, x: CGFloat) -> (x: CGFloat, run: () -> Void)? {
+            guard let diff, let onComment, items.indices.contains(row) else { return nil }
+            switch items[row] {
+            case let .line(h, i): return (0, { onComment(diff.hunks[h].lines[i]) })
+            case let .pair(h, r):
+                let half = ((table?.bounds.width ?? 0) / 2).rounded(), right = x >= half
+                guard let i = right ? r.right : r.left else { return nil }
+                return (right ? half : 0, { onComment(diff.hunks[h].lines[Int(i)]) })
+            default: return nil
             }
         }
 
@@ -783,6 +799,65 @@ final class FocusTable: NSTableView {
         let ok = super.becomeFirstResponder()
         if ok { onFocus?() }
         return ok
+    }
+
+    /// Where a comment on the line at a row and x goes; nil when lines take none.
+    var commentPlace: ((Int, CGFloat) -> (x: CGFloat, run: () -> Void)?)? {
+        didSet { if commentPlace == nil { plus.isHidden = true } }
+    }
+    private var comment: (() -> Void)?
+
+    /// Beside the line under the pointer.
+    private lazy var plus: NSButton = {
+        let label = String(localized: "Comment on This Line…")
+        let button = NSButton(image: NSImage(systemSymbolName: "plus.bubble.fill", accessibilityDescription: label)!, target: self, action: #selector(writeComment))
+        button.isBordered = false
+        button.contentTintColor = .ottoAccent
+        button.toolTip = label
+        button.isHidden = true
+        return button
+    }()
+
+    @objc private func writeComment() { comment?() }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self && $0.userInfo?["comment"] != nil }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: ["comment": true]))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        point(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        plus.isHidden = true
+    }
+
+    override func reloadData() {
+        super.reloadData()
+        plus.isHidden = true // its line may be another one now
+    }
+
+    /// Puts the button beside the line there. Returns whether that line takes a comment.
+    @discardableResult func point(at spot: NSPoint) -> Bool {
+        let row = row(at: spot)
+        guard let commentPlace, row >= 0, let place = commentPlace(row, spot.x) else { plus.isHidden = true; return false }
+        comment = place.run
+        let line = rect(ofRow: row)
+        plus.frame = NSRect(x: place.x + 4, y: line.minY, width: 20, height: min(20, line.height))
+        addSubview(plus, positioned: .above, relativeTo: nil) // over rows that came since
+        plus.isHidden = false
+        return true
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard point(at: convert(event.locationInWindow, from: nil)) else { return super.menu(for: event) }
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Comment on This Line…"), action: #selector(writeComment), keyEquivalent: "").target = self
+        return menu
     }
 }
 

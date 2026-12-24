@@ -92,7 +92,7 @@ pub(crate) fn head(dir: &Path) -> Result<String, CoreError> {
     Ok(git(dir, &["rev-parse", "HEAD"], &[])?.trim().to_string())
 }
 
-fn fetch(dir: &Path, remote: &str, base: &str, stop: &StopSignal) -> Result<(), CoreError> {
+pub(crate) fn fetch(dir: &Path, remote: &str, base: &str, stop: &StopSignal) -> Result<(), CoreError> {
     git_until(dir, &["fetch", remote, &format!("+refs/heads/{base}:refs/remotes/{remote}/{base}")], "", stop).map(drop)
 }
 
@@ -409,6 +409,7 @@ case "$1 $5 $6" in
   *reviews) n=$(ls "$d" | grep -c '^review'); cat > "$d/review$n"
      if [ -e "$d/picky" ] && ! grep -q '"comments":\[\]' "$d/review$n"; then echo 'gh: Unprocessable Entity (HTTP 422)' >&2; exit 1; fi; echo '{}' ;;
   *"POST graphql"*) cat > "$d/asked"; cat "$d/threads" ;;
+  *"POST repos/you/shop/pulls/4/comments") cat > "$d/new-comment"; echo '{}' ;;
   *replies|*"POST repos/you/shop/issues"*) echo "$6" > "$d/reply-to"; cat > "$d/reply"; echo '{}' ;;
   *PATCH*) cat > "$d/closed"; echo '{}' ;;
 esac
@@ -730,6 +731,21 @@ esac
         discussion::answer(&site, 4, None, "All of it").unwrap();
         assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "repos/you/shop/issues/4/comments");
         assert!(discussion::answer(&site, 4, None, " ").is_err() && discussion::answer(&site, 4, Some("5/../6"), "x").is_err());
+
+        // A new one is on the line as it is on the site, whatever was committed here since.
+        w.git(&["push", "-q", "origin", "work"]);
+        let pushed = w.git(&["rev-parse", "HEAD"]);
+        let mut lines = fs::read_to_string(w.work.join("a.txt")).unwrap();
+        lines.insert_str(0, "not pushed\n");
+        w.write("a.txt", &lines);
+        w.git(&["commit", "-q", "-am", "later"]);
+        let at = |line: u32, removed: bool, code: &str| ThreadLine { path: "a.txt".into(), line: Some(line), removed, code: Some(code.into()) };
+        discussion::comment(&w.work, &site, &d.pull_request, &at(6, false, "new 5"), "Why 5?").unwrap();
+        assert_eq!(w.read("new-comment"), json!({ "body": "Why 5?", "commit_id": pushed, "path": "a.txt", "line": 5, "side": "RIGHT" }));
+        discussion::comment(&w.work, &site, &d.pull_request, &at(5, true, "line 5"), "Old").unwrap();
+        assert_eq!((&w.read("new-comment")["line"], &w.read("new-comment")["side"]), (&json!(5), &json!("LEFT")));
+        let e = discussion::comment(&w.work, &site, &d.pull_request, &at(1, false, "not pushed"), "x").unwrap_err().to_string();
+        assert!(e.contains("push first"), "{e}");
         fs::write(w.dir.join("signed-out"), "").unwrap();
         assert_eq!(discussion::read(&w.repo, &w.tools).unwrap(), None);
     }
@@ -751,6 +767,14 @@ esac
         assert_eq!((d.threads[1].notes[0].url.as_str(), d.cut), ("https://gitlab.com/x/3#note_3", false));
         discussion::answer(&Site::of(&w.work, &w.tools).unwrap(), 3, Some("c2"), "Because").unwrap();
         assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "projects/group%2Fsub%2Fshop/merge_requests/3/discussions/c2/notes");
+
+        w.write("a.txt", &(1..=9).map(|n| if n == 5 { "new 5\n".into() } else { format!("line {n}\n") }).collect::<String>());
+        w.git(&["commit", "-q", "-am", "change"]);
+        w.git(&["push", "-q", "origin", "work"]);
+        let at = ThreadLine { path: "a.txt".into(), line: Some(4), removed: false, code: Some("line 4".into()) };
+        discussion::comment(&w.work, &Site::of(&w.work, &w.tools).unwrap(), &d.pull_request, &at, "Here").unwrap();
+        let sent = w.review(0);
+        assert_eq!((&sent["body"], &sent["position"]["old_line"], &sent["position"]["new_line"]), (&json!("Here"), &json!(4), &json!(4)));
     }
 
     #[test]

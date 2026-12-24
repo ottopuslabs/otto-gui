@@ -9,8 +9,10 @@ use crate::{
     checkpoint::branch as head_ref,
     diff::FileDiff,
     forge::{Forge, Site, Tools},
+    history::{changes_between, file_diff_between},
     ops::git,
-    pull_request::{PullRequest, head},
+    process::StopSignal,
+    pull_request::{PullRequest, fetch, head},
     review::{self, CommentPlace, ReviewComment, Severity},
 };
 
@@ -219,28 +221,65 @@ pub(crate) fn answer(site: &Site, number: u32, thread: Option<&str>, body: &str)
     site.api("POST", &path, Some(json!({ "body": body.trim() }))).map(drop)
 }
 
+/// Comments on a line of what is on the site, which may be behind or ahead of the branch here.
+pub(crate) fn comment(dir: &Path, site: &Site, pr: &PullRequest, at: &ThreadLine, body: &str) -> Result<(), CoreError> {
+    if body.trim().is_empty() {
+        return Err(CoreError::coded("reply_empty", &[], "Write something first"));
+    }
+    for branch in [&pr.base, &pr.branch] {
+        fetch(dir, &site.remote, branch, &StopSignal::new())?;
+    }
+    let on_remote = |branch: &str| format!("refs/remotes/{}/{branch}", site.remote);
+    let head = git(dir, &["rev-parse", &on_remote(&pr.branch)], &[])?.trim().to_string();
+    let from = git(dir, &["merge-base", &on_remote(&pr.base), &head], &[])?.trim().to_string();
+    let gone = || CoreError::coded("line_not_in_pr", &[], "This line isn't in the pull request on the site. If you changed it since, push first.");
+    let file = changes_between(dir, &from, &head)?.into_iter().find(|f| f.path == at.path).ok_or_else(gone)?;
+    let diff = file_diff_between(dir, &from, &head, &file)?;
+    let place = locate(&diff, at).ok_or_else(gone)?;
+    let line = &diff.hunks[place.hunk as usize].lines[place.line as usize];
+    let body = body.trim();
+    if site.forge != Forge::GitLab {
+        let (n, side) = if at.removed { (line.old_line, "LEFT") } else { (line.new_line, "RIGHT") };
+        let comment = json!({ "body": body, "commit_id": head, "path": at.path, "line": n, "side": side });
+        return site.api("POST", &format!("/pulls/{}/comments", pr.number), Some(comment)).map(drop);
+    }
+    let path = format!("/merge_requests/{}", pr.number);
+    let refs = site.api("GET", &path, None)?["diff_refs"].take();
+    let mut position = json!({
+        "position_type": "text", "base_sha": refs["base_sha"], "start_sha": refs["start_sha"], "head_sha": refs["head_sha"],
+        "new_path": file.path, "old_path": file.old_path.as_ref().unwrap_or(&file.path),
+    });
+    // An unchanged line is named by both of its numbers.
+    for (key, n) in [("old_line", line.old_line), ("new_line", line.new_line)] {
+        if let Some(n) = n {
+            position[key] = n.into();
+        }
+    }
+    site.api("POST", &format!("{path}/discussions"), Some(json!({ "body": body, "position": position }))).map(drop)
+}
+
+fn locate(diff: &FileDiff, at: &ThreadLine) -> Option<CommentPlace> {
+    let line = at.line?;
+    let Some(code) = &at.code else { return review::place_number(diff, line, at.removed) };
+    let comment = ReviewComment {
+        path: at.path.clone(),
+        line,
+        removed: at.removed,
+        code: code.clone(),
+        severity: Severity::Low,
+        title: String::new(),
+        body: String::new(),
+        suggestion: None,
+        original: None,
+    };
+    review::place(diff, &comment)
+}
+
 /// Where each thread is in its file's diff: at the line with the text it was written about, or at its
 /// number when that text isn't known. None when it isn't there.
 #[uniffi::export]
 pub fn place_threads(diff: FileDiff, threads: Vec<PullRequestThread>) -> Vec<Option<CommentPlace>> {
-    let place = |t: &PullRequestThread| {
-        let at = t.at.as_ref()?;
-        let line = at.line?;
-        let Some(code) = &at.code else { return review::place_number(&diff, line, at.removed) };
-        let comment = ReviewComment {
-            path: at.path.clone(),
-            line,
-            removed: at.removed,
-            code: code.clone(),
-            severity: Severity::Low,
-            title: String::new(),
-            body: String::new(),
-            suggestion: None,
-            original: None,
-        };
-        review::place(&diff, &comment)
-    };
-    threads.iter().map(place).collect()
+    threads.iter().map(|t| locate(&diff, t.at.as_ref()?)).collect()
 }
 
 #[uniffi::export]
@@ -249,6 +288,12 @@ impl RepoHandle {
     /// the site (see `PullRequestSetup.ready`).
     pub fn discussion(&self) -> Result<Option<Discussion>, CoreError> {
         read(self, &Tools::find())
+    }
+
+    /// Starts a thread on a line of the pull request's changes, from the user's account.
+    pub fn comment_on_line(&self, pr: PullRequest, at: ThreadLine, body: String) -> Result<(), CoreError> {
+        let dir = self.workdir_path()?;
+        comment(&dir, &Site::of(&dir, &Tools::find())?, &pr, &at, &body)
     }
 
     /// Answers `thread`, or comments on the pull request itself, from the user's account.
