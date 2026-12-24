@@ -200,7 +200,7 @@ struct DetailPane: View {
             }
         }, reply: { answering = $0 }, comment: model.shownDiscussion == nil ? nil : { line in
             let removed = line.kind == .removed
-            commenting = NewComment(line: ThreadLine(path: path, line: removed ? line.oldLine : line.newLine, removed: removed, code: line.text))
+            commenting = NewComment(line: ThreadLine(path: path, line: removed ? line.oldLine : line.newLine, removed: removed, code: line.text, outdated: false))
         })
     }
 

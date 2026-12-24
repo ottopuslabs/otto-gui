@@ -739,15 +739,52 @@ esac
         lines.insert_str(0, "not pushed\n");
         w.write("a.txt", &lines);
         w.git(&["commit", "-q", "-am", "later"]);
-        let at = |line: u32, removed: bool, code: &str| ThreadLine { path: "a.txt".into(), line: Some(line), removed, code: Some(code.into()) };
-        discussion::comment(&w.work, &site, &d.pull_request, &at(6, false, "new 5"), "Why 5?").unwrap();
+        let at = |line: u32, removed: bool, code: &str| ThreadLine { path: "a.txt".into(), line: Some(line), removed, code: Some(code.into()), outdated: false };
+        discussion::comment(&w.work, &site, &d.pull_request, "main", &at(6, false, "new 5"), "Why 5?").unwrap();
         assert_eq!(w.read("new-comment"), json!({ "body": "Why 5?", "commit_id": pushed, "path": "a.txt", "line": 5, "side": "RIGHT" }));
-        discussion::comment(&w.work, &site, &d.pull_request, &at(5, true, "line 5"), "Old").unwrap();
+        discussion::comment(&w.work, &site, &d.pull_request, "main", &at(5, true, "line 5"), "Old").unwrap();
         assert_eq!((&w.read("new-comment")["line"], &w.read("new-comment")["side"]), (&json!(5), &json!("LEFT")));
-        let e = discussion::comment(&w.work, &site, &d.pull_request, &at(1, false, "not pushed"), "x").unwrap_err().to_string();
+        let e = discussion::comment(&w.work, &site, &d.pull_request, "main", &at(1, false, "not pushed"), "x").unwrap_err().to_string();
         assert!(e.contains("push first"), "{e}");
         fs::write(w.dir.join("signed-out"), "").unwrap();
         assert_eq!(discussion::read(&w.repo, &w.tools).unwrap(), None);
+    }
+
+    #[test]
+    fn lines_with_the_same_text_are_not_mixed_up() {
+        let w = World::new("discussion-same");
+        w.git(&["switch", "-q", "-c", "work"]);
+        // Every second line is the same.
+        let text = |from: u32| (from..=40).map(|n| if n % 2 == 0 { "}\n".into() } else { format!("f{n}\n") }).collect::<String>();
+        w.write("b.txt", &text(1));
+        w.git(&["add", "-A"]);
+        w.git(&["commit", "-q", "-m", "b"]);
+        w.git(&["push", "-q", "origin", "work"]);
+        let pushed = w.git(&["rev-parse", "HEAD"]);
+        fs::write(w.dir.join("open"), r#"[{"number":4,"html_url":"u4","base":{"ref":"main","repo":{"id":1}},"head":{"repo":{"id":1}}}]"#).unwrap();
+        // Six lines more on top here, and line 10 of what was pushed is changed.
+        w.write("b.txt", &("new\n".repeat(6) + &text(1).replacen("f9\n}\n", "f9\n} // end\n", 1)));
+        w.git(&["commit", "-q", "-am", "later"]);
+        let site = Site::of(&w.work, &w.tools).unwrap();
+        let pr = PullRequest { number: 4, url: "".into(), base: "main".into(), branch: "work".into(), head: w.git(&["rev-parse", "HEAD"]) };
+        let at = |line: u32, code: &str| ThreadLine { path: "b.txt".into(), line: Some(line), removed: false, code: Some(code.into()), outdated: false };
+        discussion::comment(&w.work, &site, &pr, "main", &at(26, "}"), "x").unwrap();
+        assert_eq!(w.read("new-comment")["line"], json!(20));
+        for (line, code) in [(3, "new"), (16, "} // end"), (26, "f19")] {
+            assert!(discussion::comment(&w.work, &site, &pr, "main", &at(line, code), "x").unwrap_err().to_string().contains("push first"), "{line}");
+        }
+
+        let thread = |id: u32, line: &str| format!(
+            r#"{{"isResolved":false,"path":"b.txt","line":{line},"originalLine":20,"diffSide":"RIGHT","comments":{{"nodes":[{{"databaseId":{id},"author":null,"body":"b","createdAt":"{id}","url":"","diffHunk":"@@\n+}}","originalCommit":{{"oid":"{pushed}"}}}}]}}}}"#);
+        fs::write(w.dir.join("threads"), format!(
+            r#"{{"data":{{"repository":{{"pullRequest":{{"headRefOid":"{pushed}","reviewThreads":{{"nodes":[{},{},{}]}}}}}}}}}}"#,
+            thread(1, "20"), thread(2, "null"), thread(3, "10"))).unwrap();
+        let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
+        let lines: Vec<_> = d.threads.iter().map(|t| t.at.as_ref().map(|a| (a.line, a.outdated)).unwrap()).collect();
+        assert_eq!(lines, [(Some(26), false), (Some(26), false), (Some(10), true)]);
+        let files = w.repo.branch_files("main".into()).unwrap();
+        let diff = w.repo.branch_file_diff("main".into(), files[0].clone()).unwrap();
+        assert_eq!(place_threads(diff, d.threads).iter().map(|p| p.map(|p| p.line)).collect::<Vec<_>>(), [Some(25), Some(25), None]);
     }
 
     #[test]
@@ -763,7 +800,7 @@ esac
             {{"id":"d3","notes":[{{"id":3,"system":false,"body":"Fine","author":{{"username":"bob"}},"created_at":"2026-01-03","resolvable":false}}]}}]"#)).unwrap();
         let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
         assert_eq!(d.threads.iter().map(|t| (t.id.as_str(), t.resolved)).collect::<Vec<_>>(), [("c2", true), ("d3", false)]);
-        assert_eq!(d.threads[0].at, Some(ThreadLine { path: "a.txt".into(), line: Some(3), removed: false, code: Some("line 3".into()) }));
+        assert_eq!(d.threads[0].at, Some(ThreadLine { path: "a.txt".into(), line: Some(3), removed: false, code: Some("line 3".into()), outdated: false }));
         assert_eq!((d.threads[1].notes[0].url.as_str(), d.cut), ("https://gitlab.com/x/3#note_3", false));
         discussion::answer(&Site::of(&w.work, &w.tools).unwrap(), 3, Some("c2"), "Because").unwrap();
         assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "projects/group%2Fsub%2Fshop/merge_requests/3/discussions/c2/notes");
@@ -771,8 +808,8 @@ esac
         w.write("a.txt", &(1..=9).map(|n| if n == 5 { "new 5\n".into() } else { format!("line {n}\n") }).collect::<String>());
         w.git(&["commit", "-q", "-am", "change"]);
         w.git(&["push", "-q", "origin", "work"]);
-        let at = ThreadLine { path: "a.txt".into(), line: Some(4), removed: false, code: Some("line 4".into()) };
-        discussion::comment(&w.work, &Site::of(&w.work, &w.tools).unwrap(), &d.pull_request, &at, "Here").unwrap();
+        let at = ThreadLine { path: "a.txt".into(), line: Some(4), removed: false, code: Some("line 4".into()), outdated: false };
+        discussion::comment(&w.work, &Site::of(&w.work, &w.tools).unwrap(), &d.pull_request, "main", &at, "Here").unwrap();
         let sent = w.review(0);
         assert_eq!((&sent["body"], &sent["position"]["old_line"], &sent["position"]["new_line"]), (&json!("Here"), &json!(4), &json!(4)));
     }

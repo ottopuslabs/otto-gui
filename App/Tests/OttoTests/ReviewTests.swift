@@ -192,7 +192,7 @@ import Testing
     }
 
     private func thread(_ id: String, path: String?, line: UInt32? = nil, code: String? = nil, resolved: Bool = false) -> PullRequestThread {
-        PullRequestThread(id: id, at: path.map { ThreadLine(path: $0, line: line, removed: false, code: code) }, resolved: resolved, threaded: true,
+        PullRequestThread(id: id, at: path.map { ThreadLine(path: $0, line: line, removed: false, code: code, outdated: false) }, resolved: resolved, threaded: true,
                           notes: [PullRequestNote(author: "ada", body: "Why?", time: "2026-01-02T03:04:05Z", url: "https://example.com", verdict: nil)])
     }
 

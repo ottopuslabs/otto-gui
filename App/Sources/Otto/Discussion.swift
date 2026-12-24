@@ -309,10 +309,11 @@ struct ReplySheet: View {
 
     private func send() {
         guard let repo = model.repo else { return }
+        let base = model.history.id ?? ""
         (sending, problem) = (true, nil)
         let (pr, id, line, body) = (pullRequest, thread.flatMap { $0.threaded ? $0.id : nil }, line, text)
         Task.detached {
-            let result = Result { try line.map { try repo.commentOnLine(pr: pr, at: $0, body: body) } ?? repo.reply(pr: pr, thread: id, body: body) }
+            let result = Result { try line.map { try repo.commentOnLine(pr: pr, base: base, at: $0, body: body) } ?? repo.reply(pr: pr, thread: id, body: body) }
             await MainActor.run {
                 sending = false
                 switch result {
