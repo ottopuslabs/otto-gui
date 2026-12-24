@@ -389,7 +389,8 @@ fn names_of(commits: Vec<(String, String, ObjectId)>) -> HashMap<ObjectId, Vec<S
 fn tips_of(r: &gix::Repository, commits: &[(String, String, ObjectId)], head: Option<ObjectId>, scope: &LogScope) -> Vec<ObjectId> {
     if let LogScope::Ref { name } = scope {
         let named = commits.iter().find(|(full, ..)| full == name).map(|(.., id)| *id);
-        return named.or_else(|| detached_heads(r).into_iter().find(|id| id.to_string() == *name)).into_iter().collect();
+        let detached = || ObjectId::from_hex(name.as_bytes()).ok().filter(|id| detached_heads(r).contains(id));
+        return named.or_else(detached).into_iter().collect();
     }
     let others = if *scope == LogScope::Current { Vec::new() } else { detached_heads(r) };
     let mut named: Vec<(&str, ObjectId)> = commits
