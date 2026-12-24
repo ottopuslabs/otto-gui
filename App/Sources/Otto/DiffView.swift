@@ -321,15 +321,15 @@ struct DiffTable: NSViewRepresentable {
             }
         }
 
-        /// What a comment started at this point is on, and where that line begins.
+        /// What a comment started at this point is on, and where its button has room: after the line number.
         func commentPlace(row: Int, x: CGFloat) -> (x: CGFloat, run: () -> Void)? {
             guard let diff, let onComment, items.indices.contains(row) else { return nil }
             switch items[row] {
-            case let .line(h, i): return (0, { onComment(diff.hunks[h].lines[i]) })
+            case let .line(h, i): return (metrics.numberWidth, { onComment(diff.hunks[h].lines[i]) })
             case let .pair(h, r):
                 let half = ((table?.bounds.width ?? 0) / 2).rounded(), right = x >= half
                 guard let i = right ? r.right : r.left else { return nil }
-                return (right ? half : 0, { onComment(diff.hunks[h].lines[Int(i)]) })
+                return ((right ? half : 0) + metrics.numberWidth, { onComment(diff.hunks[h].lines[Int(i)]) })
             default: return nil
             }
         }
@@ -847,7 +847,7 @@ final class FocusTable: NSTableView {
         guard let commentPlace, row >= 0, let place = commentPlace(row, spot.x) else { plus.isHidden = true; return false }
         comment = place.run
         let line = rect(ofRow: row)
-        plus.frame = NSRect(x: place.x + 4, y: line.minY, width: 20, height: min(20, line.height))
+        plus.frame = NSRect(x: place.x + 1, y: line.minY, width: 20, height: min(20, line.height))
         addSubview(plus, positioned: .above, relativeTo: nil) // over rows that came since
         plus.isHidden = false
         return true

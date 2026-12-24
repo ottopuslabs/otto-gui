@@ -6,7 +6,8 @@ import SwiftUI
 struct OttoApp: App {
     init() {
         // Messages, comments and suggested code go out as typed: no curly quotes, no long dashes, no corrected names.
-        for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticSpellingCorrectionEnabled", "NSAutomaticTextReplacementEnabled"] {
+        // The user's own text replacements stay.
+        for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticSpellingCorrectionEnabled"] {
             UserDefaults.standard.set(false, forKey: key)
         }
         // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
