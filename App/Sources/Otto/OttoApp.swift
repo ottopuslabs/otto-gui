@@ -967,9 +967,9 @@ struct RepoView: View {
     @State private var fullScreen = false
 
     /// `model` from outside is for the measurements, which drive the window through it.
-    init(path: String?, model: RepoModel = RepoModel()) {
+    init(path: String?, model: RepoModel? = nil) {
         self.path = path
-        _model = State(initialValue: model)
+        _model = State(initialValue: model ?? RepoModel())
     }
 
     var body: some View {

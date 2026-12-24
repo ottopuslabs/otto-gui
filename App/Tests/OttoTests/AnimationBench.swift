@@ -48,8 +48,9 @@ struct AnimationBench {
         action(1); try? await Task.sleep(for: .seconds(0.6))
         var gaps: [Double] = [], worst: [Double] = [], cpu = 0.0, late = 0, lost = 0.0, interval = 0.0
         let end = CACurrentMediaTime() + loop
-        var run = 0
+        var run = 0, moved = false
         while run < runs || CACurrentMediaTime() < end {
+            let before = geometry(window)
             let frames = Frames()
             frames.onFrame = each
             frames.start(in: window)
@@ -60,6 +61,7 @@ struct AnimationBench {
             cpu += Self.cpu() - c
             frames.stop()
             interval = frames.interval
+            moved = moved || geometry(window) != before
             let g = zip(frames.times.dropFirst(), frames.times).map { ($0 - $1) * 1000 }
             gaps += g
             worst.append(g.max() ?? 0)
@@ -69,6 +71,7 @@ struct AnimationBench {
             try? await Task.sleep(for: .seconds(0.25))
         }
         gaps.sort(); worst.sort()
+        if !moved, !name.hasSuffix("idle") { print("ANIM | \(name) | NO EFFECT: nothing in the window moved") }
         guard !gaps.isEmpty else { print("ANIM | \(name) | no frames: the window isn't visible"); return }
         print(String(format: "ANIM | %@ | %.0f Hz | frames %d | late %d (%.1f%%) | p95 %.1f ms | worst, median run %.1f ms, any %.1f ms | hitch %.0f ms/s | main CPU %.1f ms per run",
                      name, 1 / interval, gaps.count, late, 100 * Double(late) / Double(gaps.count), gaps[gaps.count * 95 / 100],
@@ -77,6 +80,13 @@ struct AnimationBench {
     }
 
     func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
+
+    /// Where the lists and panes are, how far scrolled and how long: what every scenario but idle changes.
+    func geometry(_ window: NSWindow) -> [String] {
+        descendants(window.contentView!).compactMap { $0 as? NSScrollView }.map {
+            "\($0.convert($0.bounds, to: nil)) \($0.contentView.bounds.origin) \(($0.documentView as? NSTableView)?.numberOfRows ?? 0)"
+        }
+    }
 
     func press(_ window: NSWindow, _ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags) {
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
@@ -104,6 +114,7 @@ struct AnimationBench {
             #expect(!model.log.isEmpty)
             try? await Task.sleep(for: .seconds(2))
             print("ANIM | \(layout): \(model.log.count) commits, \(model.branches.count) branches, \(model.rows.count) changed files, visible: \(window.occlusionState.contains(.visible))")
+            fflush(stdout) // `sample` starts on this line
 
             // A commit with a real diff, so that the pane below has work to do.
             if let id = model.log.dropFirst(5).first?.id { model.history = .commit(id) }
@@ -116,7 +127,9 @@ struct AnimationBench {
             }
             await measure("\(layout): history hidden and back", in: window, seconds: 0.6) { _ in press(window, "\r", 36, [.command, .option]) }
             await measure("\(layout): sidebar hidden and back", in: window, seconds: 0.6) { _ in
-                NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+                // Straight to the controller: the test runner has no key window whose responders would pass it on.
+                let split = descendants(window.contentView!).lazy.compactMap { ($0 as? NSSplitView)?.delegate as? NSSplitViewController }.first
+                split?.toggleSidebar(nil)
             }
             if let branch = model.branches.first(where: { !$0.isHead && $0.name.contains("/") }) ?? model.branches.last {
                 await measure("\(layout): branch pinned and back", in: window, seconds: 0.6) { _ in withAnimation { model.togglePin(Pins.key(branch)) } }
