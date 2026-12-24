@@ -474,7 +474,7 @@ final class RepoModel {
             let switched = !self.branch.isEmpty && branch != self.branch
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // A view ends with its branch, and with a checkout, which is about the branch checked out.
-            if let viewed, let tags, switched || !viewed.exists(branches, tags) { self.viewed = nil }
+            if let viewed, let tags, switched || !viewed.exists(branches, tags, worktrees) { self.viewed = nil }
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
             if log != nil, scope != logScope {
@@ -1184,8 +1184,12 @@ struct ViewedRef: Equatable {
     init(_ b: BranchRow) { (ref, name) = ((b.remote ? "refs/remotes/" : "refs/heads/") + b.name, b.name) }
     init(_ t: TagRow) { (ref, name) = ("refs/tags/" + t.name, t.name) }
 
-    func exists(_ branches: [BranchRow], _ tags: [TagRow]) -> Bool {
+    /// What a worktree is on without a branch: that commit.
+    init(detached w: WorktreeRow) { (ref, name) = (w.head, w.checkout) }
+
+    func exists(_ branches: [BranchRow], _ tags: [TagRow], _ worktrees: [WorktreeRow]) -> Bool {
         branches.contains { ViewedRef($0) == self } || tags.contains { ViewedRef($0) == self }
+            || worktrees.contains { $0.branch == nil && ViewedRef(detached: $0) == self }
     }
 }
 

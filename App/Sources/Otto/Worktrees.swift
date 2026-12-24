@@ -165,7 +165,7 @@ struct WorktreeItem: View {
         })
         .simultaneousGesture(TapGesture().onEnded {
             if let b = model.branches.first(where: { !$0.remote && $0.name == worktree.branch }) { model.view(ViewedRef(b), tip: b.id) }
-            else { model.reveal(worktree.head) }
+            else { model.view(ViewedRef(detached: worktree), tip: worktree.head) }
         })
         // Onto a branch, it stands for what is checked out in it. Without this the list takes the clicks for itself.
         .draggable(worktree.branch ?? worktree.head)
