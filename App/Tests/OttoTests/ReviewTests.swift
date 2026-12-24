@@ -219,7 +219,7 @@ import Testing
     }
 
     @Test func aThreadsCardIsUnderItsLine() {
-        let lines = (1...3).map { DiffLine(kind: .added, text: "l\($0)", oldLine: nil, newLine: UInt32($0), spans: []) }
+        let lines = (1...3).map { DiffLine(kind: .added, oldLine: nil, newLine: UInt32($0), text: "l\($0)", noEol: false, crlf: false, spans: []) }
         let table = DiffTable.Coordinator()
         table.diff = FileDiff(binary: false, truncated: false, hunks: [Hunk(header: "@@", lines: lines, split: [])])
         table.threads = [thread("by text", path: "f", line: 9, code: "l2"), thread("by number", path: "f", line: 3), thread("gone", path: "f", line: 1, code: "x")]
