@@ -28,11 +28,30 @@ struct DiffView: View {
         return row.staged ? [.unstage] : [.stage, .discard]
     }
 
+    /// Counted once per diff: the closure of the GeometryReader below runs at every width of an animation.
+    private struct Counts {
+        var lines = 0, added = 0, removed = 0
+
+        init(_ diff: FileDiff) {
+            for hunk in diff.hunks {
+                lines += hunk.lines.count
+                for line in hunk.lines {
+                    switch line.kind {
+                    case .added: added += 1
+                    case .removed: removed += 1
+                    case .context: break
+                    }
+                }
+            }
+        }
+    }
+
     var body: some View {
+        let counts = Counts(diff)
         GeometryReader { geo in
-            let split = isSplit(width: geo.size.width)
+            let split = isSplit(width: geo.size.width, counts)
             VStack(spacing: 0) {
-                header(split: split)
+                header(split: split, counts)
                 Divider()
                 // The table stays also without lines: it has the keyboard, and ↑ and ↓ go on to the next file.
                 DiffTable(diff: diff, id: id, steps: steps, syntax: Syntax(path: path), actions: actions, split: split, wrap: wrap,
@@ -51,17 +70,14 @@ struct DiffView: View {
 
     /// "auto" until a layout is picked: side by side when there is room for both sides. A new or deleted
     /// file has one side only, and two columns would leave one empty.
-    private func isSplit(width: CGFloat) -> Bool {
+    private func isSplit(width: CGFloat, _ counts: Counts) -> Bool {
         guard layout == "auto" else { return layout == "split" }
-        let kinds = Set(diff.hunks.flatMap { $0.lines.map(\.kind) })
-        return width >= 980 && kinds.contains(.added) && kinds.contains(.removed)
+        return width >= 980 && counts.added > 0 && counts.removed > 0
     }
 
-    private func header(split: Bool) -> some View {
+    private func header(split: Bool, _ counts: Counts) -> some View {
         let url = URL(fileURLWithPath: path)
         let folder = url.deletingLastPathComponent().relativePath
-        let lines = diff.hunks.flatMap(\.lines)
-        let added = lines.filter { $0.kind == .added }.count, removed = lines.filter { $0.kind == .removed }.count
         return HStack(spacing: 10) {
             // In a narrow window the folder gives way first, then the name.
             HStack(spacing: 6) {
@@ -70,13 +86,13 @@ struct DiffView: View {
             }
             .help(path)
             HStack(spacing: 4) {
-                Text("+\(added)").foregroundStyle(.green)
-                Text("−\(removed)").foregroundStyle(.red)
+                Text("+\(counts.added)").foregroundStyle(.green)
+                Text("−\(counts.removed)").foregroundStyle(.red)
             }
             .font(.callout.monospacedDigit())
             .fixedSize()
             if diff.truncated {
-                Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(lines.count) lines are shown")
+                Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(counts.lines) lines are shown")
             }
             Spacer()
             ControlGroup {
@@ -522,7 +538,6 @@ struct DiffTable: NSViewRepresentable {
             fill(view)
             view.selected = tableView.isRowSelected(row)
             view.current = isCurrent(row)
-            view.needsDisplay = true
             return view
         }
 
@@ -597,53 +612,130 @@ struct DiffMetrics {
     }
 }
 
-/// One unified line or one side-by-side pair, drawn with Core Text: no subviews, so scrolling stays cheap.
+/// One unified line or one side-by-side pair, drawn with Core Text. What is drawn is wider than what shows,
+/// in steps: while the pane changes its width, frame by frame in an animation, the row only cuts it off
+/// somewhere else and nothing is drawn again. Text that wraps depends on the exact width.
 final class DiffLineView: NSView {
     static let id = NSUserInterfaceItemIdentifier("line")
     enum Content { case unified(DiffLine), split(DiffLine?, DiffLine?) }
 
-    var content: Content = .split(nil, nil)
-    var metrics = DiffMetrics(digits: 3)
-    var syntax = Syntax.plain
-    var wrap = false
-    var selected = false { didSet { if selected != oldValue { needsDisplay = true } } }
+    var content: Content = .split(nil, nil) { didSet { redraw(); needsLayout = true } }
+    var metrics = DiffMetrics(digits: 3) { didSet { redraw() } }
+    var syntax = Syntax.plain { didSet { if syntax != oldValue { redraw() } } }
+    var wrap = false { didSet { if wrap != oldValue { redraw(); needsLayout = true } } }
+    var selected = false { didSet { if selected != oldValue { redraw() } } }
     /// Part of the change the reader is at.
-    var current = false { didSet { if current != oldValue { needsDisplay = true } } }
-    var offset: CGFloat = 0 { didSet { if offset != oldValue { needsDisplay = true } } }
+    var current = false { didSet { if current != oldValue { redraw() } } }
+    var offset: CGFloat = 0 { didSet { if offset != oldValue { redraw() } } }
+
+    /// All of a unified line, or the old side of a pair in `half`, which ends it where the new side starts.
+    private let first = Canvas(), second = Canvas()
+    private let half = NSView()
+
+    /// Draws when told to and when its own size changes, which is rarely.
+    private final class Canvas: NSView {
+        var paint: ((NSRect) -> Void)?
+        override var isFlipped: Bool { true }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layerContentsRedrawPolicy = .onSetNeedsDisplay
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func setFrameSize(_ size: NSSize) {
+            if size != frame.size { needsDisplay = true }
+            super.setFrameSize(size)
+        }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            needsDisplay = true
+        }
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            needsDisplay = true
+        }
+
+        override func draw(_ dirtyRect: NSRect) { paint?(bounds) }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = Self.id
+        clipsToBounds = true
+        half.clipsToBounds = true
+        half.addSubview(first)
+        addSubview(half)
+        addSubview(second)
+        first.paint = { [weak self] in self?.paintFirst($0) }
+        second.paint = { [weak self] in self?.paintSecond($0) }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var isFlipped: Bool { true }
 
-    override func draw(_ dirtyRect: NSRect) {
-        defer {
-            if current {
-                NSColor.ottoAccent.setFill()
-                NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill()
-            }
+    private func redraw() {
+        first.needsDisplay = true
+        second.needsDisplay = true
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        place()
+    }
+
+    override func layout() {
+        super.layout()
+        place()
+    }
+
+    /// The width that is drawn for one that shows.
+    static func drawn(_ width: CGFloat, wrap: Bool) -> CGFloat { wrap ? width : (width / 256).rounded(.up) * 256 }
+
+    private func place() {
+        let (w, h) = (bounds.width, bounds.height)
+        guard case .split = content else {
+            half.frame = bounds
+            first.frame = NSRect(x: 0, y: 0, width: Self.drawn(w, wrap: wrap), height: h)
+            second.isHidden = true
+            return
         }
+        let x = (w / 2).rounded()
+        half.frame = NSRect(x: 0, y: 0, width: x, height: h)
+        first.frame = NSRect(x: 0, y: 0, width: Self.drawn(x, wrap: wrap), height: h)
+        second.frame = NSRect(x: x, y: 0, width: Self.drawn(w - x, wrap: wrap), height: h)
+        second.isHidden = false
+    }
+
+    private func paintFirst(_ rect: NSRect) {
         switch content {
-        case let .unified(line):
-            draw(line, in: bounds, number: line.kind == .removed ? line.oldLine : line.newLine)
-        case let .split(left, right):
-            let half = (bounds.width / 2).rounded()
-            let l = NSRect(x: 0, y: 0, width: half, height: bounds.height)
-            let r = NSRect(x: half, y: 0, width: bounds.width - half, height: bounds.height)
-            for (line, rect, number) in [(left, l, left?.oldLine), (right, r, right?.newLine)] {
-                if let line {
-                    draw(line, in: rect, number: number)
-                } else {
-                    NSColor.labelColor.withAlphaComponent(0.03).setFill()
-                    rect.fill()
-                }
-            }
-            NSColor.separatorColor.setFill()
-            NSRect(x: half, y: 0, width: 1, height: bounds.height).fill()
+        case let .unified(line): draw(line, in: rect, number: line.kind == .removed ? line.oldLine : line.newLine)
+        case let .split(left, _): side(left, in: rect, number: left?.oldLine)
+        }
+        if current {
+            NSColor.ottoAccent.setFill()
+            NSRect(x: 0, y: 0, width: 3, height: rect.height).fill()
+        }
+    }
+
+    private func paintSecond(_ rect: NSRect) {
+        guard case let .split(_, right) = content else { return }
+        side(right, in: rect, number: right?.newLine)
+        NSColor.separatorColor.setFill()
+        NSRect(x: 0, y: 0, width: 1, height: rect.height).fill()
+    }
+
+    private func side(_ line: DiffLine?, in rect: NSRect, number: UInt32?) {
+        if let line {
+            draw(line, in: rect, number: number)
+        } else {
+            NSColor.labelColor.withAlphaComponent(0.03).setFill()
+            rect.fill()
         }
     }
 
