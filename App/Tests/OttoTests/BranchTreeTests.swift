@@ -56,6 +56,22 @@ struct BranchTreeTests {
             == ["▾ feature*", "  feature/search", "  feature/login", "develop", "main"])
     }
 
+    /// Worktrees are listed once there are several, and found by folder and by branch.
+    @Test func worktreesAreAbove() {
+        func worktree(_ path: String, _ branch: String?, current: Bool = false) -> WorktreeRow {
+            WorktreeRow(path: path, branch: branch, head: "abc", isMain: current, isCurrent: current, locked: false, prunable: false)
+        }
+        let all = [worktree("/dev/shop", "main", current: true), worktree("/dev/shop.worktrees/login", "agent/login"), worktree("/tmp/try", nil)]
+        func lines(_ worktrees: [WorktreeRow], filter: String = "", closed: Set<String> = []) -> [String] {
+            Self.lines(BranchTree(.init(worktrees: worktrees, filters: [filter], closed: closed)).worktrees)
+        }
+        #expect(lines(all) == ["▾ Worktrees*", "  shop", "  login", "  try"])
+        #expect(lines(all, closed: ["worktrees//"]) == ["▸3 Worktrees*"])
+        #expect(lines(all, filter: "agent/") == ["▾ Worktrees", "  login"])
+        #expect(lines(all, filter: "TRY") == ["▾ Worktrees", "  try"])
+        #expect(lines([all[0]]).isEmpty)
+    }
+
     /// Pinned branches have a node of their own, without folders, and leave Local and Remote.
     @Test func pinnedBranchesAreAbove() {
         let remote = ["origin/main", "origin/release/1"].map { Self.branch($0, remote: "origin") }

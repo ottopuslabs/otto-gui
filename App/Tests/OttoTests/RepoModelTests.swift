@@ -427,6 +427,33 @@ import Testing
         #expect(model.viewed == nil && model.history == .uncommitted && model.notice?.contains("side") == true)
     }
 
+    /// A branch that another worktree has checked out is not switched to: the window asks, and its remote branch does too.
+    @Test func aBranchInAnotherWorktreeIsAskedAbout() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "base.txt")
+        let linked = folder.url.appending(path: "login").path
+        a.git("worktree", "add", "-q", "-b", "agent/login", linked)
+        a.git("update-ref", "refs/remotes/origin/agent/login", "HEAD")
+        a.git("branch", "free")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.worktrees.count == 2 && model.branches.contains { $0.name == "free" } })
+        let held = try #require(model.branches.first { $0.name == "agent/login" })
+        model.checkout(held)
+        #expect(model.elsewhere?.worktree.name == "login" && model.elsewhere?.worktree.prunable == false)
+        #expect(model.busy == nil && model.switching == nil && model.branch == "main")
+        // The other way round it is the main one.
+        let other = RepoModel()
+        other.open(linked, remember: false)
+        #expect(await until { other.worktrees.count == 2 && !other.branches.isEmpty })
+        #expect(other.branches.first { $0.name == "main" }.flatMap(other.holder)?.isMain == true)
+        // A free branch is simply checked out.
+        model.elsewhere = nil
+        model.checkout(try #require(model.branches.first { $0.name == "free" }))
+        #expect(await until { model.branch == "free" })
+        #expect(model.elsewhere == nil)
+    }
+
     /// A commit from a search or a parent link is in the list even when it is far below what was loaded.
     @Test func aCommitFarDownIsReached() async throws {
         let folder = Folder()

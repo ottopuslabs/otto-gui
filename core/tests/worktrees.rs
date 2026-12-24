@@ -5,7 +5,7 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use otto_core::RepoHandle;
+use otto_core::{CoreError, RepoHandle};
 
 /// A repo with one commit and a linked worktree on `agent/x`. Returns (main, linked path).
 fn with_linked(name: &str) -> (std::path::PathBuf, String) {
@@ -130,5 +130,35 @@ fn a_refused_add_leaves_no_branch_behind_so_the_retry_works() {
     assert!(repo.add_worktree(taken.clone(), "keep-me".into(), false, None).is_err());
     assert!(git_out(&tmp, &["branch", "--list", "keep-me"]).contains("keep-me"));
     let _ = fs::remove_dir_all(&taken);
+    cleanup(&tmp, &path);
+}
+
+/// Git has a branch checked out in one place at a time: the error says where, also through the remote's branch.
+#[test]
+fn a_branch_open_in_another_worktree_is_not_checked_out_twice() {
+    let (tmp, path) = with_linked("wt-held");
+    git(&tmp, &["update-ref", "refs/remotes/origin/agent/x", "HEAD"]);
+    let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
+    let before = repo.head_name().unwrap();
+    for (name, remote) in [("agent/x", false), ("origin/agent/x", true)] {
+        match repo.checkout(name.into(), remote).unwrap_err() {
+            CoreError::Coded { code, args, .. } => {
+                assert_eq!(code, "branch_in_worktree");
+                assert_eq!(args[0], "agent/x");
+                assert_eq!(fs::canonicalize(&args[1]).unwrap(), fs::canonicalize(&path).unwrap());
+            }
+            e => panic!("{e:?}"),
+        }
+    }
+    assert_eq!(repo.head_name().unwrap(), before);
+    assert_eq!(repo.undo_label().as_deref(), Some("Add Worktree agent/x"), "a refused checkout leaves no entry");
+
+    // Its folder is gone: the branch is free once the entry is removed.
+    fs::remove_dir_all(&path).unwrap();
+    assert!(repo.checkout("agent/x".into(), false).is_err());
+    let gone = repo.worktrees().unwrap().into_iter().find(|w| w.prunable).unwrap();
+    repo.remove_worktree(gone.path, false).unwrap();
+    repo.checkout("agent/x".into(), false).unwrap();
+    assert_eq!(repo.head_name().unwrap(), "agent/x");
     cleanup(&tmp, &path);
 }

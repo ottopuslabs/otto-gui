@@ -55,6 +55,7 @@ struct BranchTree {
     struct Input: Equatable {
         var branches: [BranchRow] = []
         var tags: [TagRow] = []
+        var worktrees: [WorktreeRow] = []
         /// Names must contain all of them, in any case.
         var filters: [String] = []
         /// The ids of the folders that are closed.
@@ -63,6 +64,8 @@ struct BranchTree {
         var pinned: Set<String> = []
     }
 
+    /// The main worktree first; none while it is the only one.
+    let worktrees: [RefRow<WorktreeRow>]
     /// Each starts with its top node: Local, Remote (a folder per remote in it), Tags.
     /// Pinned branches, local and remote, are above them and without folders; not in Local or Remote as well.
     let pinned: [RefRow<BranchRow>]
@@ -71,6 +74,10 @@ struct BranchTree {
     let tags: [RefRow<TagRow>]
 
     init(_ input: Input) {
+        // Found by folder and by branch. The path is one step: worktrees have no folders here.
+        let trees = input.worktrees.count < 2 ? [] : input.worktrees.filter { Self.matches($0.name + "\n" + ($0.branch ?? ""), input.filters) }
+        worktrees = RefRow.rows(trees, in: "worktrees", title: String(localized: "Worktrees"), closed: input.closed, path: { [$0.path] },
+                                label: \.name, isHead: \.isCurrent)
         let matching = input.branches.filter { Self.matches($0.name, input.filters) }
         let branches = matching.filter { !input.pinned.contains(Pins.key($0)) }
         // The checked-out branch first, and the folder it is in: rows keep the order they come in.
@@ -121,7 +128,7 @@ struct BranchTree {
                 return row.id != folder && row.id.hasPrefix(folder) && row.count != around.last ? row.id : nil
             }
         }
-        // Pinned has no folders.
+        // Worktrees and Pinned have no folders.
         return input.closed.union(inside(tree.local) + inside(tree.remote) + inside(tree.tags)).symmetricDifference([folder])
     }
 

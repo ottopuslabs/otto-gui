@@ -125,6 +125,15 @@ impl RepoHandle {
     }
 }
 
+impl RepoHandle {
+    /// The error for a branch that can't be checked out here because another worktree has it.
+    pub(crate) fn in_worktree(&self, branch: &str) -> Option<CoreError> {
+        let holder = self.worktrees().ok()?.into_iter().find(|w| !w.is_current && w.branch.as_deref() == Some(branch))?;
+        let msg = format!("{branch} is checked out in another worktree: {}", holder.path);
+        Some(CoreError::coded("branch_in_worktree", &[branch, &holder.path], msg))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

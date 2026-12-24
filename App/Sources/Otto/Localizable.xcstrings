@@ -4225,16 +4225,6 @@
         }
       }
     },
-    "Open in New Window": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yeni Pencerede Aç"
-          }
-        }
-      }
-    },
     "Open in a new window": {
       "localizations": {
         "tr": {
@@ -7127,16 +7117,6 @@
         }
       }
     },
-    "main worktree": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ana worktree"
-          }
-        }
-      }
-    },
     "none found": {
       "localizations": {
         "tr": {
@@ -7322,6 +7302,123 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ push’landı ama bu repo taslak pull request’e izin vermiyor. “Taslak Olarak Aç”ı kapatıp yeniden dene."
+          }
+        }
+      }
+    },
+    "%@ is checked out in another worktree": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ başka bir worktree’de checkout’ta"
+          }
+        }
+      }
+    },
+    "Go to Worktree": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree’ye Git"
+          }
+        }
+      }
+    },
+    "Go to Worktree %@…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Worktree’sine Git…"
+          }
+        }
+      }
+    },
+    "Forget Worktree and Checkout": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree’yi Unut ve Checkout Et"
+          }
+        }
+      }
+    },
+    "Checked out in the worktree %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ worktree’sinde checkout’ta"
+          }
+        }
+      }
+    },
+    "Its folder is gone: %@. The branch and its commits are still here; Otto can forget the worktree and check the branch out in this one.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasörü artık yok: %@. Branch ve commit’leri duruyor; Otto o worktree’yi unutup branch’i burada checkout edebilir."
+          }
+        }
+      }
+    },
+    "Git has a branch checked out in one place at a time. This one is in “%@”: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git bir branch’i aynı anda tek yerde checkout eder. Bu branch “%1$@” içinde: %2$@"
+          }
+        }
+      }
+    },
+    "folder is gone": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klasörü yok"
+          }
+        }
+      }
+    },
+    "%@ (this window)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (bu pencere)"
+          }
+        }
+      }
+    },
+    "%@ — %@ (main worktree)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@ (ana worktree)"
+          }
+        }
+      }
+    },
+    "core.branch_in_worktree": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is checked out in another worktree: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ başka bir worktree’de checkout’ta: %2$@"
           }
         }
       }

@@ -1,8 +1,8 @@
 import OttoCore
 import SwiftUI
 
-/// Sidebar: pinned branches, Local, Remote (a folder per remote) and Tags, names with "/" in folders, then stashes; and
-/// a field above to filter them all. Click shows a branch's history, double-click checks it out,
+/// Sidebar: the worktrees when there are several, pinned branches, Local, Remote (a folder per remote) and Tags,
+/// names with "/" in folders, then stashes; and a field above to filter them all. Click shows a branch's history, double-click checks it out,
 /// and dragging one branch onto a local branch merges or rebases.
 struct BranchList: View {
     let model: RepoModel
@@ -84,10 +84,11 @@ struct BranchList: View {
 
     @ViewBuilder private var sections: some View {
         let filters = filters
-        let tree = cache.tree(.init(branches: model.branches, tags: model.tags, filters: filters, closed: closedNow, pinned: model.pins))
+        let tree = cache.tree(.init(branches: model.branches, tags: model.tags, worktrees: model.worktrees, filters: filters, closed: closedNow, pinned: model.pins))
         let stashes = model.stashes.filter { BranchTree.matches($0.message, filters) }
         // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
         Section {
+            RefRows(rows: tree.worktrees, toggle: toggle) { WorktreeItem(model: model, worktree: $0, label: $1) }
             RefRows(rows: tree.pinned, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }, targeted: { !$0.remote && $0.name == dropTarget }) { row($0, $1) }
             RefRows(rows: tree.local, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }, targeted: { $0.name == dropTarget }) { row($0, $1) }
             RefRows(rows: tree.remote, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }) { row($0, $1) }
@@ -102,7 +103,7 @@ struct BranchList: View {
                         Button("Merge \(tag.name) into \(model.branch)") { model.perform { try $0.merge(branch: tag.name) } }
                     }
             }
-            if searching, tree.pinned.isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
+            if searching, tree.worktrees.isEmpty, tree.pinned.isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
                 Text("No branches match").foregroundStyle(.secondary)
             }
         }
@@ -137,7 +138,8 @@ struct BranchList: View {
     }
 
     private func row(_ b: BranchRow, _ label: String) -> some View {
-        HStack {
+        let holder = model.holder(of: b)
+        return HStack {
             Label {
                 Text(label).fontWeight(b.isHead ? .semibold : .regular).truncationMode(.middle)
             } icon: {
@@ -153,6 +155,11 @@ struct BranchList: View {
                     .foregroundStyle(Color(nsColor: .ottoOnAccent))
                     .padding(.horizontal, 6)
                     .background(Color.ottoAccent, in: Capsule())
+            } else if let holder {
+                Image(nsImage: WorktreeIcon.small)
+                    .foregroundStyle(.secondary)
+                    .help("Checked out in the worktree \(holder.name)")
+                    .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
             }
             if b.gone {
                 Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
@@ -165,7 +172,7 @@ struct BranchList: View {
             }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture(count: 2).onEnded { checkout(b) })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.checkout(b) })
         .simultaneousGesture(TapGesture().onEnded { model.view(ViewedRef(b), tip: b.id) }) // its history, without a checkout
         .draggable(b.name)
         .dropDestination(for: String.self) { names, _ in
@@ -184,7 +191,11 @@ struct BranchList: View {
             Text(dropMessage)
         }
         .contextMenu {
-            Button("Checkout") { checkout(b) }.disabled(b.isHead)
+            if let holder {
+                Button("Go to Worktree \(holder.name)…") { model.checkout(b) }
+            } else {
+                Button("Checkout") { model.checkout(b) }.disabled(b.isHead)
+            }
             Button("New Branch from \(b.name)…") { newBranch(b.name) }
             Button(model.pins.contains(Pins.key(b)) ? "Unpin" : "Pin") { withAnimation { model.togglePin(b) } }
             if !b.isHead {
@@ -225,15 +236,15 @@ struct BranchList: View {
     /// Switches to `target` when it isn't checked out, then runs `work` (merge or rebase) there.
     private func run(_ target: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
         let needsSwitch = target != model.branch
+        if needsSwitch, let b = model.branches.first(where: { !$0.remote && $0.name == target }), model.holder(of: b) != nil {
+            drop = nil
+            return model.checkout(b) // says where it is
+        }
         model.perform { repo in
             if needsSwitch { try repo.checkout(name: target, remote: false) }
             try work(repo)
         }
         drop = nil
-    }
-
-    private func checkout(_ b: BranchRow) {
-        model.checkout(b)
     }
 }
 

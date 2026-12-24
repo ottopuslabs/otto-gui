@@ -221,6 +221,10 @@ final class RepoModel {
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
     var worktrees: [WorktreeRow] = []
+    /// A branch that should be checked out here but is in another worktree: the window asks what to do.
+    var elsewhere: Elsewhere?
+    /// The window it is shown in, for going to a worktree that is already open.
+    @ObservationIgnored weak var window: NSWindow?
     /// `git config otto.ai` for this repository.
     var aiEnabled = true
     /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
@@ -323,7 +327,7 @@ final class RepoModel {
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (marked, lostTests) = ([], [])
         (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
-        (undoLabel, checkpoints, operation, worktrees) = (nil, [], nil, [])
+        (undoLabel, checkpoints, operation, worktrees, elsewhere) = (nil, [], nil, [], nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         reviews.values.forEach { $0.stop.stop() }
@@ -567,9 +571,11 @@ final class RepoModel {
     }
 
     /// Switches to a branch: its row and the toolbar say so while it runs, and the toolbar once it is done.
-    /// The history then shows that branch from the top, its working tree selected.
+    /// The history then shows that branch from the top, its working tree selected. One that another
+    /// worktree has checked out can't be here as well: asks what to do.
     func checkout(_ b: BranchRow) {
         guard !b.isHead, busy == nil, repo != nil else { return }
+        if let worktree = holder(of: b) { elsewhere = Elsewhere(branch: b, worktree: worktree); return }
         let name = b.remoteName.map { String(b.name.dropFirst($0.count + 1)) } ?? b.name // the local branch it becomes
         switching = ViewedRef(b)
         sync("Switching to \(name)…", done: "Switched to \(name)", { try $0.checkout(name: b.name, remote: b.remote) }, then: { [self] in
@@ -962,7 +968,7 @@ struct RepoView: View {
     var body: some View {
         panes
         .background { WindowBackdrop().ignoresSafeArea() }
-        .background { WindowState(fullScreen: $fullScreen) }
+        .background { WindowState(model: model, fullScreen: $fullScreen) }
         .tint(.ottoAccent)
         .task { Updater.shared.start() } // idempotent: the first window starts the daily check
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
@@ -1016,6 +1022,7 @@ struct RepoView: View {
         .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .modifier(DeleteBranchDialog(model: model))
+        .modifier(ElsewhereDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
     }
 
