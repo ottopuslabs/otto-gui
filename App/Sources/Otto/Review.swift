@@ -96,13 +96,28 @@ extension RepoModel {
 
     private var shownPaths: Set<String> { Set(history == .uncommitted ? rows.map(\.path) : commitFiles.map(\.path)) }
 
+    /// Files that lost tests, then those with suggestions by the most serious one, then the rest.
+    func inReviewOrder<T>(_ files: [T], path: (T) -> String) -> [T] {
+        guard bySeverity, let items = reviews[history]?.items, !items.isEmpty else { return files }
+        var ranks: [String: Int] = [:]
+        for item in items { ranks[item.comment.path] = min(ranks[item.comment.path] ?? 4, item.comment.severity.rank) }
+        for test in history == .uncommitted ? lostTests : commitLostTests { ranks[test.path] = 0 }
+        let ranked = files.map { ($0, ranks[path($0)] ?? 4) }
+        return (0...4).flatMap { rank in ranked.filter { $0.1 == rank }.map(\.0) }
+    }
+
+    var listedCommitFiles: [FileChange] { inReviewOrder(commitFiles, path: \.path) }
+
     /// Suggestions for files that are no longer among the changes, committed meanwhile for example.
     var strayed: Int { reviews[history]?.items.filter { !shownPaths.contains($0.comment.path) }.count ?? 0 }
 
     /// Goes to the next (1) or previous (-1) suggestion, in whichever file it is.
     func stepSuggestion(_ direction: Int) {
-        let paths = shownPaths
-        let items = reviews[history]?.items.filter { paths.contains($0.comment.path) } ?? []
+        // As the files are listed, so that it goes down the list.
+        let all = reviews[history]?.items ?? []
+        var seen: Set<String> = []
+        let paths = (history == .uncommitted ? listed.map(\.path) : listedCommitFiles.map(\.path)).filter { seen.insert($0).inserted }
+        let items = paths.flatMap { path in all.filter { $0.comment.path == path } }
         guard !items.isEmpty else { return }
         let next = items.firstIndex { $0.id == revealed }.map { ($0 + direction + items.count) % items.count } ?? (direction > 0 ? 0 : items.count - 1)
         reading = true
@@ -220,6 +235,8 @@ struct ReviewBar: View {
                         Button("Next Suggestion", systemImage: "chevron.down") { model.stepSuggestion(1) }.help("Next suggestion")
                     }
                     .labelStyle(.iconOnly).fixedSize()
+                    Toggle("Most Serious First", systemImage: "arrow.up.arrow.down", isOn: Bindable(model).bySeverity)
+                        .toggleStyle(.button).labelStyle(.iconOnly).help("List the files with the most serious suggestions first")
                     if !short {
                         Button("Keep All") { model.keepAll() }.fixedSize()
                             .disabled(!review.items.contains { $0.state == .open })
@@ -242,23 +259,27 @@ struct ReviewBar: View {
             if review.items.isEmpty {
                 Text("\(review.agent) has no suggestions")
             } else {
-                Text("\(review.items.count) suggestions").fontWeight(.medium)
+                Text("\(review.items.count) suggestions").fontWeight(.medium).fixedSize()
                 if kept > 0 { Text("\(kept) kept").foregroundStyle(.secondary) }
             }
             if !review.withheld.isEmpty {
-                Label("\(review.withheld.count) files not sent", systemImage: "hand.raised")
-                    .foregroundStyle(.secondary)
+                note("\(review.withheld.count) files not sent", review.withheld.count, "hand.raised", short: short)
                     .help(String(localized: "Kept from AI by .ottoignore or Otto's own list:") + "\n" + review.withheld.joined(separator: "\n"))
             }
             if !review.cut.isEmpty {
-                Label("\(review.cut.count) files sent in part", systemImage: "scissors")
-                    .foregroundStyle(.secondary)
+                note("\(review.cut.count) files sent in part", review.cut.count, "scissors", short: short)
                     .help(String(localized: "Too large to send whole:") + "\n" + review.cut.joined(separator: "\n"))
             }
             if !short, model.strayed > 0 { Text("\(model.strayed) in files no longer listed").foregroundStyle(.secondary) }
         }
         .font(.callout)
         .lineLimit(1)
+    }
+
+    /// Only the number where there is little room; the tooltip has the files.
+    private func note(_ text: LocalizedStringKey, _ count: Int, _ image: String, short: Bool) -> some View {
+        Label { if short { Text(verbatim: "\(count)") } else { Text(text) } } icon: { Image(systemName: image) }
+            .foregroundStyle(.secondary).fixedSize().accessibilityLabel(Text(text))
     }
 }
 
@@ -331,6 +352,9 @@ extension Severity {
         case .low: String(localized: "Low", comment: "Severity of a suggestion")
         }
     }
+
+    /// 0 is for lost tests, 4 for nothing to say.
+    var rank: Int { switch self { case .high: 1; case .medium: 2; case .low: 3 } }
 
     var tint: NSColor {
         switch self { case .high: .Fill.red; case .medium: .Fill.orange; case .low: .systemGray }

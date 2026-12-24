@@ -59,6 +59,8 @@ pub(crate) fn run(cmd: &mut Command, stdin: &str, timeout: Option<Duration>, sto
     }
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
+    #[cfg(unix)]
+    unblock_signals(cmd);
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
     let (mut pipe, input) = (child.stdin.take().unwrap(), stdin.to_string());
@@ -87,6 +89,22 @@ pub(crate) fn run(cmd: &mut Command, stdin: &str, timeout: Option<Duration>, sto
         }
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// The app's threads may have every signal blocked, a program inherits that, and would never hear `end` ask.
+#[cfg(unix)]
+fn unblock_signals(cmd: &mut Command) {
+    let unblock = || {
+        // SAFETY: only async-signal-safe calls, on a set of its own.
+        let result = unsafe {
+            let mut none = std::mem::zeroed();
+            libc::sigemptyset(&mut none);
+            libc::pthread_sigmask(libc::SIG_SETMASK, &none, std::ptr::null_mut())
+        };
+        if result == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(result)) }
+    };
+    // SAFETY: the closure allocates nothing and takes no lock.
+    unsafe { std::os::unix::process::CommandExt::pre_exec(cmd, unblock) };
 }
 
 /// Asks first, so that git removes its lock files, then kills.
@@ -128,6 +146,25 @@ mod tests {
         assert!(start.elapsed() < Duration::from_millis(900));
         thread::sleep(Duration::from_millis(1200));
         assert!(!mark.exists());
+    }
+
+    /// The app runs the core on threads that have every signal blocked, and a child inherits that.
+    #[test]
+    fn a_blocked_signal_still_reaches_the_program() {
+        thread::spawn(|| {
+            unsafe {
+                let mut all = std::mem::zeroed();
+                libc::sigfillset(&mut all);
+                libc::pthread_sigmask(libc::SIG_SETMASK, &all, std::ptr::null_mut());
+            }
+            let start = Instant::now();
+            let mut cmd = Command::new("sleep");
+            let ended = run(cmd.arg("5"), "", Some(Duration::from_millis(100)), &StopSignal::new()).unwrap();
+            assert!(matches!(ended, Ended::TimedOut));
+            assert!(start.elapsed() < Duration::from_millis(1500), "{:?}", start.elapsed());
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]

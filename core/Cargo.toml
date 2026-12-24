@@ -21,3 +21,6 @@ thiserror = "2"
 which = "8"
 uniffi = { version = "0.33", features = ["cli"] }
 
+[target."cfg(unix)".dependencies]
+libc = "0.2.192"
+

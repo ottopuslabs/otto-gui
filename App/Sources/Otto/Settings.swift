@@ -55,7 +55,7 @@ struct SettingsView: View {
                 }
                 Section("Updates") {
                     Toggle("Check for updates automatically", isOn: $autoUpdate)
-                    Text("Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.")
+                    Text("Once a day Otto asks ottogui.app for the latest release, or GitHub when the site can't be reached. Only Otto's version is sent. Otto ▸ Check for Updates… works either way.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Performance") {
@@ -70,7 +70,7 @@ struct SettingsView: View {
 
             Form {
                 Section("What is sent") {
-                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md. Suggestions leave your Mac only when you open a pull request.")
+                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.")
                     Text("Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.")
                         .foregroundStyle(.secondary)
                 }

@@ -85,6 +85,16 @@
         }
       }
     },
+    "%@ is reading the changes…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ değişiklikleri okuyor…"
+          }
+        }
+      }
+    },
     "%@ is resolved": {
       "localizations": {
         "tr": {
@@ -192,6 +202,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld dosya değişti"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files read only in part": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file read only in part"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files read only in part"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyanın yalnızca bir kısmı okundu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dosyanın yalnızca bir kısmı okundu"
                 }
               }
             }
@@ -1088,6 +1138,16 @@
         }
       }
     },
+    "Back to the texts from before": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki metinlere dön"
+          }
+        }
+      }
+    },
     "Back to the uncommitted changes (⌘1)": {
       "localizations": {
         "tr": {
@@ -1601,12 +1661,32 @@
         }
       }
     },
+    "Close Summary": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özeti Kapat"
+          }
+        }
+      }
+    },
     "Close the review and drop its suggestions": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "İncelemeyi kapat, önerileri sil"
+          }
+        }
+      }
+    },
+    "Close the summary": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özeti kapat"
           }
         }
       }
@@ -1764,12 +1844,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md. Suggestions leave your Mac only when you open a pull request.": {
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
           }
         }
       }
@@ -1988,6 +2068,23 @@
         }
       }
     },
+    "core.nothing_to_write_about": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no changes that AI may read"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI’ın okuyabileceği bir değişiklik yok"
+          }
+        }
+      }
+    },
     "core.pr_detached": {
       "extractionState": "manual",
       "localizations": {
@@ -2120,6 +2217,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Durduruldu. Her şey önceki halinde."
+          }
+        }
+      }
+    },
+    "core.summary_unusable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's answer can't be used. Try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajanın yanıtı kullanılamıyor. Tekrar dene."
           }
         }
       }
@@ -2814,6 +2928,16 @@
         }
       }
     },
+    "Files changed after this summary.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu özetten sonra dosyalar değişti."
+          }
+        }
+      }
+    },
     "Filter Branches": {
       "localizations": {
         "tr": {
@@ -2934,12 +3058,12 @@
         }
       }
     },
-    "GitHub didn't answer. Check the connection and try again.": {
+    "Neither ottogui.app nor GitHub answered. Check the connection and try again.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "GitHub yanıt vermedi. Bağlantını kontrol edip tekrar dene."
+            "value": "Ne ottogui.app ne de GitHub yanıt verdi. Bağlantını kontrol edip tekrar dene."
           }
         }
       }
@@ -2950,6 +3074,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu değişiklikleri bir ajana incelet ya da pull request aç"
+          }
+        }
+      }
+    },
+    "Have an agent tell what changed since this checkpoint": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu checkpoint’ten beri ne değiştiğini bir ajan anlatsın"
+          }
+        }
+      }
+    },
+    "Have an agent write title and description from what goes into the pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlığı ve açıklamayı, pull request’e girecek değişikliklere bakarak bir ajan yazsın"
           }
         }
       }
@@ -3245,6 +3389,16 @@
         }
       }
     },
+    "List the files with the most serious suggestions first": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En önemli önerileri olan dosyaları başta listele"
+          }
+        }
+      }
+    },
     "Local": {
       "localizations": {
         "tr": {
@@ -3363,6 +3517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mesaj"
+          }
+        }
+      }
+    },
+    "Most Serious First": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Önemliler Önce"
           }
         }
       }
@@ -3707,12 +3871,12 @@
         }
       }
     },
-    "Once a day Otto asks GitHub for the latest release. Nothing else is sent. Otto ▸ Check for Updates… works either way.": {
+    "Once a day Otto asks ottogui.app for the latest release, or GitHub when the site can't be reached. Only Otto's version is sent. Otto ▸ Check for Updates… works either way.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otto günde bir kez GitHub’dan son sürümü sorar. Başka bir şey gönderilmez. Otto ▸ Güncellemeleri Denetle… her durumda çalışır."
+            "value": "Otto günde bir kez ottogui.app’ten son sürümü sorar, siteye ulaşamazsa GitHub’a sorar. Yalnızca Otto’nun sürümü gönderilir. Otto ▸ Güncellemeleri Denetle… her durumda çalışır."
           }
         }
       }
@@ -5227,6 +5391,16 @@
         }
       }
     },
+    "Summarize with AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI ile Özetle"
+          }
+        }
+      }
+    },
     "Summary": {
       "localizations": {
         "tr": {
@@ -5750,12 +5924,32 @@
         }
       }
     },
+    "Use as Commit Message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit Mesajı Olarak Kullan"
+          }
+        }
+      }
+    },
     "Use Entire File from %@": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Dosyanın Tamamını Şuradan Al: %@"
+          }
+        }
+      }
+    },
+    "Use Summary": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özeti Kullan"
           }
         }
       }
@@ -5910,6 +6104,16 @@
         }
       }
     },
+    "Write with AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI ile Yaz"
+          }
+        }
+      }
+    },
     "Writes git's commit-graph in the background when it is missing or a day old.": {
       "localizations": {
         "tr": {
@@ -5926,6 +6130,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commit mesajı yazılıyor…"
+          }
+        }
+      }
+    },
+    "Writing…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazılıyor…"
           }
         }
       }

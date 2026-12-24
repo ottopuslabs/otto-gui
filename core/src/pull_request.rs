@@ -80,7 +80,7 @@ pub enum PullRequestOutcome {
     Stopped { remote: String, branch: String, head: String, created: bool },
 }
 
-fn template(dir: &Path) -> String {
+pub(crate) fn template(dir: &Path) -> String {
     let named = |folder: &str| {
         let files = std::fs::read_dir(dir.join(folder)).ok()?;
         files.flatten().map(|f| f.path()).find(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("pull_request_template.md")))

@@ -26,6 +26,9 @@ struct PullRequestSheet: View {
     @AppStorage("signAsOttoAgent") private var signed = true
     @State private var stop = StopSignal()
     @State private var stopping = false
+    /// An agent is writing title and description; what they were before it did.
+    @State private var writing: StopSignal?
+    @State private var replaced: (title: String, text: String)?
     /// The files as they were at the click: committing them takes them off the window's list meanwhile.
     @State private var submitted: [String]?
     @State private var opened: PullRequest?
@@ -77,6 +80,7 @@ struct PullRequestSheet: View {
         .frame(width: 540, height: 600)
         .interactiveDismissDisabled(working)
         .task { start() }
+        .onDisappear { writing?.stop() }
         .confirmationDialog("Close pull request #\(String(closing?.number ?? 0))?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { pr in
             Button("Close Pull Request", role: .destructive) { close(pr, deleting: false) }
             if let setup, pr.branch != setup.defaultBase {
@@ -129,7 +133,7 @@ struct PullRequestSheet: View {
     }
 
     private var ready: Bool {
-        guard setup != nil, !working else { return false }
+        guard setup != nil, !working, writing == nil else { return false }
         if opened != nil { return true }
         let titled = !title.trimmingCharacters(in: .whitespaces).isEmpty
         return titled && (newBranch ? !branchName.isEmpty : setup?.branch != nil && (existing != nil || setup?.branch != base))
@@ -176,13 +180,28 @@ struct PullRequestSheet: View {
                 Section { Label(hint, systemImage: "safari").fixedSize(horizontal: false, vertical: true) }
             }
             Section {
-                TextField("Title", text: $title)
+                TextField("Title", text: $title).disabled(writing != nil)
                 if existing == nil {
                     VStack(alignment: .leading) {
                         Text("Description")
-                        TextEditor(text: $text).font(.body).frame(minHeight: 90).accessibilityLabel("Description")
+                        TextEditor(text: $text).font(.body).frame(minHeight: 90).accessibilityLabel("Description").disabled(writing != nil)
                     }
                 }
+                HStack {
+                    if let writing {
+                        ProgressView().controlSize(.small)
+                        Text("Writing…").foregroundStyle(.secondary)
+                        Button("Stop") { writing.stop(); self.writing = nil }
+                    } else {
+                        Button("Write with AI", systemImage: "sparkles") { write() }
+                            .disabled(model.aiBlocker != nil)
+                            .help(model.aiBlocker ?? String(localized: "Have an agent write title and description from what goes into the pull request"))
+                        if let replaced {
+                            Button("Undo") { (title, text, self.replaced) = (replaced.title, replaced.text, nil) }.help("Back to the texts from before")
+                        }
+                    }
+                }
+                .controlSize(.small)
             } footer: {
                 if !chosen.isEmpty { Text("The title is also the message of the commit.").foregroundStyle(.secondary) }
             }
@@ -369,17 +388,40 @@ struct PullRequestSheet: View {
         }
     }
 
-    private func submit() {
-        guard let repo = model.repo, setup != nil else { return }
-        let paths = chosen
-        (working, problem, stop, stopping, submitted) = (true, nil, StopSignal(), false, files)
+    private func makeDraft(_ paths: [String]) -> PullRequestDraft {
         var fromBase = true, pick: String?
         if newBranch {
             if case .branch = source { fromBase = false }
             if case let .commit(id) = source { pick = id }
         }
-        let draft = PullRequestDraft(place: newBranch ? .newBranch(name: branchName, fromBase: fromBase) : .current,
-                                     base: existing?.base ?? base, title: title, body: text, paths: paths, pick: pick, signed: signed)
+        return PullRequestDraft(place: newBranch ? .newBranch(name: branchName, fromBase: fromBase) : .current,
+                                base: existing?.base ?? base, title: title, body: text, paths: paths, pick: pick, signed: signed)
+    }
+
+    private func write() {
+        guard let repo = model.repo, let agent = model.preferredAgent, let remote = setup?.remote else { return }
+        let (stop, draft) = (StopSignal(), makeDraft(chosen))
+        (writing, problem) = (stop, nil)
+        Task.detached {
+            let result = Result { try repo.writePullRequest(draft: draft, remote: remote, agent: agent, stop: stop) }
+            await MainActor.run {
+                guard !stop.stopped() else { return }
+                writing = nil
+                switch result {
+                case let .success(new):
+                    replaced = (title, text)
+                    (title, text) = (new.title, new.body)
+                case let .failure(e): problem = e.message
+                }
+            }
+        }
+    }
+
+    private func submit() {
+        guard let repo = model.repo, setup != nil else { return }
+        let paths = chosen
+        (working, problem, stop, stopping, submitted) = (true, nil, StopSignal(), false, files)
+        let draft = makeDraft(paths)
         let (already, comments, agent, signed, stop) = (opened, kept.map(\.comment), agent, signed, stop)
         Task.detached {
             let result: Result<PullRequestOutcome, Error> = Result { try already.map { PullRequestOutcome.open(pullRequest: $0) } ?? repo.openPullRequest(draft: draft, stop: stop) }

@@ -31,6 +31,13 @@ struct UpdatesTests {
         #expect(UpdateRules.pick(from: Data("nope".utf8), current: Self.v("0.1.0")) == nil)
     }
 
+    @Test func theSiteIsAskedFirst() {
+        #expect(UpdateRules.sources(rc: false).map { $0.host() } == ["ottogui.app", "api.github.com"])
+        #expect(UpdateRules.sources(rc: true).map { $0.host() } == ["api.github.com"], "the site lists no candidates")
+        #expect(UpdateRules.isList(Self.json))
+        #expect(!UpdateRules.isList(Data("<html>".utf8)) && !UpdateRules.isList(Data("[]".utf8)))
+    }
+
     @Test func onceADay() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         #expect(UpdateRules.isDue(last: nil, now: now))

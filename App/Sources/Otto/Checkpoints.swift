@@ -91,15 +91,32 @@ extension Checkpoint {
 struct CheckpointHeader: View {
     let model: RepoModel
     let checkpoint: Checkpoint
+    /// Beside the files, not above them: low, so that all of it scrolls.
+    let wide: Bool
     /// The new files as they were when asked: only those the question names are deleted.
     @State private var restoring: [String]?
 
     var body: some View {
+        if wide {
+            ScrollViewReader { scroll in
+                ScrollView { content }
+                    .onChange(of: model.summaries[checkpoint.id]?.result == nil) { _, none in
+                        if !none { scroll.scrollTo("summary", anchor: .top) }
+                    }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Changes since \(checkpoint.label)").font(.headline).textSelection(.enabled)
-                Text("What you or an agent changed in the files after this checkpoint, committed or not.")
-                    .font(.callout).foregroundStyle(.secondary)
+                if model.summaries[checkpoint.id]?.result == nil { // the summary needs the room
+                    Text("What you or an agent changed in the files after this checkpoint, committed or not.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 TimelineView(.everyMinute) { _ in
                     Text(checkpoint.date.formatted(.relative(presentation: .named))).font(.callout).foregroundStyle(.secondary)
                 }
@@ -113,6 +130,13 @@ struct CheckpointHeader: View {
                     .help("Delete this checkpoint; the files stay as they are (⌥⌘Z undoes it)")
                 Button("Done") { model.history = .uncommitted }
                     .help("Back to the uncommitted changes (⌘1)")
+            }
+            if let session = model.summaries[checkpoint.id] {
+                SummaryBox(model: model, checkpoint: checkpoint.id, session: session, scrolls: !wide).id("summary")
+            } else {
+                Button("Summarize with AI", systemImage: "text.quote") { model.summarize() }
+                    .disabled(model.aiBlocker != nil || model.comparison?.files.isEmpty != false)
+                    .help(model.aiBlocker ?? String(localized: "Have an agent tell what changed since this checkpoint"))
             }
         }
         .padding(12)

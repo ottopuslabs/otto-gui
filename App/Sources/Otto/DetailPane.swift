@@ -25,8 +25,8 @@ struct DetailPane: View {
                     if model.history == .uncommitted {
                         // Picking a file means reading its diff: the history makes room (see RepoModel.reading).
                         List(selection: Binding(get: { model.marked }, set: { model.select($0); model.reading = true })) {
-                            section("Unstaged", model.rows.filter { !$0.staged })
-                            section("Staged", model.rows.filter(\.staged))
+                            section("Unstaged", model.section(staged: false))
+                            section("Staged", model.section(staged: true))
                         }
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 96) // the commit box never squeezes the files away
@@ -58,12 +58,13 @@ struct DetailPane: View {
                         if let stash = model.stashes.first(where: { model.history == .stash($0.id) }) {
                             StashHeader(model: model, stash: stash)
                         } else if let checkpoint = model.checkpoints.first(where: { model.history == .checkpoint($0.id) }) {
-                            CheckpointHeader(model: model, checkpoint: checkpoint)
+                            CheckpointHeader(model: model, checkpoint: checkpoint, wide: wide)
+                                .layoutPriority(wide ? 0 : 1) // stacked, a summary gets what the files can spare
                         } else if case let .branch(base) = model.history {
                             BranchHeader(model: model, base: base)
                         } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                         Divider()
-                        List(model.commitFiles, id: \.self,
+                        List(model.listedCommitFiles, id: \.self,
                              selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
                             FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed,
                                     lostTests: model.commitLostTests.of(file.path),
@@ -71,6 +72,7 @@ struct DetailPane: View {
                                 .contextMenu { fileMenu(file) }
                         }
                         .scrollContentBackground(.hidden)
+                        .frame(minHeight: 84)
                         .onKeyPress(keys: [.upArrow, .downArrow], action: arrow)
                     }
                 }
@@ -116,12 +118,11 @@ struct DetailPane: View {
             return files[i + direction]
         }
         if model.history == .uncommitted {
-            let listed = model.rows.filter { !$0.staged } + model.rows.filter(\.staged)
-            guard let next = neighbour(listed, of: model.selected) else { NSSound.beep(); return }
+            guard let next = neighbour(model.listed, of: model.selected) else { NSSound.beep(); return }
             steps.entering = (id(of: next), wholeFile ? 1 : direction)
             model.selected = next
         } else {
-            guard let next = neighbour(model.commitFiles, of: model.commitFile) else { NSSound.beep(); return }
+            guard let next = neighbour(model.listedCommitFiles, of: model.commitFile) else { NSSound.beep(); return }
             steps.entering = (id(of: next), wholeFile ? 1 : direction)
             model.commitFile = next
         }
