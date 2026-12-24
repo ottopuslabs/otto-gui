@@ -335,7 +335,10 @@ struct WorktreesSheet: View {
         if chosen.contains(where: { desk.states[$0.path]?.busy == true }) { return "A merge or rebase is under way there. Finish or abort it first." }
         if chosen.contains(where: desk.needsBranch) { return "It is on no branch: give its work a branch name" }
         if chosen.contains(where: desk.needsMessage) { return "Write a commit message first" }
-        if !chosen.isEmpty, !desk.canBringIn(chosen), chosen.allSatisfy({ desk.states[$0.path] != nil && desk.chosen($0).isEmpty }) { return "Nothing to commit: its branch is in the main project already" }
+        if !chosen.isEmpty, !desk.canBringIn(chosen), chosen.allSatisfy({ desk.states[$0.path] != nil && desk.chosen($0).isEmpty }) {
+            if chosen.contains(where: { desk.states[$0.path]?.files.isEmpty == false }) { return "No files are chosen" }
+            return "Nothing to commit: its branch is in the main project already"
+        }
         return nil
     }
 }

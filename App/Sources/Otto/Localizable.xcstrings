@@ -8277,6 +8277,16 @@
           }
         }
       }
+    },
+    "No files are chosen": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosya seçilmedi"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
