@@ -95,6 +95,12 @@ fn a_worktree_that_comes_or_goes_refreshes_the_other_windows() {
     let handles = [(RepoHandle::open(tmp.display().to_string()).unwrap(), &tmp), (RepoHandle::open(linked.display().to_string()).unwrap(), &linked)];
     let windows = handles.each_ref().map(|(repo, dir)| watched(repo, dir));
 
+    // Reading what is in them is no change.
+    handles[0].0.worktree_states().unwrap();
+    for rx in &windows {
+        assert_eq!(events(rx), vec![]);
+    }
+
     git(&tmp, &["worktree", "add", "-q", "--detach", other.to_str().unwrap()]);
     for rx in &windows {
         assert!(events(rx).contains(&ChangeEvent::Refs));

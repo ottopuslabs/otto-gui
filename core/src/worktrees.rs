@@ -1,10 +1,25 @@
 //! Worktrees: one checkout per agent task, so parallel agents never touch the same files.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::UNIX_EPOCH,
+};
 
 use crate::{
     CoreError, RepoHandle,
+    ai::AgentKind,
+    ai_commit,
+    checkpoint::{branch as head_ref, snapshot, write_tree},
+    conflicts::operation,
+    diff::FileDiff,
+    history::{FileChange, changes_between, file_diff_between},
     ops::{git, git_write},
+    process::StopSignal,
+    pull_request::head,
+    rewrite::index_tree,
     write::argv,
 };
 
@@ -21,6 +36,227 @@ pub struct WorktreeRow {
     pub locked: bool,
     /// Its directory is gone; `git worktree prune` would remove the entry.
     pub prunable: bool,
+}
+
+/// What is in a linked worktree, for deciding what becomes of it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WorktreeState {
+    pub path: String,
+    /// Its commit and its files (tracked and untracked) as they were read. `bring_in_worktree` compares
+    /// them, so that nothing the user hasn't seen is committed or thrown away.
+    pub head: String,
+    pub tree: String,
+    /// Not committed, new files included.
+    pub files: Vec<FileChange>,
+    /// Committed on its branch, since that left the base.
+    pub committed: Vec<FileChange>,
+    pub merge_base: String,
+    /// Commits the base doesn't have; the base is what the main worktree has checked out.
+    pub ahead: u32,
+    pub base: String,
+    /// Commits that no branch, remote or tag holds: they go with the worktree.
+    pub loose: u32,
+    /// What git ignores in it (`.env`, build output); a folder that is ignored whole ends in "/". Goes with the folder.
+    pub ignored: Vec<String>,
+    /// Why it is locked, maybe empty; None when it isn't.
+    pub lock: Option<String>,
+    /// A merge, rebase or the like is under way in it.
+    pub busy: bool,
+    /// When it last changed: its last commit, or a changed file. Seconds since the Unix epoch.
+    pub changed: i64,
+}
+
+/// What to do with a worktree the user looked at.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WorktreePlan {
+    /// As it was shown.
+    pub seen: WorktreeState,
+    /// A new branch for its work, which then starts at its commit; None keeps the one it has.
+    pub branch: Option<String>,
+    /// Which of `seen.files` to commit, by path.
+    pub paths: Vec<String>,
+    pub message: String,
+    /// Remove the worktree afterwards.
+    pub close: bool,
+    /// Also when changes or commits go with it. They are kept in a checkpoint, for undo.
+    pub discard: bool,
+    /// Also when it is locked.
+    pub unlock: bool,
+}
+
+/// Git's own folder of the worktree at `dir`: its HEAD and index are there.
+fn git_dir(dir: &Path) -> Result<PathBuf, CoreError> {
+    Ok(PathBuf::from(git(dir, &["rev-parse", "--absolute-git-dir"], &[])?.trim_end_matches('\n')))
+}
+
+fn count(dir: &Path, args: &[&str]) -> Result<u32, CoreError> {
+    Ok(git(dir, &[&["rev-list", "--count"], args].concat(), &[])?.trim().parse().unwrap_or(0))
+}
+
+/// Commits of the detached worktree at `dir` that nothing else holds.
+fn loose(dir: &Path) -> Result<u32, CoreError> {
+    if head_ref(dir)?.is_empty() { count(dir, &["HEAD", "--not", "--branches", "--remotes", "--tags"]) } else { Ok(0) }
+}
+
+/// The state of the worktree `row`; `base` is a commit and the name to show for it.
+fn state(row: &WorktreeRow, base: (&str, &str)) -> Result<WorktreeState, CoreError> {
+    let dir = Path::new(&row.path);
+    let own = git_dir(dir)?;
+    let (head, tree) = (head(dir)?, write_tree(dir, &own)?);
+    let files = changes_between(dir, &head, &tree)?;
+    // Unrelated histories have none; all of the branch is then its own.
+    let merge_base = git(dir, &["merge-base", base.0, &head], &[1])?.trim().to_string();
+    let committed = if merge_base.is_empty() { vec![] } else { changes_between(dir, &merge_base, &head)? };
+    let ignored = git(dir, &["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--no-empty-directory"], &[])?;
+    let time = git(dir, &["show", "-s", "--format=%ct", "HEAD"], &[])?.trim().parse().unwrap_or(0);
+    let modified = |f: &FileChange| {
+        let at = fs::symlink_metadata(dir.join(&f.path)).ok()?.modified().ok()?;
+        Some(at.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64)
+    };
+    Ok(WorktreeState {
+        path: row.path.clone(),
+        ahead: count(dir, &[&head, &format!("^{}", base.0)])?,
+        base: base.1.to_string(),
+        loose: loose(dir)?,
+        ignored: ignored.split_terminator('\0').map(String::from).collect(),
+        lock: row.locked.then(|| fs::read_to_string(own.join("locked")).unwrap_or_default().trim().to_string()),
+        busy: operation(&own).is_some(),
+        changed: files.iter().filter_map(modified).max().unwrap_or(0).max(time),
+        head,
+        tree,
+        files,
+        committed,
+        merge_base,
+    })
+}
+
+/// Runs git in the worktree at `path`, from wherever undo runs. Beginning with "-C", it doesn't depend on
+/// what the window has checked out (see `needs_head`): each command here checks that itself.
+fn there(path: &str, args: &[&str]) -> Vec<String> {
+    argv(&[&["-C", path], args].concat())
+}
+
+/// Commits, names and closes one worktree. Returns its undo.
+fn carry_out(dir: &Path, row: &WorktreeRow, plan: &WorktreePlan) -> Result<Vec<Vec<String>>, CoreError> {
+    let (path, seen) = (row.path.as_str(), &plan.seen);
+    let at = Path::new(path);
+    let name = at.file_name().unwrap_or_default().to_string_lossy();
+    let own = git_dir(at)?;
+    if operation(&own).is_some() {
+        return Err(CoreError::coded("worktree_busy", &[&name], format!("A merge or rebase is under way in {name}. Finish or abort it there first.")));
+    }
+    if plan.close && row.locked && !plan.unlock {
+        return Err(CoreError::coded("worktree_locked", &[&name], format!("{name} is locked")));
+    }
+    if head(at)? != seen.head || write_tree(at, &own)? != seen.tree {
+        return Err(CoreError::coded("worktree_changed", &[&name], format!("{name} changed since it was shown. Look at it again.")));
+    }
+    let chosen: HashSet<&str> = plan.paths.iter().map(String::as_str).collect();
+    let (commit, left): (Vec<&FileChange>, Vec<&FileChange>) = seen.files.iter().partition(|f| chosen.contains(f.path.as_str()));
+    let named = plan.branch.as_deref().map(str::trim).filter(|b| !b.is_empty());
+    let nameless = row.branch.is_none() && named.is_none();
+    if nameless && !commit.is_empty() {
+        return Err(CoreError::coded("worktree_nameless", &[&name], format!("{name} is on no branch. Give its work a branch name.")));
+    }
+    if plan.close && !plan.discard && (!left.is_empty() || (nameless && loose(at)? > 0)) {
+        return Err(CoreError::coded("worktree_dirty", &[&name], format!("{name} has work that would be lost")));
+    }
+
+    // Until it is closed, a failure puts everything back.
+    let index = index_tree(at)?;
+    let start: Vec<&str> = row.branch.as_deref().map_or_else(|| vec!["switch", "-q", "--detach", &seen.head], |b| vec!["switch", "-q", b]);
+    if let Some(new) = named {
+        git_write(at, &["switch", "-q", "--no-track", "-c", new], None)?;
+    }
+    let undo_branch = |undo: &mut Vec<Vec<String>>| {
+        if let Some(new) = named {
+            undo.push(there(path, &start));
+            undo.push(there(path, &["branch", "-q", "-D", new]));
+        }
+    };
+    let made = if commit.is_empty() {
+        Ok(())
+    } else {
+        // From HEAD's files on: what else is staged stays out, and a file renamed with git goes as a whole.
+        let paths: String = commit.iter().flat_map(|f| f.old_path.iter().chain([&f.path])).map(|p| format!("{p}\0")).collect();
+        git_write(at, &["reset", "-q"], None)
+            .and_then(|_| git_write(at, &["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], Some(&paths)))
+            .and_then(|_| git_write(at, &["commit", "-q", "-F", "-"], Some(plan.message.trim())))
+            .map(drop)
+    };
+    if let Err(e) = made {
+        let mut back = vec![];
+        undo_branch(&mut back);
+        back.push(there(path, &["read-tree", &index]));
+        for cmd in back {
+            git_write(dir, &cmd.iter().map(String::as_str).collect::<Vec<_>>(), None)?;
+        }
+        return Err(e);
+    }
+    let now = head(at)?;
+    let on = named.map(String::from).or(row.branch.clone());
+
+    let mut undo = vec![];
+    if let Some(on) = &on {
+        // Does nothing, unless the branch has moved or is gone: then nothing after it runs either.
+        undo.push(there(".", &["update-ref", &format!("refs/heads/{on}"), &now, &now]));
+    }
+    let mut closed = Ok(());
+    if plan.close {
+        // Hooks may have written files, so not `left`: whatever is there.
+        let dirty = !git(at, &["status", "--porcelain"], &[])?.is_empty();
+        if dirty && !plan.discard && left.is_empty() {
+            closed = Err(CoreError::coded("worktree_dirty", &[&name], format!("{name} has work that would be lost")));
+        }
+        let kept = if plan.discard && dirty { Some(snapshot(at, &own, "Before closing a worktree")?) } else { None };
+        // A commit no branch holds stays reachable for undo as a checkpoint's parent.
+        if nameless && plan.discard && kept.is_none() {
+            snapshot(at, &own, "Before closing a worktree")?;
+        }
+        let relock = there(".", &["worktree", "lock", "--reason", seen.lock.as_deref().unwrap_or_default(), path]);
+        if row.locked {
+            closed = closed.and_then(|_| git_write(dir, &["worktree", "unlock", path], None).map(drop));
+        }
+        let mut args = vec!["worktree", "remove"];
+        if kept.is_some() {
+            args.push("--force");
+        }
+        args.push(path);
+        closed = closed.and_then(|_| git_write(dir, &args, None).map(drop));
+        if closed.is_ok() {
+            undo.push(there(".", &match &on {
+                Some(b) => vec!["worktree", "add", "-q", path, b],
+                None => vec!["worktree", "add", "-q", "--detach", path, &now],
+            }));
+            if let Some(cp) = &kept {
+                undo.push(there(path, &["restore", &format!("--source={cp}"), "--worktree", "--", "."]));
+            }
+            if row.locked {
+                undo.push(relock);
+            }
+        } else if row.locked {
+            let _ = git_write(dir, &relock.iter().map(String::as_str).collect::<Vec<_>>(), None);
+        }
+    }
+    if !commit.is_empty() {
+        // The commit's files go back to being changes; again only if nothing was committed since.
+        undo.push(there(path, &["update-ref", "HEAD", &seen.head, &now]));
+    }
+    undo_branch(&mut undo);
+    if !commit.is_empty() || plan.close {
+        undo.push(there(path, &["read-tree", &index]));
+    }
+    match closed {
+        Ok(()) => Ok(undo),
+        // Nothing was done before it: nothing to take back either.
+        Err(e) if commit.is_empty() && named.is_none() => Err(e),
+        Err(e) => {
+            for cmd in undo.iter().skip(on.is_some() as usize) {
+                git_write(dir, &cmd.iter().map(String::as_str).collect::<Vec<_>>(), None)?;
+            }
+            Err(e)
+        }
+    }
 }
 
 fn parse(porcelain: &str, current: &Path) -> Vec<WorktreeRow> {
@@ -102,13 +338,9 @@ impl RepoHandle {
     /// Removes the worktree at `path` (its branch stays). Without `force`, git refuses when it has
     /// uncommitted changes. Undo checks the same branch (or commit) out there again.
     pub fn remove_worktree(&self, path: String, force: bool) -> Result<(), CoreError> {
-        let row = self
-            .worktrees()?
-            .into_iter()
-            .find(|w| w.path == path)
-            .ok_or_else(|| CoreError::Git { msg: format!("{path} is not a worktree of this repository") })?;
-        if row.is_main || row.is_current {
-            return Err(CoreError::coded("worktree_protected", &[], "The main worktree and the one open in this window can't be removed"));
+        let row = self.linked(&path)?;
+        if row.is_current {
+            return Err(protected());
         }
         self.mutate(&format!("Remove Worktree {}", row.branch.as_deref().unwrap_or(&path)), |dir| {
             let mut args = vec!["worktree", "remove"];
@@ -123,9 +355,67 @@ impl RepoHandle {
             }])
         })
     }
+
+    /// What is in each linked worktree, in the order of `worktrees`; without those whose folder is gone or
+    /// can't be read. Changes nothing in them.
+    // ponytail: leaves the changed files' content as loose objects, as a checkpoint does, until git gc.
+    pub fn worktree_states(&self) -> Result<Vec<WorktreeState>, CoreError> {
+        let rows = self.worktrees()?;
+        let Some(main) = rows.first() else { return Ok(vec![]) };
+        let base = (main.head.as_str(), main.branch.as_deref().unwrap_or(&main.head[..main.head.len().min(8)]));
+        let linked: Vec<&WorktreeRow> = rows.iter().filter(|w| !w.is_main && !w.prunable).collect();
+        let mut states = vec![];
+        for some in linked.chunks(4) { // each runs git a dozen times
+            std::thread::scope(|s| {
+                let running: Vec<_> = some.iter().map(|w| s.spawn(move || state(w, base))).collect();
+                states.extend(running.into_iter().filter_map(|t| t.join().ok()?.ok()));
+            });
+        }
+        Ok(states)
+    }
+
+    /// Diff of one of `seen`'s files: a committed one, or one that isn't yet.
+    pub fn worktree_file_diff(&self, seen: WorktreeState, file: FileChange, committed: bool) -> Result<FileDiff, CoreError> {
+        let (from, to) = if committed { (&seen.merge_base, &seen.head) } else { (&seen.head, &seen.tree) };
+        file_diff_between(&self.workdir_path()?, from, to, &file)
+    }
+
+    /// Commits what the user chose of a worktree on its branch or a new one, which the main worktree then
+    /// has too, and closes the worktree if asked. Fails, with everything as it was, when the worktree
+    /// changed since it was shown (`worktree_changed`) or work would be lost (`worktree_dirty`). Undoable.
+    pub fn bring_in_worktree(&self, plan: WorktreePlan) -> Result<(), CoreError> {
+        let path = &plan.seen.path;
+        let row = self.linked(path)?;
+        if plan.close && row.is_current {
+            return Err(protected());
+        }
+        let op = match (plan.paths.is_empty() && plan.branch.is_none(), plan.close) {
+            (true, _) => "Close Worktree",
+            (false, true) => "Bring In and Close Worktree",
+            (false, false) => "Bring In Worktree",
+        };
+        self.mutate(op, |dir| carry_out(dir, &row, &plan))
+    }
+
+    /// A message for the commit of `paths`, written by `agent` until `stop`. Doesn't change anything.
+    pub fn suggest_worktree_message(&self, seen: WorktreeState, paths: Vec<String>, agent: AgentKind, stop: Arc<StopSignal>) -> Result<String, CoreError> {
+        let files = seen.files.iter().filter(|f| paths.contains(&f.path)).flat_map(|f| f.old_path.iter().chain([&f.path]));
+        let files: Vec<&str> = files.map(String::as_str).collect();
+        ai_commit::suggest(Path::new(&seen.path), &[&seen.head, &seen.tree], &files, &agent, &stop)
+    }
+}
+
+fn protected() -> CoreError {
+    CoreError::coded("worktree_protected", &[], "The main worktree and the one open in this window can't be removed")
 }
 
 impl RepoHandle {
+    fn linked(&self, path: &str) -> Result<WorktreeRow, CoreError> {
+        let row = self.worktrees()?.into_iter().find(|w| w.path == path);
+        let row = row.ok_or_else(|| CoreError::Git { msg: format!("{path} is not a worktree of this repository") })?;
+        if row.is_main { Err(protected()) } else { Ok(row) }
+    }
+
     /// The error for a branch that can't be checked out here because another worktree has it.
     pub(crate) fn in_worktree(&self, branch: &str) -> Option<CoreError> {
         let holder = self.worktrees().ok()?.into_iter().find(|w| !w.is_current && w.branch.as_deref() == Some(branch))?;

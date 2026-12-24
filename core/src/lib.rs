@@ -52,7 +52,7 @@ pub use repo::{ChangeKind, ChangeRow, Edge, EdgeKind, LogRow, LogScope, RepoHand
 pub use summary::{ChangeSummary, PullRequestText, SummaryPoint};
 pub use tests_lost::{ChangeScope, LostTest, TestLoss, may_lose_tests};
 pub use watch::{ChangeEvent, RepoObserver};
-pub use worktrees::WorktreeRow;
+pub use worktrees::{WorktreePlan, WorktreeRow, WorktreeState};
 
 uniffi::setup_scaffolding!();
 
