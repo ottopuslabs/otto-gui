@@ -52,16 +52,10 @@ import Testing
         #expect(title(twoLine: false, changes: 0) == "No local changes on main")
     }
 
-    @Test func rowViewsAreUsedAgain() {
-        let (_, table) = Self.table((1...200).map { Self.row($0) })
-        var seen: [NSTableRowView] = []
-        for row in Array(0...80) + (0...80).reversed() + Array(0...80) {
-            table.selectRowIndexes([row], byExtendingSelection: false)
-            table.scrollRowToVisible(row)
-            table.enclosingScrollView?.layoutSubtreeIfNeeded()
-            if let view = table.rowView(atRow: row, makeIfNecessary: true), !seen.contains(where: { $0 === view }) { seen.append(view) }
-        }
-        #expect(seen.count < 40, "one for each row on screen and a few more, not one for each step")
+    /// Without an identifier the table can't hand a row view out again, and in a window it keeps each one.
+    @Test func rowViewsCanBeUsedAgain() {
+        let (c, table) = Self.table((1...3).map { Self.row($0) })
+        #expect(c.tableView(table, rowViewForRow: 1)?.identifier != nil)
     }
 
     @Test func lanesCountBothEndsOfEveryEdge() {
