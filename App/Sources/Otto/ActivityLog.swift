@@ -112,6 +112,7 @@ extension ActivityLog {
     @MainActor func follow() {
         let info = Bundle.main.infoDictionary
         start("Otto \(info?["CFBundleShortVersionString"] as? String ?? "dev"), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        _ = NSApplication.shared // sets an exception handler of its own as it is made: ours comes after it
         watchForCrashes(descriptor)
         let events: [(NotificationCenter, Notification.Name, String)] = [
             (.default, NSApplication.didBecomeActiveNotification, "app in front"),
@@ -178,12 +179,15 @@ private func watchForCrashes(_ descriptor: Int32) {
     _ = backtrace(frames, frameCount) // the first call may load a library
 
     NSSetUncaughtExceptionHandler { exception in
-        // The reason is AppKit's or Foundation's, about an index or a view.
+        // The reason is AppKit's or Foundation's, mostly about an index or a view; the one text here that isn't Otto's.
         ActivityLog.shared.add("exception \(exception.name.rawValue): \(exception.reason ?? "")")
     }
     for number in [SIGTRAP, SIGABRT, SIGILL, SIGSEGV, SIGBUS, SIGFPE] {
         var action = sigaction()
-        action.__sigaction_u.__sa_handler = { number in
+        action.__sigaction_u.__sa_sigaction = { number, _, context in
+            // Back from here, the same instruction fails again, now for good. SA_RESETHAND alone doesn't do
+            // it for SIGTRAP and SIGILL, Swift's own traps: Otto would hang, filling the disk.
+            signal(number, SIG_DFL)
             switch number {
             case SIGTRAP: writeSafely("crash SIGTRAP\n")
             case SIGABRT: writeSafely("crash SIGABRT\n")
@@ -192,10 +196,18 @@ private func watchForCrashes(_ descriptor: Int32) {
             case SIGBUS: writeSafely("crash SIGBUS\n")
             default: writeSafely("crash SIGFPE\n")
             }
+            // Where it crashed: the stack below starts with that function's caller.
+            if let state = context?.assumingMemoryBound(to: ucontext_t.self).pointee.uc_mcontext {
+                #if arch(arm64)
+                frames[0] = UnsafeMutableRawPointer(bitPattern: UInt(state.pointee.__ss.__pc))
+                #else
+                frames[0] = UnsafeMutableRawPointer(bitPattern: UInt(state.pointee.__ss.__rip))
+                #endif
+                backtrace_symbols_fd(frames, 1, crashDescriptor)
+            }
             backtrace_symbols_fd(frames, backtrace(frames, frameCount), crashDescriptor)
         }
-        // The handler goes with its first call: back from it, the same instruction fails again, now for good.
-        action.sa_flags = Int32(bitPattern: UInt32(SA_RESETHAND))
+        action.sa_flags = Int32(bitPattern: UInt32(SA_RESETHAND)) | SA_SIGINFO
         sigaction(number, &action, nil)
     }
 }
