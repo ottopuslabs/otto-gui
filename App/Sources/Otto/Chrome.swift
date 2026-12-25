@@ -46,7 +46,8 @@ struct Controls: ToolbarContent {
             Menu {
                 Button("Force Push (with lease)") { model.sync("Pushing…", done: "Pushed") { try $0.push(force: true) } }
             } label: {
-                Label("Push", systemImage: "arrow.up").foregroundStyle(Color.ottoText) // a menu doesn't take the window's
+                Label("Push", systemImage: "arrow.up")
+                    .symbolRenderingMode(.palette).foregroundStyle(Color.ottoText) // a menu's icon is pure white otherwise
             } primaryAction: {
                 model.sync("Pushing…", done: "Pushed") { try $0.push(force: false) }
             }
@@ -395,6 +396,8 @@ extension NSColor {
     static let ottoOnAccent = ottoPaper
     /// Text: a step softer than the system's label colour.
     static let ottoText = ink(light: 0.2, dark: 0.8)
+    /// The history's column titles: their vibrant header lightens this to ottoText in dark mode.
+    static let ottoHeader = ink(light: 0.2, dark: 0.68)
 
     /// Surfaces, far enough apart to read at a glance: the window is nearly black (pale grey in light
     /// mode), panels stand out on it, and the code sits on the darkest (whitest) sheet.

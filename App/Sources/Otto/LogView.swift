@@ -42,7 +42,7 @@ struct LogView: NSViewRepresentable {
         let table = FocusTable()
         table.style = .fullWidth
         table.rowHeight = twoLine ? 44 : Coordinator.rowHeight
-        table.headerView = twoLine ? nil : HeaderView()
+        if twoLine { table.headerView = nil }
         table.intercellSpacing = .zero
         table.backgroundColor = .clear // the glass panel shows through
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
@@ -59,8 +59,10 @@ struct LogView: NSViewRepresentable {
         for (id, title, width) in columns {
             let col = NSTableColumn(identifier: .init(id))
             col.title = String(localized: title)
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
             col.headerCell.attributedStringValue = .init(string: col.title, attributes: [
-                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium), .foregroundColor: NSColor.ottoText,
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.ottoHeader, .paragraphStyle: style,
             ])
             col.width = width
             col.resizingMask = id == "summary" ? [.autoresizingMask, .userResizingMask] : .userResizingMask // only the summary stretches
@@ -572,11 +574,6 @@ final class GraphCell: NSView {
 /// Draws its chips in their own colours: a vibrant label would lighten them, and the text on them
 /// would lose its contrast.
 final class RowLabel: NSTextField {
-    override var allowsVibrancy: Bool { false }
-}
-
-/// Column titles in the text's own tone: a vibrant header would lighten them to white.
-final class HeaderView: NSTableHeaderView {
     override var allowsVibrancy: Bool { false }
 }
 
