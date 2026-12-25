@@ -22,6 +22,7 @@ struct SettingsView: View {
                         Text("Claude Code").tag("Claude")
                         Text("Codex").tag("Codex")
                     }
+                    AgentSettings(agent: .named(preferredAgent)).id(preferredAgent)
                     ReviewLanguagePicker(language: $reviewLanguage)
                     LabeledContent("Installed") {
                         if let found {
@@ -31,7 +32,7 @@ struct SettingsView: View {
                             ProgressView().controlSize(.small)
                         }
                     }
-                    Text("Otto runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.")
+                    Text("Otto runs the CLI you already use. Default leaves the choice to the CLI. Higher reasoning takes longer. No API key is needed when the CLI is signed in; one you enter is kept in the Keychain and given only to that CLI.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Editor") {

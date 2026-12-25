@@ -2,6 +2,18 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.6.0
+
+### New
+
+- Choose the agent's model in Settings or the Review with AI menu, separately for Claude and Codex: one of the models the agent offers, or any other by name in Settings. Default leaves it to the agent's own settings, as before ([#71](https://github.com/ottopuslabs/otto-gui/issues/71))
+- Choose how much the agent reasons, from the levels the model has. Higher levels get more time before Otto gives up ([#72](https://github.com/ottopuslabs/otto-gui/issues/72))
+- Connect an agent with an API key instead of its own sign-in. The key is kept in the macOS Keychain and given only to that agent; if it is missing or refused, Otto says so and doesn't use the signed-in account instead ([#73](https://github.com/ottopuslabs/otto-gui/issues/73))
+
+### Fixed
+
+- When Codex fails, the message says what went wrong instead of showing the start of its log
+
 ## 0.5.1
 
 ### New

@@ -185,14 +185,14 @@ fn parse_models(catalog: &str) -> Vec<AgentModel> {
         .collect()
 }
 
-/// Why `key` can't be used for `agent`, or None when it may work. Claude's terms keep the tokens of
+/// Refuses a `key` that can't be used for `agent`. Claude's terms keep the tokens of
 /// a subscription out of other apps' hands; the CLI's own sign-in is the way to use one.
 #[uniffi::export]
-pub fn api_key_problem(agent: AgentKind, key: String) -> Option<CoreError> {
+pub fn check_api_key(agent: AgentKind, key: String) -> Result<(), CoreError> {
     if matches!(agent, AgentKind::Claude { .. }) && key.trim().starts_with("sk-ant-oat") {
-        return Some(CoreError::coded("subscription_token", &[], "This is a subscription's sign-in token, which only Claude Code itself may keep. Enter an API key, or sign in with Claude Code and use its sign-in."));
+        return Err(CoreError::coded("subscription_token", &[], "This is a subscription's sign-in token, which only Claude Code itself may keep. Enter an API key, or sign in with Claude Code and use its sign-in."));
     }
-    None
+    Ok(())
 }
 
 /// Refuses if AI is off for this repository (`git config otto.ai false`) or any path is
@@ -424,9 +424,9 @@ echo '{{"is_error":false,"structured_output":{{"ok":1}}}}'"#,
 
     #[test]
     fn subscription_tokens_are_refused() {
-        assert!(api_key_problem(claude(), " sk-ant-oat01-x".into()).is_some());
-        assert!(api_key_problem(claude(), "sk-ant-api03-x".into()).is_none());
-        assert!(api_key_problem(AgentKind::Codex { setup: AgentSetup::default() }, "sk-x".into()).is_none());
+        assert!(check_api_key(claude(), " sk-ant-oat01-x".into()).is_err());
+        assert!(check_api_key(claude(), "sk-ant-api03-x".into()).is_ok());
+        assert!(check_api_key(AgentKind::Codex { setup: AgentSetup::default() }, "sk-x".into()).is_ok());
     }
 
     #[test]

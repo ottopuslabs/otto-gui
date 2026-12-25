@@ -201,7 +201,7 @@ struct WorktreeResult {
             let stop = StopSignal()
             (writing[w.path], problems[w.path]) = (stop, nil)
             Task.detached {
-                let result = Result { try repo.suggestWorktreeMessage(seen: state, paths: paths, agent: agent, stop: stop) }
+                let result = Result { try repo.suggestWorktreeMessage(seen: state, paths: paths, agent: agent.ready(), stop: stop) }
                 await MainActor.run {
                     guard !stop.stopped() else { return }
                     self.writing[w.path] = nil

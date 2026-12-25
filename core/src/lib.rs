@@ -32,7 +32,7 @@ mod watch;
 mod worktrees;
 mod write;
 
-pub use ai::{AgentKind, AgentModel, AgentSetup, agent_models, api_key_problem, available_agents};
+pub use ai::{AgentKind, AgentModel, AgentSetup, agent_models, available_agents, check_api_key};
 pub use ai_conflicts::{Confidence, Proposal};
 pub use branches::{BranchRow, TagRow};
 pub use checkpoint::{Checkpoint, CheckpointChanges};
