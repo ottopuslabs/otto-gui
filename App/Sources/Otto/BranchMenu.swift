@@ -16,7 +16,7 @@ struct BranchMenu: View, Equatable {
             HStack(spacing: 5) {
                 Image(systemName: "arrow.triangle.branch")
                 Text(model.branch.isEmpty ? String(localized: "Branch") : model.branch.middleTruncated())
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Color(nsColor: .secondaryLabelColor))
             }
             .softMenuIcon()
         }
@@ -44,7 +44,10 @@ private struct BranchSwitcher: View {
     @State private var cache = BranchTreeCache()
     @State private var unsearched = BranchTreeCache()
 
-    private static let rowHeight: CGFloat = 24
+    private static let rowHeight: CGFloat = 28
+
+    /// The hovered row's id for New Branch…, which no branch has.
+    private static let new = "//"
 
     private var query: String { filter.trimmingCharacters(in: .whitespaces) }
     private var searching: Bool { !query.isEmpty }
@@ -56,7 +59,7 @@ private struct BranchSwitcher: View {
     /// As many rows as there are without a search, so that the list doesn't jump while typing.
     private var height: CGFloat {
         let rows = unsearched.tree(.init(branches: model.branches, closed: closed, pinned: model.pins)).switchable
-        return min(max(CGFloat(rows.count) * Self.rowHeight + 12, 108), 360)
+        return min(max(CGFloat(rows.count) * Self.rowHeight + 8, 120), 400)
     }
 
     var body: some View {
@@ -64,24 +67,30 @@ private struct BranchSwitcher: View {
         ScrollViewReader { scroll in
             VStack(spacing: 0) {
                 field(scroll)
-                Divider()
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(rows) { line($0) }
                     }
-                    .padding(6)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                 }
                 .overlay { if rows.isEmpty, searching { Text("No branches match").foregroundStyle(.secondary) } }
                 .frame(height: height)
-                Divider()
                 Button { after(newBranch) } label: {
-                    Label("New Branch…", systemImage: "plus")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus").font(.system(size: 10, weight: .bold)).frame(width: 16)
+                        Text("New Branch…")
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .frame(height: Self.rowHeight)
+                    .background { mark(hovered == Self.new ? 0.06 : 0) }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onHover { hover(Self.new, $0) }
+                .padding(8)
             }
             .onAppear {
                 // The way to the checked-out branch is open, whatever was closed last time.
@@ -97,14 +106,14 @@ private struct BranchSwitcher: View {
                 show(chosen, scroll)
             }
         }
-        .frame(width: 320)
+        .frame(width: 300)
+        .background { Color(nsColor: .ottoPanel).padding(-80) } // the arrow too, which is outside of the content
         .foregroundStyle(Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor)) // a window of its own: it doesn't get the main one's
     }
 
     private func field(_ scroll: ScrollViewProxy) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search Branches", text: $filter)
+            TextField("Search Branches", text: $filter, prompt: Text("Search Branches").foregroundStyle(.tertiary))
                 .textFieldStyle(.plain)
                 .focused($typing)
                 .onSubmit { if let row = rows.first(where: { $0.id == chosen }) { act(on: row) } }
@@ -129,8 +138,10 @@ private struct BranchSwitcher: View {
                     .help("Show all branches (Esc)")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 38)
+        .searchCapsule()
+        .padding(.horizontal, 8)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
     }
 
     private func line(_ row: RefRow<BranchRow>) -> some View {
@@ -139,17 +150,13 @@ private struct BranchSwitcher: View {
                 if let b = row.ref { branch(b, row.label) } else { FolderLabel(row: row) }
             }
             .padding(.leading, RefIndent.of(row))
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 8)
             .frame(height: Self.rowHeight)
-            .background {
-                if row.id == chosen || row.id == hovered {
-                    RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(row.id == chosen ? 0.12 : 0.06))
-                }
-            }
+            .background { mark(row.id == chosen ? 0.12 : row.id == hovered ? 0.06 : 0) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in if inside { hovered = row.id } else if hovered == row.id { hovered = nil } }
+        .onHover { hover(row.id, $0) }
         .accessibilityValue(row.ref != nil ? Text(verbatim: "") : row.open ? Text("Expanded") : Text("Collapsed"))
         .accessibilityAddTraits(row.id == chosen ? .isSelected : [])
     }
@@ -159,16 +166,18 @@ private struct BranchSwitcher: View {
             RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
             Text(label).fontWeight(b.isHead ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
-            if b.isHead {
-                Image(systemName: "checkmark").font(.caption.weight(.semibold))
-            } else if let holder = model.holder(of: b) {
-                Image(nsImage: WorktreeIcon.small)
-                    .foregroundStyle(.secondary)
-                    .help("Checked out in the worktree \(holder.name)")
-                    .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
-            }
+            BranchMarks(model: model, branch: b)
         }
         .help(b.isHead ? String(localized: "\(b.name) (checked out)") : b.name)
+    }
+
+    /// The sidebar's mark for the branch in view.
+    private func mark(_ opacity: Double) -> some View {
+        RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(opacity))
+    }
+
+    private func hover(_ id: String, _ inside: Bool) {
+        if inside { hovered = id } else if hovered == id { hovered = nil }
     }
 
     private func act(on row: RefRow<BranchRow>) {

@@ -62,10 +62,7 @@ struct BranchList: View {
                     .help("Show all branches (Esc)")
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .frame(height: 28)
-        .background(Capsule().fill(Color(nsColor: .ottoPaper)).strokeBorder(Color(nsColor: .separatorColor)))
+        .searchCapsule()
         .help("Filter branches, stashes and tags by name (⌥⌘F)")
         .background { Button("") { filtering = true }.keyboardShortcut("f", modifiers: [.command, .option]).hidden() }
         .padding(.horizontal, 8)
@@ -198,7 +195,7 @@ struct BranchList: View {
     /// view, this one is where commits go. `width` is what a long name asks for instead of all of its own;
     /// without `counts` they are in the name's help.
     private func line(_ b: BranchRow, _ label: String, width: CGFloat? = nil, counts: Bool = true) -> some View {
-        let moved = [b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " ")
+        let moved = BranchMarks.moved(b)
         let name = b.isHead ? String(localized: "\(b.name) (checked out)") : b.name
         return HStack(spacing: 4) { // what is saved goes to the name
             Label {
@@ -209,29 +206,7 @@ struct BranchList: View {
             }
             .help(counts || moved.isEmpty ? name : "\(name) \(moved)")
             Spacer(minLength: 0)
-            if model.switching == ViewedRef(b) {
-                ProgressView().controlSize(.small)
-            } else if b.isHead {
-                Text(verbatim: "HEAD").font(.caption.weight(.semibold)).fixedSize()
-                    .foregroundStyle(Color(nsColor: .ottoOnAccent))
-                    .padding(.horizontal, 6)
-                    .background(Color.ottoAccent, in: Capsule())
-            } else if let holder = model.holder(of: b) {
-                Image(nsImage: WorktreeIcon.small)
-                    .foregroundStyle(.secondary)
-                    .help("Checked out in the worktree \(holder.name)")
-                    .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
-            }
-            if b.gone {
-                Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
-            } else if counts, !moved.isEmpty {
-                Text(moved)
-                    .font(.caption.monospacedDigit())
-                    .fixedSize()
-                    .padding(.horizontal, 5)
-                    .background(.quaternary, in: Capsule())
-                    .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
-            }
+            BranchMarks(model: model, branch: b, counts: counts)
         }
     }
 
@@ -310,6 +285,54 @@ private struct RefRows<Ref, Content: View>: View {
         .accessibilityValue(row.open ? Text("Expanded") : Text("Collapsed"))
         .contextMenu {
             if let pin = self.pin(row.id) { Button(pin.pinned ? "Unpin" : "Pin", action: pin.toggle) }
+        }
+    }
+}
+
+extension View {
+    /// The field over a list of branches, in the sidebar and in the toolbar's branch menu.
+    func searchCapsule() -> some View {
+        padding(.leading, 12)
+            .padding(.trailing, 8)
+            .frame(height: 28)
+            .background(Capsule().fill(Color(nsColor: .ottoPaper)).strokeBorder(Color(nsColor: .separatorColor)))
+    }
+}
+
+/// What is at the end of a branch's row: that it is checked out, here or in a worktree, and how it stands to its upstream.
+struct BranchMarks: View {
+    let model: RepoModel
+    let branch: BranchRow
+    var counts = true
+
+    static func moved(_ b: BranchRow) -> String {
+        [b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " ")
+    }
+
+    var body: some View {
+        let b = branch, moved = Self.moved(b)
+        if model.switching == ViewedRef(b) {
+            ProgressView().controlSize(.small)
+        } else if b.isHead {
+            Text(verbatim: "HEAD").font(.caption.weight(.semibold)).fixedSize()
+                .foregroundStyle(Color(nsColor: .ottoOnAccent))
+                .padding(.horizontal, 6)
+                .background(Color.ottoAccent, in: Capsule())
+        } else if let holder = model.holder(of: b) {
+            Image(nsImage: WorktreeIcon.small)
+                .foregroundStyle(.secondary)
+                .help("Checked out in the worktree \(holder.name)")
+                .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
+        }
+        if b.gone {
+            Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
+        } else if counts, !moved.isEmpty {
+            Text(moved)
+                .font(.caption.monospacedDigit())
+                .fixedSize()
+                .padding(.horizontal, 5)
+                .background(.quaternary, in: Capsule())
+                .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
         }
     }
 }
