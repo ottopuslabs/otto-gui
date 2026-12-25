@@ -157,13 +157,15 @@ struct ReviewMenu: View {
     @AppStorage(ReviewLanguage.key) private var language = ReviewLanguage.commits
 
     var body: some View {
-        Menu("Review with AI", systemImage: "sparkles") {
+        Menu {
             Button(title) { model.review() }
                 .disabled(!model.canReview)
             Button("Show Changes on This Branch") { model.showBranchChanges() }
             ReviewLanguagePicker(language: $language)
             Divider()
             Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
+        } label: {
+            Label("Review with AI", systemImage: "sparkles").softMenuIcon()
         }
         .help(model.aiBlocker ?? String(localized: "Have an agent review these changes, or open a pull request"))
     }

@@ -46,8 +46,7 @@ struct Controls: ToolbarContent {
             Menu {
                 Button("Force Push (with lease)") { model.sync("Pushing…", done: "Pushed") { try $0.push(force: true) } }
             } label: {
-                Label("Push", systemImage: "arrow.up")
-                    .symbolRenderingMode(.palette).foregroundStyle(Color.ottoText) // a menu's icon is pure white otherwise
+                Label("Push", systemImage: "arrow.up").softMenuIcon()
             } primaryAction: {
                 model.sync("Pushing…", done: "Pushed") { try $0.push(force: false) }
             }
@@ -68,13 +67,15 @@ struct Controls: ToolbarContent {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .help("Set all changes aside for later (⇧⌘S)")
                 .disabled(model.rows.isEmpty || model.operation != nil)
-            Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
+            Menu {
                 Button("Create Checkpoint") {
                     let label = String(localized: "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))")
                     model.perform { _ = try $0.createCheckpoint(label: label) }
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
                 CheckpointItems(model: model)
+            } label: {
+                Label("Checkpoints", systemImage: "camera.metering.center.weighted").softMenuIcon()
             }
             .menuIndicator(.hidden)
             .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
@@ -386,6 +387,11 @@ struct RefGlyph: View {
         }
         .frame(width: 16, height: 16)
     }
+}
+
+extension View {
+    /// For the label of a menu in the toolbar, whose icon is pure white otherwise.
+    func softMenuIcon() -> some View { symbolRenderingMode(.palette).foregroundStyle(Color.ottoText) }
 }
 
 extension NSColor {
