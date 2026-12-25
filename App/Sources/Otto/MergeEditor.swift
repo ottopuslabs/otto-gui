@@ -495,7 +495,7 @@ final class CodeView: NSTextView {
         let metrics = DiffMetrics(digits: 3)
         p.tabStops = []
         p.defaultTabInterval = 4 * metrics.charWidth
-        return [.font: DiffMetrics.textFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: p, .baselineOffset: metrics.inset]
+        return [.font: DiffMetrics.textFont, .foregroundColor: NSColor.ottoText, .paragraphStyle: p, .baselineOffset: metrics.inset]
     }()
 
     func setUp() {

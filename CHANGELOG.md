@@ -13,6 +13,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### Changed
 
 - Review with AI has the same icon as the other things an agent does. Which agent it uses is chosen in Settings, no longer in its menu
+- Softer whites: buttons, text and code no longer glare in dark mode, and the light mode's white surfaces are a quiet off-white. Still monochrome; with Increase Contrast on in macOS, text and buttons keep their full strength
 
 ### Fixed
 
