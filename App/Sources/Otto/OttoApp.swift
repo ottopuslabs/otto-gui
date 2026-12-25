@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct OttoApp: App {
     init() {
+        ActivityLog.shared.follow()
         // Messages, comments and suggested code go out as typed: no curly quotes, no long dashes, no corrected names.
         // The user's own text replacements stay.
         for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticSpellingCorrectionEnabled"] {
@@ -24,7 +25,7 @@ struct OttoApp: App {
         WindowGroup(for: String.self) { $path in RepoView(path: path) }
             .windowToolbarStyle(.unified(showsTitle: false)) // the toolbar names the repository itself
             .defaultSize(width: 1280, height: 840)
-            .commands { RepositoryCommands(); UpdateCommands() }
+            .commands { RepositoryCommands(); UpdateCommands(); LogCommands() }
         Settings { SettingsView() }
     }
 }
@@ -94,7 +95,12 @@ final class RepoModel {
     }
     var marked: Set<Pick> = []
     var history: HistorySelection = .uncommitted {
-        didSet { if history != oldValue { loadCommit(); unfold(for: history) } }
+        didSet {
+            guard history != oldValue else { return }
+            ActivityLog.shared.add("shows \(history.kind)")
+            loadCommit()
+            unfold(for: history)
+        }
     }
     var commit: CommitDetail?
     var commitFiles: [FileChange] = []
@@ -122,6 +128,8 @@ final class RepoModel {
     var branches: [BranchRow] = []
     var tags: [TagRow] = []
     var stashes: [StashRow] = []
+    /// What is in the stashes shown so far, by id (see readStashFiles).
+    var stashFiles: [String: [FileChange]] = [:]
     /// Files the Stash sheet is asking a message for; empty means all changes.
     var stashing: [String]?
     /// The local branch the Rename sheet is open for.
@@ -139,7 +147,12 @@ final class RepoModel {
     }
     /// The branch or tag clicked in the sidebar: the history shows its commits instead of `scope`'s, without
     /// a checkout. Until another view is chosen, it is deleted, or another branch is checked out.
-    private(set) var viewed: ViewedRef? { didSet { if viewed != oldValue { viewChanged() } } }
+    private(set) var viewed: ViewedRef? { didSet {
+            guard viewed != oldValue else { return }
+            ActivityLog.shared.add(viewed == nil ? "usual history" : "history of one branch")
+            viewChanged()
+        }
+    }
     /// What the history shows.
     var logScope: LogScope { viewed.map { .ref(name: $0.ref) } ?? scope }
     /// Search looks through all branches: asked for each time, as it is about the branch in view otherwise.
@@ -239,7 +252,9 @@ final class RepoModel {
     /// Results being edited, per conflicted file.
     var merges: [String: MergeDocument] = [:]
     /// The conflicted file the merge page shows; nil while the window has its normal layout.
-    var merging: String?
+    var merging: String? {
+        didSet { if merging != oldValue { ActivityLog.shared.add(merging == nil ? "merge page closed" : "merge page") } }
+    }
     /// The files that still have conflicts, and with them the ones resolved since the operation stopped.
     private(set) var unresolved: [String] = []
     private(set) var mergeFiles: [String] = []
@@ -281,7 +296,7 @@ final class RepoModel {
     /// Repository can't be read at all: replaces the content.
     var error: String?
     /// An operation failed (git's own message): shown as an alert.
-    var alert: String?
+    var alert: String? { didSet { if alert != nil { ActivityLog.shared.add("alert") } } }
     /// A read is running; `waiting` is the one to start after it (true: everything, false: status).
     private var refreshing = false
     private var waiting: Bool?
@@ -305,6 +320,7 @@ final class RepoModel {
             if root == self.path { return nil }
             close()
             (self.repo, self.path) = (repo, root)
+            ActivityLog.shared.add("repository opened")
             let folds = UserDefaults.standard.dictionary(forKey: "folds")?[root] as? [String: Any]
             (foldAll, foldToggled) = (folds?["all"] as? Bool ?? false, Set(folds?["toggled"] as? [String] ?? []))
             repo.setFolds(all: foldAll, toggled: Array(foldToggled))
@@ -322,7 +338,10 @@ final class RepoModel {
                 }
             }
             return nil
-        } catch { return error.message }
+        } catch {
+            ActivityLog.shared.add("repository not opened: \(error.kind)")
+            return error.message
+        }
     }
 
     /// Forgets everything that belonged to the open repository. Work still running for it finds
@@ -332,7 +351,7 @@ final class RepoModel {
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (marked, lostTests) = ([], [])
-        (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
+        (branch, rows, log, branches, tags, stashes, stashFiles) = ("", [], [], [], [], [], [:])
         (undoLabel, checkpoints, operation, worktrees, elsewhere, managingWorktrees) = (nil, [], nil, [], nil, nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
@@ -401,6 +420,7 @@ final class RepoModel {
         async let state = try? repo.operationState()
         let (read, operation) = await (status, state)
         guard let (rows, lostTests) = read, isOpen(repo) else { return }
+        if rows.count != self.rows.count { ActivityLog.shared.add("status: \(rows.count) files") } // an agent at work: many reads a minute
         (self.rows, self.lostTests) = (rows, lostTests)
         self.operation = operation
         reselect(in: rows)
@@ -491,24 +511,35 @@ final class RepoModel {
                 if let refs, tags != nil, checkpoints != nil { self.shown = (refs, scope) } // else read again next time
                 if !query.isEmpty { search() } // what was found may have moved too
             }
+            ActivityLog.shared.add("read: \(rows.count) files, \(self.log.count) commits, \(branches.count) branches, \(worktrees.count) worktrees"
+                + (operation == nil ? "" : ", operation in progress"))
             reselect(in: rows)
-        } catch { self.error = error.message }
+        } catch {
+            ActivityLog.shared.add("not read: \(error.kind)")
+            self.error = error.message
+        }
         await recompare(repo)
     }
 
     /// Runs a write off the main thread; a failure becomes an alert. Refreshes afterwards
     /// (the watcher would too, but this keeps undo state and checkpoints in sync immediately).
-    func perform(_ work: @escaping @Sendable (RepoHandle) throws -> Void, then success: (@MainActor () -> Void)? = nil) {
+    func perform(_ work: @escaping @Sendable (RepoHandle) throws -> Void, then success: (@MainActor () -> Void)? = nil,
+                 file: StaticString = #fileID, line: UInt = #line) {
         guard let repo else { return }
+        ActivityLog.shared.add("write from \(file):\(line)")
         Task.detached {
             do {
                 try work(repo)
+                ActivityLog.shared.add("written")
                 let done = repo.undoLabel()
                 await MainActor.run {
                     success?()
                     if self.isOpen(repo) { self.wrote(undo: done); self.announce(done) }
                 }
-            } catch { await MainActor.run { self.alert = error.message } }
+            } catch {
+                ActivityLog.shared.add("not written: \(error.kind)")
+                await MainActor.run { self.alert = error.message }
+            }
             await MainActor.run { self.refresh() }
         }
     }
@@ -569,11 +600,13 @@ final class RepoModel {
 
     /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
     func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void,
-              then success: (@MainActor () -> Void)? = nil) {
+              then success: (@MainActor () -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line) {
         guard busy == nil, let repo else { return }
+        ActivityLog.shared.add("sync from \(file):\(line)")
         busy = String(localized: label)
         Task.detached {
             let result = Result { try work(repo) }
+            ActivityLog.shared.add("sync ended")
             if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
             let ok = (try? result.get()) != nil
             await MainActor.run {
@@ -734,6 +767,7 @@ final class RepoModel {
             await MainActor.run {
                 guard generation == self.commitGeneration else { return }
                 if case .branch = history, case let .failure(e) = read { self.alert = e.message }
+                ActivityLog.shared.add("\(history.kind): \(files.count) files, first " + (diff.map { $0.summary(of: first?.path ?? "") } ?? "without diff"))
                 (self.commit, self.commitFiles, self.commitLostTests) = (detail, files, lost)
                 (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, first, first.map { (generation, $0) })
                 self.commitFile = first
@@ -788,6 +822,7 @@ final class RepoModel {
             let diff = try? Self.readDiff(repo, history, tree, file)
             await MainActor.run {
                 if generation == self.commitGeneration, self.comparison?.tree == tree, self.commitFile == file {
+                    ActivityLog.shared.add("diff: " + (diff?.summary(of: file.path) ?? "none"))
                     (self.commitDiff, self.commitDiffFile, self.diffed) = (diff, file, (generation, file))
                 }
             }
@@ -810,6 +845,7 @@ final class RepoModel {
             guard !Task.isCancelled else { return }
             let found = await Task.detached { Result { try repo.searchCommits(query: q, scope: scope, limit: UInt32(Self.searchLimit)) } }.value
             guard !Task.isCancelled, isOpen(repo) else { return }
+            ActivityLog.shared.add("search: \((try? found.get().count) ?? -1) found")
             switch found {
             case let .success(rows): (results, searchProblem) = (rows, nil)
             case let .failure(e): (results, searchProblem) = ([], e.message)
@@ -827,7 +863,12 @@ final class RepoModel {
         guard let repo, let row = selected, row.kind != .conflicted else { diff = nil; return }
         Task.detached {
             let diff = try? repo.diffFile(row: row)
-            await MainActor.run { if self.isOpen(repo), self.selected == row { (self.diff, self.diffRow) = (diff, row) } }
+            await MainActor.run {
+                guard self.isOpen(repo), self.selected == row else { return }
+                // Read again at every refresh: said when it is another one.
+                if self.diffRow != row || self.diff != diff { ActivityLog.shared.add("diff: " + (diff?.summary(of: row.path) ?? "none")) }
+                (self.diff, self.diffRow) = (diff, row)
+            }
         }
     }
 
@@ -947,6 +988,7 @@ final class RepoModel {
                 switch read {
                 case let .success(page):
                     self.log += page
+                    ActivityLog.shared.add("history: \(self.log.count) commits")
                     self.logDone = page.count < Self.logPage
                 case let .failure(e): // said, or the list would seem to end here; ⌘R tries again
                     self.logDone = true

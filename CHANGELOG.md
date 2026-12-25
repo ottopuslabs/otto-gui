@@ -10,16 +10,19 @@ User-visible changes per version. The release workflow uses the matching section
 - Choose how much the agent reasons, from the levels the model has. Higher levels get more time before Otto gives up ([#72](https://github.com/ottopuslabs/otto-gui/issues/72))
 - Connect an agent with an API key instead of its own sign-in. The key is kept in the macOS Keychain and given only to that agent; if it is missing or refused, Otto says so and doesn't use the signed-in account instead ([#73](https://github.com/ottopuslabs/otto-gui/issues/73))
 - Search the branch menu in the toolbar: type part of a name, choose with the arrow keys and press Return to switch. It lists the branches as the sidebar does, pinned, local and remote, in folders that open and close ([#79](https://github.com/ottopuslabs/otto-gui/issues/79))
+- Otto notes what it did in the last ten minutes in a small file on your Mac, so that a crash can be understood: Help ▸ Show Activity Log in Finder. After a crash the file is kept, with the place where it happened. Otto writes no names of repositories, branches or files into it and nothing from their contents (only macOS's own error text, after some crashes, could have one), and sends it nowhere ([#82](https://github.com/ottopuslabs/otto-gui/issues/82))
 
 ### Changed
 
 - Review with AI has the same icon as the other things an agent does. Which agent it uses is chosen in Settings, no longer in its menu ([#81](https://github.com/ottopuslabs/otto-gui/issues/81))
 - Softer whites: buttons, text and code no longer glare in dark mode, and the light mode's white surfaces are a quiet off-white. Still monochrome; with Increase Contrast on in macOS, text and buttons keep their full strength ([#80](https://github.com/ottopuslabs/otto-gui/issues/80))
+- Stashes are easier to read. In the sidebar each has an icon and how many lines it adds and removes, and hovering lists its files. Above its files a stash shows its branch in the history's colour, when it was made and how much is in it; Pop stands out, and Delete is a small button away from the others ([#85](https://github.com/ottopuslabs/otto-gui/issues/85))
 
 ### Fixed
 
 - When an agent fails, the message says what went wrong instead of showing the start of Codex's log or a warning beside Claude's answer
 - The toolbar's branch and repository buttons no longer show a second edge under the pointer: the highlight fills the whole button ([#84](https://github.com/ottopuslabs/otto-gui/issues/84))
+- Going through the history no longer uses a little more memory with every commit selected ([#83](https://github.com/ottopuslabs/otto-gui/issues/83))
 
 ## 0.5.1
 

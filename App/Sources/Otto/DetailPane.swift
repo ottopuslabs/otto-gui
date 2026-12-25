@@ -22,7 +22,7 @@ struct DetailPane: View {
 
     var body: some View {
         let outer = wide ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        let inner = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        let inner = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         outer {
             ScrollViewReader { list in
                 inner {
@@ -335,15 +335,34 @@ struct FileRow: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .help(title)
-            } else if let added, let removed, added + removed > 0 {
-                HStack(spacing: 4) {
-                    if added > 0 { Text("+\(added)").foregroundStyle(.green) }
-                    if removed > 0 { Text("−\(removed)").foregroundStyle(.red) }
-                }
-                .font(.caption.monospacedDigit())
+            } else if let added, let removed {
+                LineCounts(added: Int(added), removed: Int(removed)).font(.caption)
             }
         }
         .onHover { hovering = $0 }
+    }
+}
+
+/// "+12 −4", without the side that is zero.
+struct LineCounts: View {
+    let added: Int
+    let removed: Int
+
+    var body: some View {
+        if added + removed > 0 {
+            HStack(spacing: 4) {
+                if added > 0 { Text("+\(added)").foregroundStyle(.green) }
+                if removed > 0 { Text("−\(removed)").foregroundStyle(.red) }
+            }
+            .monospacedDigit()
+        }
+    }
+}
+
+extension LineCounts {
+    /// Of all the files together.
+    init(files: [FileChange]) {
+        self.init(added: files.reduce(0) { $0 + Int($1.added ?? 0) }, removed: files.reduce(0) { $0 + Int($1.removed ?? 0) })
     }
 }
 
