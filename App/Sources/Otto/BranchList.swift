@@ -14,19 +14,9 @@ struct BranchList: View {
     @State private var closed: Set<String> = []
     /// Closed while filtering, which opens everything: forgotten with the next filter.
     @State private var closedInResults: Set<String> = []
-    @State private var cache = Cache()
+    @State private var cache = BranchTreeCache()
     @State private var dropTarget: String?
     @State private var drop: (source: String, target: String)?
-
-    /// The tree for the last input: the view is drawn again for much else (a drag, a folder, a fetch).
-    private final class Cache {
-        private var last = (input: BranchTree.Input(), tree: BranchTree(.init()))
-
-        func tree(_ input: BranchTree.Input) -> BranchTree {
-            if input != last.input { last = (input, BranchTree(input)) }
-            return last.tree
-        }
-    }
 
     /// The checked-out branch, to tell a checkout from opening another repository or reading this one.
     private struct Head: Equatable {
@@ -295,9 +285,7 @@ private struct RefRows<Ref, Content: View>: View {
             HStack(spacing: 0) {
                 if let ref = row.ref { content(ref, row.label).labelStyle(Tight()) } else { folder(row) }
             }
-            // One step per level, the arrow's width: a ref's dot sits under the first letter of its folder's
-            // name (the dot is drawn 4 pt into its mark's frame).
-            .padding(.leading, Self.step * CGFloat(row.depth) - (row.ref == nil ? 0 : 4))
+            .padding(.leading, RefIndent.of(row))
             // All of the row. With listRowBackground here the list looks at every row, not just those in sight.
             .background {
                 if let ref = row.ref, targeted(ref) || viewed(ref) {
@@ -306,8 +294,6 @@ private struct RefRows<Ref, Content: View>: View {
             }
         }
     }
-
-    static var step: CGFloat { 12 }
 
     /// Name close to its mark: the list's own Label leaves an icon column wide enough to push it ~14 pt further.
     private struct Tight: LabelStyle {
@@ -318,20 +304,7 @@ private struct RefRows<Ref, Content: View>: View {
 
     private func folder(_ row: RefRow<Ref>) -> some View {
         Button { withAnimation { toggle(row.id) } } label: {
-            HStack(spacing: 0) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .rotationEffect(.degrees(row.open ? 90 : 0))
-                    .frame(width: Self.step, alignment: .leading)
-                // Closed, it stands in for what is inside.
-                Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
-                Spacer()
-                if !row.open || row.depth == 0 { // a top node always: how many there are
-                    Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-            }
-            .lineLimit(1)
-            .contentShape(Rectangle())
+            FolderLabel(row: row)
         }
         .buttonStyle(.plain)
         .accessibilityValue(row.open ? Text("Expanded") : Text("Collapsed"))
@@ -341,30 +314,34 @@ private struct RefRows<Ref, Content: View>: View {
     }
 }
 
-/// Toolbar: the current branch; its menu switches to another local branch or creates one.
-struct BranchMenu: View, Equatable {
-    let model: RepoModel
-    let newBranch: () -> Void
+/// How far in a row of the tree is.
+enum RefIndent {
+    static let step: CGFloat = 12
 
-    /// Drawn again when what it reads from the model changes, not with the toolbar around it: the menu has an
-    /// item for every branch, and they are all made each time.
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.model === b.model }
+    /// One step per level, the arrow's width: a ref's dot sits under the first letter of its folder's
+    /// name (the dot is drawn 4 pt into its mark's frame).
+    static func of<Ref>(_ row: RefRow<Ref>) -> CGFloat { step * CGFloat(row.depth) - (row.ref == nil ? 0 : 4) }
+}
+
+/// A folder's arrow, name and count, in the sidebar and in the toolbar's branch menu.
+struct FolderLabel<Ref>: View {
+    let row: RefRow<Ref>
 
     var body: some View {
-        Menu {
-            Section("Switch to") {
-                ForEach(model.branches.filter { !$0.remote }, id: \.name) { b in
-                    Toggle(b.name, isOn: Binding(get: { b.isHead }, set: { _ in
-                        model.checkout(b)
-                    }))
-                }
+        HStack(spacing: 0) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .bold))
+                .rotationEffect(.degrees(row.open ? 90 : 0))
+                .frame(width: RefIndent.step, alignment: .leading)
+            // Closed, it stands in for what is inside.
+            Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
+            Spacer()
+            if !row.open || row.depth == 0 { // a top node always: how many there are
+                Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
-            Button("New Branch…", action: newBranch)
-        } label: {
-            Label(model.branch.isEmpty ? String(localized: "Branch") : model.branch.middleTruncated(), systemImage: "arrow.triangle.branch")
         }
-        .labelStyle(.titleAndIcon) // on the menu: inside its label the toolbar ignores it and shows the icon only
-        .help("Current branch")
+        .lineLimit(1)
+        .contentShape(Rectangle())
     }
 }
 
