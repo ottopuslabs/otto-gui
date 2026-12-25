@@ -10,7 +10,7 @@ import SwiftUI
     private var clicks: Any?
 
     private static let gap: CGFloat = 6
-    private static let radius: CGFloat = 12
+    private static let radius: CGFloat = 16
 
     private final class Panel: NSPanel {
         var cancel: () -> Void = {}
@@ -37,28 +37,40 @@ import SwiftUI
         let host = NSHostingView(rootView: content
             .fixedSize()
             .clipShape(shape)
-            .overlay { shape.strokeBorder(Color(nsColor: .separatorColor)) }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] in self?.place($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
         host.sizingOptions = [] // the panel follows the content by itself, from its top edge
-        let glass = NSVisualEffectView()
-        (glass.material, glass.state, glass.blendingMode) = (.popover, .active, .behindWindow) // light and see-through, as a popover is
-        glass.wantsLayer = true
-        glass.layer?.cornerRadius = Self.radius
-        glass.layer?.cornerCurve = .continuous
-        glass.layer?.masksToBounds = true
-        host.autoresizingMask = [.width, .height]
-        glass.addSubview(host)
-        panel.contentView = glass
+        panel.contentView = Self.glass(around: host)
         self.panel = panel
         place(NSHostingView(rootView: content.fixedSize()).fittingSize)
-        host.frame = glass.bounds
         window.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             if let self, event.window !== self.panel, !self.overButton { self.close() }
             return event
         }
+    }
+
+    /// Light and see-through, as a popover is.
+    private static func glass(around content: NSView) -> NSView {
+        if #available(macOS 26, *) {
+            let glass = NSGlassEffectView()
+            glass.cornerRadius = radius
+            glass.contentView = content
+            return glass
+        }
+        let glass = NSVisualEffectView()
+        (glass.material, glass.state, glass.blendingMode) = (.popover, .active, .behindWindow)
+        glass.wantsLayer = true
+        glass.layer?.cornerRadius = radius
+        glass.layer?.cornerCurve = .continuous
+        glass.layer?.masksToBounds = true
+        glass.layer?.borderWidth = 1
+        glass.layer?.borderColor = NSColor.separatorColor.cgColor
+        content.autoresizingMask = [.width, .height]
+        content.frame = glass.bounds
+        glass.addSubview(content)
+        return glass
     }
 
     /// Under the button, whatever its size, and on the screen.
