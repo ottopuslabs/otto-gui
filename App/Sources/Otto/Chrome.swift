@@ -27,7 +27,7 @@ struct Controls: ToolbarContent {
         if model.repo != nil {
             if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact.padding(.trailing, 6) } }
             if #available(macOS 26, *), sidebarHidden { ToolbarSpacer(.fixed, placement: .navigation) }
-            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).equatable().padding(.trailing, 6) }
+            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).equatable() }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
         if model.busy != nil || model.notice != nil || Updater.shared.offer != nil {

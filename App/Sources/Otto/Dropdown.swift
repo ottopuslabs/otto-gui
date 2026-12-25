@@ -85,9 +85,9 @@ import SwiftUI
     private var overButton: Bool { buttonFrame?.contains(NSEvent.mouseLocation) == true }
 
     /// Another window or app has the keyboard. Not for a click on the button, which closes by itself: closed
-    /// here already, it would open again.
+    /// here already, it would open again. (By the event: in a quick click the mouse button is up again by now.)
     func windowDidResignKey(_ notification: Notification) {
-        if NSEvent.pressedMouseButtons == 0 || !overButton { close(returning: false) }
+        if NSApp.currentEvent?.type != .leftMouseDown || !overButton { close(returning: false) }
     }
 
     private func close(returning: Bool) {
