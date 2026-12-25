@@ -10,6 +10,10 @@ User-visible changes per version. The release workflow uses the matching section
 - Choose how much the agent reasons, from the levels the model has. Higher levels get more time before Otto gives up ([#72](https://github.com/ottopuslabs/otto-gui/issues/72))
 - Connect an agent with an API key instead of its own sign-in. The key is kept in the macOS Keychain and given only to that agent; if it is missing or refused, Otto says so and doesn't use the signed-in account instead ([#73](https://github.com/ottopuslabs/otto-gui/issues/73))
 
+### Better
+
+- Softer whites: buttons, text and code no longer glare in dark mode, and the light mode's white surfaces are a quiet off-white. Still monochrome; with Increase Contrast on in macOS, text and buttons keep their full strength
+
 ### Fixed
 
 - When Codex fails, the message says what went wrong instead of showing the start of its log

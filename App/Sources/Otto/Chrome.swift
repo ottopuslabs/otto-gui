@@ -388,17 +388,20 @@ struct RefGlyph: View {
 }
 
 extension NSColor {
-    /// Brand: monochrome. Ink is the text colour (black in light mode, white in dark); text drawn on
-    /// an ink fill uses the paper colour. Hue is left to meaning: the diff's green and red, the graph's
-    /// lanes and the refs on them.
-    static let ottoAccent = NSColor.labelColor
-    static let ottoOnAccent = NSColor.textBackgroundColor
+    /// Brand: monochrome, without glare: no large surface is pure white. Ink fills buttons and marks (black
+    /// in light mode, a soft grey in dark); text drawn on an ink fill uses the paper colour. Hue is left to
+    /// meaning: the diff's green and red, the graph's lanes and the refs on them.
+    static let ottoAccent = ink(dark: 0.74)
+    static let ottoOnAccent = ottoPaper
+    /// Text: the system's label colour, a step softer in dark mode.
+    static let ottoText = ink(dark: 0.8)
 
     /// Surfaces, far enough apart to read at a glance: the window is nearly black (pale grey in light
     /// mode), panels stand out on it, and the code sits on the darkest (whitest) sheet.
-    static let ottoCanvas = surface(light: .init(white: 0.88, alpha: 0.75), dark: .init(white: 0, alpha: 0.84))
-    static let ottoPanel = surface(light: .init(white: 1, alpha: 0.8), dark: .init(white: 0.115, alpha: 0.92))
-    static let ottoPaper = surface(light: .white, dark: .init(white: 0.065, alpha: 1))
+    static let ottoCanvas = surface(light: .init(white: 0.84, alpha: 0.8), dark: .init(white: 0, alpha: 0.84))
+    static let ottoPanel = surface(light: .init(white: panelWhite.light, alpha: 0.85), dark: .init(white: panelWhite.dark, alpha: 0.92))
+    static let ottoPaper = surface(light: .init(white: 0.965, alpha: 1), dark: .init(white: 0.065, alpha: 1))
+    static let panelWhite = (light: 0.94, dark: 0.115)
 
     /// Fills that carry text. Fixed and deep enough for white (3.5:1 and up) in light and dark mode: the
     /// system's colours are lighter, and lighter still over glass.
@@ -436,7 +439,7 @@ extension NSColor {
             var light = 0.0
             appearance.performAsCurrentDrawingAppearance {
                 guard let c = fill.usingColorSpace(.sRGB) else { return }
-                let panel = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.115 : 1.0
+                let panel = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? panelWhite.dark : panelWhite.light
                 // Relative luminance (WCAG).
                 func linear(_ v: CGFloat) -> Double {
                     let v = Double(v * c.alphaComponent) + panel * Double(1 - c.alphaComponent)
@@ -448,6 +451,18 @@ extension NSColor {
         }
     }
 
+    /// Black in light mode, the given grey in dark; the system's label colour when the user asks for more contrast.
+    private static func ink(dark: CGFloat) -> NSColor {
+        NSColor(name: nil) {
+            switch $0.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+            case .darkAqua: .init(white: dark, alpha: 1)
+            case .accessibilityHighContrastDarkAqua: .white
+            case .accessibilityHighContrastAqua: .black
+            default: .init(white: 0, alpha: 0.85)
+            }
+        }
+    }
+
     private static func surface(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
@@ -456,6 +471,7 @@ extension NSColor {
 extension Color {
     static let ottoAccent = Color(nsColor: .ottoAccent)
     static let ottoOnAccent = Color(nsColor: .ottoOnAccent)
+    static let ottoText = Color(nsColor: .ottoText)
 
     /// See NSColor.ink(on:).
     static func ink(on fill: Color) -> Color { Color(nsColor: .ink(on: NSColor(fill))) }

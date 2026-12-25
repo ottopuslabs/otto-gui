@@ -390,7 +390,7 @@ struct LogView: NSViewRepresentable {
             }
             return NSMutableAttributedString(string: title, attributes: [
                 .font: NSFont.systemFont(ofSize: 0, weight: changes == 0 ? .regular : .semibold),
-                .foregroundColor: changes == 0 ? NSColor.secondaryLabelColor : NSColor.labelColor,
+                .foregroundColor: changes == 0 ? NSColor.secondaryLabelColor : NSColor.ottoText,
             ])
         }
 
@@ -440,6 +440,7 @@ struct LogView: NSViewRepresentable {
                 // A bare text field as the cell would draw its text at the row's top, off the graph's dots.
                 let (cell, f) = (NSTableCellView(), RowLabel(labelWithString: ""))
                 cell.identifier = id
+                f.textColor = .ottoText
                 f.lineBreakMode = .byTruncatingTail
                 f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 f.translatesAutoresizingMaskIntoConstraints = false

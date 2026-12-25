@@ -985,6 +985,7 @@ struct RepoView: View {
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(model: model, fullScreen: $fullScreen) }
         .tint(.ottoAccent)
+        .foregroundStyle(Color.ottoText)
         .task { Updater.shared.start() } // idempotent: the first window starts the daily check
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
