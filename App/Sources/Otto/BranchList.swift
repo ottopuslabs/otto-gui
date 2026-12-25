@@ -291,11 +291,11 @@ private struct RefRows<Ref, Content: View>: View {
 
 extension View {
     /// The field over a list of branches, in the sidebar and in the toolbar's branch menu.
-    func searchCapsule() -> some View {
+    func searchCapsule(fill: Color = Color(nsColor: .ottoPaper)) -> some View {
         padding(.leading, 12)
             .padding(.trailing, 8)
             .frame(height: 28)
-            .background(Capsule().fill(Color(nsColor: .ottoPaper)).strokeBorder(Color(nsColor: .separatorColor)))
+            .background(Capsule().fill(fill).strokeBorder(Color(nsColor: .separatorColor)))
     }
 }
 
