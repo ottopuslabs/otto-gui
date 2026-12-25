@@ -175,7 +175,7 @@ impl RepoHandle {
     pub fn tags(&self) -> Result<Vec<TagRow>, CoreError> {
         let out = git(
             &self.workdir_path()?,
-            &["for-each-ref", "--sort=-v:refname", "--format=%(refname:short)%09%(objectname)%09%(*objectname)", "refs/tags"],
+            &["for-each-ref", "--sort=-v:refname", "--format=%(refname:lstrip=2)%09%(objectname)%09%(*objectname)", "refs/tags"],
             &[],
         )?;
         Ok(out
@@ -190,7 +190,8 @@ impl RepoHandle {
 
     /// Switches to `name`. For a remote branch ("origin/feat") switches to the local branch of the
     /// same name, creating it to track the remote one if needed. Local changes are carried over;
-    /// if they conflict, git refuses and nothing changes.
+    /// if they conflict, git refuses and nothing changes. The same for a branch that another
+    /// worktree has checked out (`branch_in_worktree`, with the branch and the folder).
     pub fn checkout(&self, name: String, remote: bool) -> Result<(), CoreError> {
         self.mutate(&format!("Checkout {name}"), |dir| {
             let mut undo = vec![current(dir)?];
@@ -199,7 +200,7 @@ impl RepoHandle {
                 git_write(dir, &["switch", "--track", &name], None)?;
                 undo.push(argv(&["branch", "-D", local]));
             } else {
-                git_write(dir, &["switch", local], None)?;
+                git_write(dir, &["switch", local], None).map_err(|e| self.in_worktree(local).unwrap_or(e))?;
             }
             Ok(undo)
         })

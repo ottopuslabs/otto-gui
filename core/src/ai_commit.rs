@@ -40,33 +40,35 @@ fn schema() -> serde_json::Value {
     })
 }
 
-fn staged(dir: &Path, args: &[&str]) -> Result<String, CoreError> {
-    let mut all = vec!["diff", "--cached", "--no-ext-diff", "--no-textconv"];
-    all.extend(args);
-    git(dir, &all, &[])
+/// A message for the diff between `sides` (`--cached`, or two trees), of `files` only when there are any.
+pub(crate) fn suggest(dir: &Path, sides: &[&str], files: &[&str], agent: &AgentKind, stop: &StopSignal) -> Result<String, CoreError> {
+    let diff = |options: &[&str]| {
+        let only = if files.is_empty() { &[][..] } else { &["--"] };
+        git(dir, &[&["diff", "--no-ext-diff", "--no-textconv"], options, sides, only, files].concat(), &[])
+    };
+    // Both names of a renamed file: the diff shows lines of the old one.
+    let names = diff(&["--name-only", "--no-renames", "-z"])?;
+    let paths: Vec<&str> = names.split_terminator('\0').collect();
+    if paths.is_empty() {
+        return Err(CoreError::coded("nothing_staged", &[], "Stage some changes first"));
+    }
+    ai::guard(dir, &paths)?;
+    let recent = git(dir, &["log", "-20", "--format=%s"], &[128]).unwrap_or_default();
+    let p = prompt(&diff(&["--stat"])?, &diff(&[])?, &recent);
+    let answer = ai::ask_with_timeout(agent, &p, &schema(), ai::TIMEOUT, stop)?;
+    let subject = answer["subject"].as_str().unwrap_or("").lines().next().unwrap_or("").trim().to_string();
+    if subject.is_empty() {
+        return Err(CoreError::coded("empty_subject", &[], "The agent returned an empty subject"));
+    }
+    let body = answer["body"].as_str().unwrap_or("").trim();
+    Ok(if body.is_empty() { subject } else { format!("{subject}\n\n{body}") })
 }
 
 #[uniffi::export]
 impl RepoHandle {
     /// A commit message for what is staged, written by `agent` until `stop`. Doesn't change anything.
     pub fn suggest_commit_message(&self, agent: AgentKind, stop: Arc<StopSignal>) -> Result<String, CoreError> {
-        let dir = self.workdir_path()?;
-        // Both names of a renamed file: the diff shows lines of the old one.
-        let names = staged(&dir, &["--name-only", "--no-renames", "-z"])?;
-        let paths: Vec<&str> = names.split_terminator('\0').collect();
-        if paths.is_empty() {
-            return Err(CoreError::coded("nothing_staged", &[], "Stage some changes first"));
-        }
-        ai::guard(&dir, &paths)?;
-        let recent = git(&dir, &["log", "-20", "--format=%s"], &[128]).unwrap_or_default();
-        let p = prompt(&staged(&dir, &["--stat"])?, &staged(&dir, &[])?, &recent);
-        let answer = ai::ask_with_timeout(&agent, &p, &schema(), ai::TIMEOUT, &stop)?;
-        let subject = answer["subject"].as_str().unwrap_or("").lines().next().unwrap_or("").trim().to_string();
-        if subject.is_empty() {
-            return Err(CoreError::coded("empty_subject", &[], "The agent returned an empty subject"));
-        }
-        let body = answer["body"].as_str().unwrap_or("").trim();
-        Ok(if body.is_empty() { subject } else { format!("{subject}\n\n{body}") })
+        suggest(&self.workdir_path()?, &["--cached"], &[], &agent, &stop)
     }
 }
 

@@ -27,7 +27,7 @@ struct Controls: ToolbarContent {
         if model.repo != nil {
             if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact.padding(.trailing, 6) } }
             if #available(macOS 26, *), sidebarHidden { ToolbarSpacer(.fixed, placement: .navigation) }
-            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).padding(.trailing, 6) }
+            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).equatable().padding(.trailing, 6) }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
         if model.busy != nil || model.notice != nil || Updater.shared.offer != nil {
@@ -503,16 +503,20 @@ struct ExitFullScreenButton: View {
 /// Reports full screen. (The toolbar moves the window; making the whole background do it would
 /// turn clicks on table rows into window drags.)
 struct WindowState: NSViewRepresentable {
+    let model: RepoModel
     @Binding var fullScreen: Bool
 
     final class Probe: NSView {
+        var model: RepoModel?
         var changed: (Bool) -> Void = { _ in }
         private var observers: [NSObjectProtocol] = []
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             observers.forEach(NotificationCenter.default.removeObserver)
+            model?.window = window
             guard let window else { return }
+            if let model { OpenWindows.models.add(model) }
             changed(window.styleMask.contains(.fullScreen))
             observers = [NSWindow.didEnterFullScreenNotification, NSWindow.willExitFullScreenNotification].map { name in
                 NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
@@ -524,6 +528,7 @@ struct WindowState: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Probe {
         let probe = Probe()
+        probe.model = model
         probe.changed = { value in DispatchQueue.main.async { fullScreen = value } }
         return probe
     }

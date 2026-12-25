@@ -3,13 +3,14 @@
 
 use std::{collections::HashMap, path::Path, sync::atomic::Ordering};
 
-use gix::{ObjectId, bstr::BStr};
+use gix::ObjectId;
 
 use crate::{
     CoreError, RepoHandle,
     diff::{self, FileDiff},
     ops::git,
     repo::{ChangeKind, LogRow, LogScope, ref_names, tips},
+    text::{Text, contains, fold},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -46,17 +47,17 @@ impl RepoHandle {
         let r = self.repo.to_thread_local();
         let oid = gix::ObjectId::from_hex(id.as_bytes()).map_err(CoreError::git)?;
         let commit = r.find_commit(oid).map_err(CoreError::git)?;
-        let author = commit.author().map_err(CoreError::git)?;
-        let committer = commit.committer().map_err(CoreError::git)?;
+        let text = Text::new(&commit.data);
+        let (author, committer) = (text.signature("author"), text.signature("committer"));
         Ok(CommitDetail {
             id: oid.to_string(),
             parents: commit.parent_ids().map(|p| p.to_string()).collect(),
-            author: author.name.to_string(),
-            email: author.email.to_string(),
-            author_time: author.time().map(|t| t.seconds).unwrap_or_default(),
-            committer: committer.name.to_string(),
-            commit_time: committer.time().map(|t| t.seconds).unwrap_or_default(),
-            message: commit.message_raw_sloppy().to_string().trim_end().to_string(),
+            author: text.decode(author.name).into_owned(),
+            email: text.decode(author.email).into_owned(),
+            author_time: author.time,
+            committer: text.decode(committer.name).into_owned(),
+            commit_time: committer.time,
+            message: text.message().trim_end().to_string(),
             refs: ref_names(&r)?.remove(&oid).unwrap_or_default(),
         })
     }
@@ -98,10 +99,12 @@ pub(crate) fn file_diff_between(dir: &Path, from: &str, to: &str, file: &FileCha
 /// to share between threads.
 const SEARCH_BATCH: usize = 4096;
 
-/// What a search looks for: `needle` is lowercase, `field` None means every field.
+/// What a search looks for: `needle` is folded, `field` None means every field.
 struct Needle<'a> {
     field: Option<&'a str>,
     needle: &'a str,
+    /// The query as typed, folded: a message can itself begin with "author:".
+    whole: &'a str,
     /// A hash prefix is hex; anything else cannot match the sha.
     hex: bool,
 }
@@ -110,17 +113,6 @@ impl Needle<'_> {
     fn wants(&self, f: &str) -> bool {
         self.field.is_none_or(|x| x == f)
     }
-}
-
-/// `hay.to_lowercase().contains(needle)` for lossily decoded `hay`, without the copy when both are
-/// ASCII (the common case; other text still goes through full Unicode lowercasing, so İ, K and the
-/// like match as before).
-fn contains_ci(hay: &[u8], needle: &str) -> bool {
-    let n = needle.as_bytes();
-    if hay.is_ascii() && n.is_ascii() {
-        return hay.windows(n.len()).any(|w| w[0].to_ascii_lowercase() == n[0] && w.eq_ignore_ascii_case(n));
-    }
-    BStr::new(hay).to_string().to_lowercase().contains(needle)
 }
 
 /// The matches among `ids`, in order. Runs on one thread of `search_commits`.
@@ -135,27 +127,22 @@ fn scan(
     for &id in ids {
         let commit = r.find_commit(id).map_err(CoreError::git)?;
         let names = refs.get(&id);
-        let message = commit.message_raw_sloppy();
-        let mut author = None; // decoded only if an earlier field did not match
+        let text = Text::new(&commit.data);
+        let author = text.signature("author");
+        let has = |part: &[u8], needle: &str| contains(part, needle, || text.decode(part).into_owned());
         let hit = (q.wants("sha") && q.hex && id.to_string().starts_with(q.needle))
-            || (q.wants("branch") && names.is_some_and(|ns| ns.iter().any(|n| contains_ci(n.as_bytes(), q.needle))))
-            || (q.wants("msg") && contains_ci(message, q.needle))
-            || (q.wants("author") && {
-                let a = author.insert(commit.author().map_err(CoreError::git)?);
-                contains_ci(a.name, q.needle) || contains_ci(a.email, q.needle)
-            });
+            || (q.wants("branch") && names.is_some_and(|ns| ns.iter().any(|n| contains(n.as_bytes(), q.needle, || n.clone()))))
+            || (q.wants("msg") && has(text.raw_message(), q.needle))
+            || (q.wants("author") && (has(author.name, q.needle) || has(author.email, q.needle)))
+            || (q.field.is_some() && has(text.raw_message(), q.whole));
         if !hit {
             continue;
         }
-        let author = match author {
-            Some(a) => a,
-            None => commit.author().map_err(CoreError::git)?,
-        };
         rows.push(LogRow {
             id: id.to_string(),
-            summary: message.to_string().lines().next().unwrap_or("").to_string(),
-            author: author.name.to_string(),
-            time: author.time().map(|t| t.seconds).unwrap_or_default(),
+            summary: text.summary(),
+            author: text.decode(author.name).into_owned(),
+            time: author.time,
             refs: names.cloned().unwrap_or_default(),
             is_head: head == Some(id),
             col: 0,
@@ -169,8 +156,8 @@ fn scan(
 
 #[uniffi::export]
 impl RepoHandle {
-    /// Commits matching `query`, newest first in topo order, at most `limit`. Case-insensitive;
-    /// plain words match the hash prefix, author name or email, the whole message, or a branch or
+    /// Commits matching `query`, newest first in topo order, at most `limit`. Case-insensitive,
+    /// and a line break counts as a space; plain words match the hash prefix, author name or email, the whole message, or a branch or
     /// tag on the commit. `sha:`, `author:`, `msg:` and `branch:` limit it to one field.
     /// Rows carry no graph (col 0, no edges).
     /// A newer search, or `cancel_search`, stops this one: it returns no rows.
@@ -179,11 +166,12 @@ impl RepoHandle {
         let mine = self.search_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let stale = || self.search_generation.load(Ordering::SeqCst) != mine;
         let (field, needle) = match query.split_once(':') {
-            Some((f @ ("sha" | "author" | "msg" | "branch"), rest)) => (Some(f), rest.trim().to_lowercase()),
-            _ => (None, query.trim().to_lowercase()),
+            Some((f @ ("sha" | "author" | "msg" | "branch"), rest)) => (Some(f), fold(rest.trim())),
+            _ => (None, fold(query.trim())),
         };
+        let whole = fold(query.trim());
         let r = self.repo.to_thread_local();
-        let tips = tips(&r, scope)?;
+        let tips = tips(&r, &scope)?;
         if needle.is_empty() || tips.is_empty() {
             return Ok(Vec::new());
         }
@@ -191,7 +179,7 @@ impl RepoHandle {
         let refs = ref_names(&r)?;
         // Copied out, so that the mutex is free for log() while this search reads commits.
         let ids = self.with_history(&r, tips, |h| h.ids())?;
-        let (q, refs) = (&Needle { field, hex: needle.bytes().all(|b| b.is_ascii_hexdigit()), needle: &needle }, &refs);
+        let (q, refs) = (&Needle { field, hex: needle.bytes().all(|b| b.is_ascii_hexdigit()), needle: &needle, whole: &whole }, &refs);
         // Reading the commits is the cost: each batch of ids is split into slices for one thread
         // each, and the slices' matches are joined in order.
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());

@@ -959,7 +959,7 @@ fn history_leaves_out_checkpoints() {
     assert!(git_out(&tmp, &["for-each-ref", "refs/otto/"]).contains("refs/otto/checkpoints/"));
 
     for scope in [LogScope::All, LogScope::Local, LogScope::Current] {
-        let log = repo.log(0, 10, scope).unwrap();
+        let log = repo.log(0, 10, scope.clone()).unwrap();
         assert_eq!(log.len(), 1, "{scope:?}");
         assert_eq!(log[0].refs, ["main"]);
     }

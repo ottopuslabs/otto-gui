@@ -117,7 +117,7 @@ import Testing
         let model = opened(a)
         model.copyPin(of: main, to: "other", in: a.path) // not pinned: nothing to take along
         #expect(model.pins.isEmpty)
-        model.togglePin(main)
+        model.togglePin(Pins.key(main))
         #expect(model.pins == ["heads/main"] && opened(a).pins == ["heads/main"])
         model.open(b.path, remember: false)
         #expect(model.pins.isEmpty)
@@ -125,7 +125,7 @@ import Testing
         model.copyPin(of: main, to: "trunk", in: a.path)
         #expect(model.pins.isEmpty && opened(a).pins == ["heads/main", "heads/trunk"])
         model.open(a.path, remember: false)
-        model.togglePin(main)
+        model.togglePin(Pins.key(main))
         #expect(opened(a).pins == ["heads/trunk"])
     }
 
@@ -354,6 +354,173 @@ import Testing
         #expect(model.log.count >= 1000) // a reader far down stays there
         #expect(await until { model.loadMoreLog(); return model.log.count == 1301 })
         #expect(model.log == (try? RepoHandle.open(path: a.path).log(skip: 0, limit: 5000, scope: model.scope)))
+    }
+
+    /// A click on a branch shows its history and nothing else changes; search looks through what is shown.
+    @Test func aBranchIsShownWithoutACheckout() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "base.txt")
+        a.git("switch", "-qc", "side")
+        a.commit("side.txt")
+        a.git("switch", "-q", "main")
+        a.commit("main.txt")
+        a.git("tag", "side", "main~1") // named like the branch
+        let model = RepoModel()
+        // Set back at once: other tests read the default while this one waits.
+        let saved = UserDefaults.standard.string(forKey: "historyScope")
+        func show(_ scope: LogScope) { model.scope = scope; UserDefaults.standard.set(saved, forKey: "historyScope") }
+        show(.current)
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 2 && model.branches.count == 2 && model.tags.count == 1 })
+        func log() -> [String] { model.log.map(\.summary) }
+        let side = try #require(model.branches.first { $0.name == "side" })
+
+        model.view(ViewedRef(side), tip: side.id)
+        #expect(await until { log() == ["add side.txt", "add base.txt"] })
+        #expect(model.history == .commit(side.id) && model.branch == "main" && model.rows.isEmpty)
+        model.query = "ADD"
+        #expect(await until { model.results?.map(\.summary) == ["add side.txt", "add base.txt"] })
+        model.query = "main.txt"
+        #expect(await until { model.results?.isEmpty == true })
+        #expect(model.branches.count == 2)
+        model.searchesAll = true
+        #expect(await until { model.results?.map(\.summary) == ["add main.txt"] })
+        model.query = ""
+        #expect(model.results == nil && !model.searchesAll)
+
+        // It follows the branch; the tag of the same name is another history.
+        a.git("branch", "-qf", "side", "main")
+        model.refresh()
+        #expect(await until { log() == ["add main.txt", "add base.txt"] && model.viewed != nil })
+        model.view(ViewedRef(model.tags[0]), tip: model.tags[0].id)
+        #expect(await until { log() == ["add base.txt"] })
+        model.endView()
+        #expect(await until { log() == ["add main.txt", "add base.txt"] })
+        #expect(model.history == .uncommitted)
+
+        // Whatever the history is set to, a search is about the checked-out branch, and follows a checkout.
+        a.git("switch", "-qc", "third", "main~1")
+        a.commit("third.txt")
+        a.git("switch", "-q", "main")
+        show(.all)
+        model.query = "add"
+        #expect(await until { model.log.count == 3 && model.results?.count == 2 })
+        a.git("switch", "-q", "third")
+        model.refresh()
+        #expect(await until { model.results?.map(\.summary) == ["add third.txt", "add base.txt"] })
+
+        // Gone with its branch.
+        model.query = ""
+        let main = try #require(model.branches.first { $0.name == "main" })
+        model.view(ViewedRef(main), tip: main.id)
+        #expect(await until { model.log.count == 2 && model.log.first?.id == main.id })
+        a.git("branch", "-qD", "main")
+        model.refresh()
+        #expect(await until { model.viewed == nil })
+
+        // A checkout is announced while it runs and after, and ends the view.
+        let other = try #require(model.branches.first { $0.name == "side" })
+        model.view(ViewedRef(other), tip: other.id)
+        model.checkout(other)
+        #expect(model.switching == ViewedRef(other) && model.busy?.contains("side") == true)
+        #expect(await until { model.branch == "side" && model.switching == nil })
+        #expect(model.viewed == nil && model.history == .uncommitted && model.notice?.contains("side") == true)
+    }
+
+    /// A branch that another worktree has checked out is not switched to: the window asks, and its remote branch does too.
+    @Test func aBranchInAnotherWorktreeIsAskedAbout() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "base.txt")
+        let linked = folder.url.appending(path: "login").path
+        a.git("worktree", "add", "-q", "-b", "agent/login", linked)
+        a.git("update-ref", "refs/remotes/origin/agent/login", "HEAD")
+        a.git("branch", "free")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.worktrees.count == 2 && model.branches.contains { $0.name == "free" } })
+        let held = try #require(model.branches.first { $0.name == "agent/login" })
+        model.checkout(held)
+        #expect(model.elsewhere?.worktree.name == "login" && model.elsewhere?.worktree.prunable == false)
+        #expect(model.busy == nil && model.switching == nil && model.branch == "main")
+        // The other way round it is the main one.
+        let other = RepoModel()
+        other.open(linked, remember: false)
+        #expect(await until { other.worktrees.count == 2 && !other.branches.isEmpty })
+        #expect(other.branches.first { $0.name == "main" }.flatMap(other.holder)?.isMain == true)
+        // A free branch is simply checked out.
+        model.elsewhere = nil
+        model.checkout(try #require(model.branches.first { $0.name == "free" }))
+        #expect(await until { model.branch == "free" })
+        #expect(model.elsewhere == nil)
+    }
+
+    /// Worktrees are brought in together, one that fails apart, and closed; what is lost is asked about first.
+    @Test func worktreesAreBroughtInAndClosed() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "base.txt")
+        let paths = ["one", "two", "three"].map { folder.url.appending(path: $0).path }
+        for (i, path) in paths.enumerated() {
+            a.git("worktree", "add", "-q", "-b", "agent/\(i + 1)", path)
+            Repo(path: path).write("new\(i + 1).txt")
+        }
+        Repo(path: paths[0]).write("notes.txt")
+        a.git("config", "user.name", "t")
+        a.git("config", "user.email", "t@example.com")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.worktrees.count == 4 })
+        let desk = WorktreeDesk(model)
+        desk.read()
+        #expect(await until { desk.states.count == 3 && desk.loaded })
+        let all = desk.worktrees.sorted { $0.branch ?? "" < $1.branch ?? "" } // git's order differs between systems
+        #expect(all.map(\.name) == ["one", "two", "three"])
+        let (one, two, three) = (all[0], all[1], all[2])
+        #expect(desk.chosen(one) == ["new1.txt", "notes.txt"])
+        #expect(!desk.canBringIn(all) && desk.canClose(all), "they need messages")
+        for w in all { desk.drafts[w.path]?.message = "work of \(w.name)" }
+        #expect(desk.canBringIn(all))
+
+        // A file left out would be lost: nothing happens before a yes.
+        desk.drafts[one.path]?.left = ["notes.txt"]
+        desk.ask([one], bringIn: true)
+        #expect(desk.asking?.discards == true && desk.asking?.warning?.contains("notes.txt") == true && desk.working == nil)
+        desk.asking = nil
+        desk.drafts[one.path]?.left = []
+
+        // The third changed meanwhile: it stays, and is read again.
+        Repo(path: three.path).write("later.txt")
+        desk.ask(all, bringIn: true)
+        #expect(desk.asking == nil && desk.working != nil)
+        #expect(await until { desk.isClosed(one) })
+        #expect(model.undoLabel != nil, "its page offers undo at once")
+        #expect(await until { desk.working == nil && model.worktrees.count == 2 && desk.states[three.path]?.files.count == 2 })
+        #expect(desk.isClosed(one) && desk.isClosed(two) && !desk.isClosed(three))
+        #expect(desk.problems[three.path] != nil && desk.problems.count == 1)
+        #expect(desk.results[one.path]?.branch == "agent/1" && desk.results[one.path]?.committed == true)
+        #expect(desk.worktrees.map(\.name).sorted() == ["one", "three", "two"], "closed ones stay in the list")
+        #expect(model.branches.contains { $0.name == "agent/1" } && model.branch == "main")
+
+        // Undone, it is an open one again.
+        model.perform { _ = try $0.undo() }
+        #expect(await until { model.worktrees.count == 3 })
+        desk.read()
+        #expect(await until { desk.states.count == 2 })
+        #expect(!desk.isClosed(two) && desk.chosen(two) == ["new2.txt"])
+    }
+
+    /// A commit from a search or a parent link is in the list even when it is far below what was loaded.
+    @Test func aCommitFarDownIsReached() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "0.txt", branch: "start")
+        a.commits(1300)
+        a.git("switch", "-q", "main")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.log.count == 500 && model.branch == "main" })
+        let all = try RepoHandle.open(path: a.path).log(skip: 0, limit: 5000, scope: model.scope)
+        model.reveal(all[1200].id)
+        #expect(await until { model.log.contains { $0.id == all[1200].id } })
+        #expect(model.log == Array(all.prefix(model.log.count)))
     }
 
     @Test func aRepositoryThatIsReadableAgainShows() async {

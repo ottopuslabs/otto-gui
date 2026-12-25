@@ -1,8 +1,8 @@
 import OttoCore
 import SwiftUI
 
-/// Sidebar: pinned branches, Local, Remote (a folder per remote) and Tags, names with "/" in folders, then stashes; and
-/// a field above to filter them all. Click shows a branch's tip in the history, double-click checks it out,
+/// Sidebar: the worktrees when there are several, pinned branches and folders, Local, Remote (a folder per remote) and
+/// Tags, names with "/" in folders, then stashes; and a field above to filter them all. Click shows a branch's history, double-click checks it out,
 /// and dragging one branch onto a local branch merges or rebases.
 struct BranchList: View {
     let model: RepoModel
@@ -35,8 +35,8 @@ struct BranchList: View {
         let name: String?
     }
 
-    /// The toolbar's search, and the field here.
-    private var filters: [String] { [model.query, filter].map { $0.trimmingCharacters(in: .whitespaces) } }
+    /// The field here only: the toolbar's search is for commits, and leaves the branches alone.
+    private var filters: [String] { [filter.trimmingCharacters(in: .whitespaces)] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,7 +53,7 @@ struct BranchList: View {
         .onChange(of: filters) { closedInResults = [] }
         .onChange(of: Head(repo: model.path, loaded: !model.branches.isEmpty, name: model.branches.first(where: \.isHead)?.name)) { old, new in
             guard old.repo == new.repo, old.loaded, let name = new.name else { return }
-            let hidden = closed.intersection(BranchTree.folders(of: name, pinned: model.pins.contains(Pins.key(name, remote: false))))
+            let hidden = closed.intersection(BranchTree.folders(of: name, pinned: model.pins))
             if !hidden.isEmpty { remember(closed.subtracting(hidden)) }
         }
     }
@@ -84,25 +84,26 @@ struct BranchList: View {
 
     @ViewBuilder private var sections: some View {
         let filters = filters
-        let tree = cache.tree(.init(branches: model.branches, tags: model.tags, filters: filters, closed: closedNow, pinned: model.pins))
+        let tree = cache.tree(.init(branches: model.branches, tags: model.tags, worktrees: model.worktrees, filters: filters, closed: closedNow, pinned: model.pins))
         let stashes = model.stashes.filter { BranchTree.matches($0.message, filters) }
         // New branches: the branch menu in the toolbar, a commit's or branch's context menu, ⇧⌘N.
         Section {
-            RefRows(rows: tree.pinned, toggle: toggle, targeted: { !$0.remote && $0.name == dropTarget }) { row($0, $1) }
-            RefRows(rows: tree.local, toggle: toggle, targeted: { $0.name == dropTarget }) { row($0, $1) }
-            RefRows(rows: tree.remote, toggle: toggle) { row($0, $1) }
-            RefRows(rows: tree.tags, toggle: toggle) { tag, label in
+            RefRows(rows: tree.worktrees, toggle: toggle) { WorktreeItem(model: model, worktree: $0, label: $1) }
+            RefRows(rows: tree.pinned, toggle: toggle, pin: folderPin, viewed: { ViewedRef($0) == model.viewed }, targeted: { !$0.remote && $0.name == dropTarget }) { row($0, $1) }
+            RefRows(rows: tree.local, toggle: toggle, pin: folderPin, viewed: { ViewedRef($0) == model.viewed }, targeted: { $0.name == dropTarget }) { row($0, $1) }
+            RefRows(rows: tree.remote, toggle: toggle, pin: folderPin, viewed: { ViewedRef($0) == model.viewed }) { row($0, $1) }
+            RefRows(rows: tree.tags, toggle: toggle, viewed: { ViewedRef($0) == model.viewed }) { tag, label in
                 Label { Text(label).truncationMode(.middle) } icon: { RefGlyph(kind: .tag) }
                     .help(tag.name)
                     .contentShape(Rectangle())
-                    .onTapGesture { model.reveal(tag.id) }
+                    .onTapGesture { model.view(ViewedRef(tag), tip: tag.id) }
                     .draggable(tag.name)
                     .contextMenu {
                         Button("New Branch from \(tag.name)…") { newBranch(tag.name) }
                         Button("Merge \(tag.name) into \(model.branch)") { model.perform { try $0.merge(branch: tag.name) } }
                     }
             }
-            if !filters[1].isEmpty, tree.pinned.isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
+            if searching, tree.worktrees.isEmpty, tree.pinned.isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
                 Text("No branches match").foregroundStyle(.secondary)
             }
         }
@@ -118,14 +119,20 @@ struct BranchList: View {
     /// Results are always in sight, until the user closes their folder.
     private var closedNow: Set<String> { searching ? closedInResults : closed }
 
+    /// Whether the folder with this id is pinned, and what changes that; nil where folders can't be.
+    private func folderPin(_ id: String) -> (pinned: Bool, toggle: () -> Void)? {
+        Pins.key(folder: id).map { key in (model.pins.contains(key), { withAnimation { model.togglePin(key) } }) }
+    }
+
     private func toggle(_ folder: String) {
-        let folders = closedNow.symmetricDifference([folder])
-        if searching { closedInResults = folders } else { remember(folders) }
+        // Results stay in sight in the folders of an opened one.
+        if searching { closedInResults.formSymmetricDifference([folder]) }
+        else { remember(BranchTree.toggled(folder, in: .init(branches: model.branches, tags: model.tags, closed: closed, pinned: model.pins))) }
     }
 
     /// A section's own state, except that the field here opens it as it does a folder.
     private func isOpen(_ section: String, _ remembered: Binding<Bool>) -> Binding<Bool> {
-        guard !filters[1].isEmpty else { return remembered }
+        guard searching else { return remembered }
         return Binding(get: { !closedInResults.contains(section) },
                        set: { if $0 { closedInResults.remove(section) } else { closedInResults.insert(section) } })
     }
@@ -136,27 +143,23 @@ struct BranchList: View {
     }
 
     private func row(_ b: BranchRow, _ label: String) -> some View {
-        HStack {
-            Label {
-                Text(label).fontWeight(b.isHead ? .semibold : .regular).truncationMode(.middle)
-            } icon: {
-                RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
-            }
-            .help(b.isHead ? String(localized: "\(b.name) (checked out)") : b.name)
-            Spacer()
-            if b.gone {
-                Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
-            } else if b.ahead + b.behind > 0 {
-                Text([b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " "))
-                    .font(.caption.monospacedDigit())
-                    .padding(.horizontal, 5)
-                    .background(.quaternary, in: Capsule())
-                    .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
+        let holder = model.holder(of: b)
+        return Group {
+            if b.isHead {
+                // Where the row is too narrow for all of it the counts go, before a name is cut to a few letters.
+                ViewThatFits(in: .horizontal) {
+                    line(b, label)
+                    line(b, label, width: 96)
+                    line(b, label, counts: false)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                line(b, label)
             }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture(count: 2).onEnded { checkout(b) })
-        .simultaneousGesture(TapGesture().onEnded { model.reveal(b.id) }) // show its tip in the history
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.checkout(b) })
+        .simultaneousGesture(TapGesture().onEnded { model.view(ViewedRef(b), tip: b.id) }) // its history, without a checkout
         .draggable(b.name)
         .dropDestination(for: String.self) { names, _ in
             guard !b.remote, let source = names.first, source != b.name else { return false }
@@ -174,9 +177,13 @@ struct BranchList: View {
             Text(dropMessage)
         }
         .contextMenu {
-            Button("Checkout") { checkout(b) }.disabled(b.isHead)
+            if let holder {
+                Button("Go to Worktree \(holder.name)…") { model.checkout(b) }
+            } else {
+                Button("Checkout") { model.checkout(b) }.disabled(b.isHead)
+            }
             Button("New Branch from \(b.name)…") { newBranch(b.name) }
-            Button(model.pins.contains(Pins.key(b)) ? "Unpin" : "Pin") { withAnimation { model.togglePin(b) } }
+            Button(model.pins.contains(Pins.key(b)) ? "Unpin" : "Pin") { withAnimation { model.togglePin(Pins.key(b)) } }
             if !b.isHead {
                 Divider()
                 Button("Merge \(b.name) into \(model.branch)") { model.perform { try $0.merge(branch: b.name) } }
@@ -193,6 +200,47 @@ struct BranchList: View {
                 Divider()
                 Button("Delete on \(remote)…", role: .destructive) { model.deleting = (b, false) }
                     .disabled(model.busy != nil)
+            }
+        }
+    }
+
+    /// A branch's name and state. HEAD is on the checked-out one: a row with a grey background is only in
+    /// view, this one is where commits go. `width` is what a long name asks for instead of all of its own;
+    /// without `counts` they are in the name's help.
+    private func line(_ b: BranchRow, _ label: String, width: CGFloat? = nil, counts: Bool = true) -> some View {
+        let moved = [b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " ")
+        let name = b.isHead ? String(localized: "\(b.name) (checked out)") : b.name
+        return HStack(spacing: 4) { // what is saved goes to the name
+            Label {
+                Text(label).fontWeight(b.isHead ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
+                    .frame(idealWidth: width)
+            } icon: {
+                RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
+            }
+            .help(counts || moved.isEmpty ? name : "\(name) \(moved)")
+            Spacer(minLength: 0)
+            if model.switching == ViewedRef(b) {
+                ProgressView().controlSize(.small)
+            } else if b.isHead {
+                Text(verbatim: "HEAD").font(.caption.weight(.semibold)).fixedSize()
+                    .foregroundStyle(Color(nsColor: .ottoOnAccent))
+                    .padding(.horizontal, 6)
+                    .background(Color.ottoAccent, in: Capsule())
+            } else if let holder = model.holder(of: b) {
+                Image(nsImage: WorktreeIcon.small)
+                    .foregroundStyle(.secondary)
+                    .help("Checked out in the worktree \(holder.name)")
+                    .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
+            }
+            if b.gone {
+                Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
+            } else if counts, !moved.isEmpty {
+                Text(moved)
+                    .font(.caption.monospacedDigit())
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .background(.quaternary, in: Capsule())
+                    .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
             }
         }
     }
@@ -215,16 +263,15 @@ struct BranchList: View {
     /// Switches to `target` when it isn't checked out, then runs `work` (merge or rebase) there.
     private func run(_ target: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
         let needsSwitch = target != model.branch
+        if needsSwitch, let b = model.branches.first(where: { !$0.remote && $0.name == target }), model.holder(of: b) != nil {
+            drop = nil
+            return model.checkout(b) // says where it is
+        }
         model.perform { repo in
             if needsSwitch { try repo.checkout(name: target, remote: false) }
             try work(repo)
         }
         drop = nil
-    }
-
-    private func checkout(_ b: BranchRow) {
-        guard !b.isHead else { return }
-        model.perform { try $0.checkout(name: b.name, remote: b.remote) }
     }
 }
 
@@ -234,6 +281,10 @@ private struct RefRows<Ref, Content: View>: View {
     let rows: [RefRow<Ref>]
     /// Opens or closes the folder with the given id.
     let toggle: (String) -> Void
+    /// A folder's pin, for its context menu.
+    var pin: (String) -> (pinned: Bool, toggle: () -> Void)? = { _ in nil }
+    /// Whether the history shows a ref's commits.
+    var viewed: (Ref) -> Bool = { _ in false }
     /// Whether something is being dragged onto a ref.
     var targeted: (Ref) -> Bool = { _ in false }
     /// The row of a ref, under the given label.
@@ -249,8 +300,8 @@ private struct RefRows<Ref, Content: View>: View {
             .padding(.leading, Self.step * CGFloat(row.depth) - (row.ref == nil ? 0 : 4))
             // All of the row. With listRowBackground here the list looks at every row, not just those in sight.
             .background {
-                if let ref = row.ref, targeted(ref) {
-                    RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.25)).padding(.horizontal, -16).padding(.vertical, -8)
+                if let ref = row.ref, targeted(ref) || viewed(ref) {
+                    RoundedRectangle(cornerRadius: 5).fill(targeted(ref) ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.12)).padding(.horizontal, -16).padding(.vertical, -8)
                 }
             }
         }
@@ -284,20 +335,27 @@ private struct RefRows<Ref, Content: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(row.open ? Text("Expanded") : Text("Collapsed"))
+        .contextMenu {
+            if let pin = self.pin(row.id) { Button(pin.pinned ? "Unpin" : "Pin", action: pin.toggle) }
+        }
     }
 }
 
 /// Toolbar: the current branch; its menu switches to another local branch or creates one.
-struct BranchMenu: View {
+struct BranchMenu: View, Equatable {
     let model: RepoModel
     let newBranch: () -> Void
+
+    /// Drawn again when what it reads from the model changes, not with the toolbar around it: the menu has an
+    /// item for every branch, and they are all made each time.
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.model === b.model }
 
     var body: some View {
         Menu {
             Section("Switch to") {
                 ForEach(model.branches.filter { !$0.remote }, id: \.name) { b in
                     Toggle(b.name, isOn: Binding(get: { b.isHead }, set: { _ in
-                        if !b.isHead { model.perform { try $0.checkout(name: b.name, remote: false) } }
+                        model.checkout(b)
                     }))
                 }
             }

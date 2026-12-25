@@ -66,6 +66,8 @@ import Testing
         #expect(!c.go(1) && !c.go(-1))
         c.enter(at: 0)
         #expect(c.current == nil)
+        c.enter(at: c.changes.count - 1) // coming back to a file that was only renamed
+        #expect(c.current == nil)
     }
 
     @Test(arguments: [false, true]) func stepsForwardThenBackAndStopsAtBothEnds(split: Bool) {
