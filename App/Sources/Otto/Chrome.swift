@@ -24,14 +24,16 @@ struct Controls: ToolbarContent {
                     .help("Back to the history (Esc)")
             }
         }
+        // No padding around a button or menu here: the glass grows with it, the highlight under the pointer
+        // doesn't, and a second edge shows.
         if model.repo != nil {
-            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact.padding(.trailing, 6) } }
+            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact } }
             if #available(macOS 26, *), sidebarHidden { ToolbarSpacer(.fixed, placement: .navigation) }
             ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).equatable() }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
         if model.busy != nil || model.notice != nil || Updater.shared.offer != nil {
-            ToolbarItem(placement: .principal) { status.padding(.horizontal, 10) }
+            ToolbarItem(placement: .principal) { status }
         }
         if #available(macOS 26, *) { ToolbarSpacer(.flexible) } // the rest goes to the right edge
         ToolbarItemGroup(placement: .primaryAction) {
@@ -92,6 +94,7 @@ struct Controls: ToolbarContent {
                 ProgressView().controlSize(.small)
                 Text(busy).foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 10)
         } else if let notice = model.notice {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -101,6 +104,7 @@ struct Controls: ToolbarContent {
                 }
             }
             .font(.callout)
+            .padding(.horizontal, 10)
         } else if let release = Updater.shared.offer {
             // Quiet: below a busy state or a notice, and only a menu.
             Menu {
