@@ -53,24 +53,30 @@ import SwiftUI
 
     /// Light and see-through, as a popover is.
     private static func glass(around content: NSView) -> NSView {
+        let rounded = NSView() // cuts off the glass's own shadow, which would end square at the window's edge
+        rounded.wantsLayer = true
+        rounded.layer?.cornerRadius = radius
+        rounded.layer?.cornerCurve = .continuous
+        rounded.layer?.masksToBounds = true
+        rounded.layer?.borderWidth = 1
+        rounded.layer?.borderColor = NSColor.separatorColor.cgColor
+        func fill(_ view: NSView, with inner: NSView) {
+            inner.autoresizingMask = [.width, .height]
+            inner.frame = view.bounds
+            view.addSubview(inner)
+        }
         if #available(macOS 26, *) {
             let glass = NSGlassEffectView()
             glass.cornerRadius = radius
             glass.contentView = content
-            return glass
+            fill(rounded, with: glass)
+        } else {
+            let glass = NSVisualEffectView()
+            (glass.material, glass.state, glass.blendingMode) = (.popover, .active, .behindWindow)
+            fill(glass, with: content)
+            fill(rounded, with: glass)
         }
-        let glass = NSVisualEffectView()
-        (glass.material, glass.state, glass.blendingMode) = (.popover, .active, .behindWindow)
-        glass.wantsLayer = true
-        glass.layer?.cornerRadius = radius
-        glass.layer?.cornerCurve = .continuous
-        glass.layer?.masksToBounds = true
-        glass.layer?.borderWidth = 1
-        glass.layer?.borderColor = NSColor.separatorColor.cgColor
-        content.autoresizingMask = [.width, .height]
-        content.frame = glass.bounds
-        glass.addSubview(content)
-        return glass
+        return rounded
     }
 
     /// Under the button, whatever its size, and on the screen.
