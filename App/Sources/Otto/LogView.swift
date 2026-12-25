@@ -321,7 +321,14 @@ struct LogView: NSViewRepresentable {
             }
         }
 
-        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { MonoRowView() }
+        /// Used again: the table keeps every row view it is given for as long as it lives.
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let id = NSUserInterfaceItemIdentifier("row")
+            if let view = tableView.makeView(withIdentifier: id, owner: nil) as? MonoRowView { return view }
+            let view = MonoRowView()
+            view.identifier = id
+            return view
+        }
 
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
             if row == 0 { return workingTree(tableView, column) }

@@ -52,6 +52,12 @@ import Testing
         #expect(title(twoLine: false, changes: 0) == "No local changes on main")
     }
 
+    /// Without an identifier the table can't hand a row view out again, and in a window it keeps each one.
+    @Test func rowViewsCanBeUsedAgain() {
+        let (c, table) = Self.table((1...3).map { Self.row($0) })
+        #expect(c.tableView(table, rowViewForRow: 1)?.identifier != nil)
+    }
+
     @Test func lanesCountBothEndsOfEveryEdge() {
         // A merge line out to lane 6 in the bottom half, and one coming in from lane 8 in the top.
         var r = Self.row(1, lanes: [0], to: 6)

@@ -9,6 +9,7 @@ User-visible changes per version. The release workflow uses the matching section
 - Choose the agent's model in Settings, separately for Claude and Codex: one of the models the agent offers, or any other by name. Default leaves it to the agent's own settings, as before ([#71](https://github.com/ottopuslabs/otto-gui/issues/71))
 - Choose how much the agent reasons, from the levels the model has. Higher levels get more time before Otto gives up ([#72](https://github.com/ottopuslabs/otto-gui/issues/72))
 - Connect an agent with an API key instead of its own sign-in. The key is kept in the macOS Keychain and given only to that agent; if it is missing or refused, Otto says so and doesn't use the signed-in account instead ([#73](https://github.com/ottopuslabs/otto-gui/issues/73))
+- Otto notes what it did in the last ten minutes in a small file on your Mac, so that a crash can be understood: Help ▸ Show Activity Log in Finder. After a crash the file is kept, with the place where it happened. Otto writes no names of repositories, branches or files into it and nothing from their contents (only macOS's own error text, after some crashes, could have one), and sends it nowhere ([#82](https://github.com/ottopuslabs/otto-gui/issues/82))
 
 ### Changed
 
@@ -20,6 +21,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 - When an agent fails, the message says what went wrong instead of showing the start of Codex's log or a warning beside Claude's answer
 - The toolbar's branch and repository buttons no longer show a second edge under the pointer: the highlight fills the whole button ([#84](https://github.com/ottopuslabs/otto-gui/issues/84))
+- Going through the history no longer uses a little more memory with every commit selected ([#83](https://github.com/ottopuslabs/otto-gui/issues/83))
 
 ## 0.5.1
 
