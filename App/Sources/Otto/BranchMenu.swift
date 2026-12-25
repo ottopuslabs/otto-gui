@@ -98,7 +98,7 @@ private struct BranchSwitcher: View {
             }
         }
         .frame(width: 320)
-        .foregroundStyle(Color.ottoText) // a window of its own: it doesn't get the main one's
+        .foregroundStyle(Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor)) // a window of its own: it doesn't get the main one's
     }
 
     private func field(_ scroll: ScrollViewProxy) -> some View {
