@@ -765,16 +765,6 @@
         }
       }
     },
-    "Agent": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajan"
-          }
-        }
-      }
-    },
     "AI agent": {
       "localizations": {
         "tr": {
@@ -1064,6 +1054,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ayrıca repo’nun .ottoignore dosyasındaki her desen."
+          }
+        }
+      }
+    },
+    "API key": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API anahtarı"
           }
         }
       }
@@ -2144,6 +2144,16 @@
         }
       }
     },
+    "Connect with": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlantı"
+          }
+        }
+      }
+    },
     "Contains every commit the branch has and %@ doesn't.": {
       "localizations": {
         "tr": {
@@ -2445,6 +2455,23 @@
         }
       }
     },
+    "core.subscription_token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a subscription's sign-in token, which only Claude Code itself may keep. Enter an API key, or sign in with Claude Code and use its sign-in."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, aboneliğinin oturum token’ı; onu yalnızca Claude Code saklayabilir. Bir API anahtarı gir ya da Claude Code’da oturum açıp CLI’daki oturumu seç."
+          }
+        }
+      }
+    },
     "core.summary_unusable": {
       "extractionState": "manual",
       "localizations": {
@@ -2588,6 +2615,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Önce her conflict’e karar ver"
+          }
+        }
+      }
+    },
+    "Default": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varsayılan"
           }
         }
       }
@@ -3292,6 +3329,36 @@
         }
       }
     },
+    "Maximum": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En yüksek"
+          }
+        }
+      }
+    },
+    "Model": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        }
+      }
+    },
+    "Model name": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model adı"
+          }
+        }
+      }
+    },
     "Neither ottogui.app nor GitHub answered. Check the connection and try again.": {
       "localizations": {
         "tr": {
@@ -3945,6 +4012,16 @@
         }
       }
     },
+    "No API key is saved for %@. Add it in Settings, or choose the CLI's sign-in there.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ için kayıtlı API anahtarı yok. Ayarlar’dan ekle ya da orada CLI’daki oturumu seç."
+          }
+        }
+      }
+    },
     "No branches match": {
       "localizations": {
         "tr": {
@@ -4345,12 +4422,12 @@
         }
       }
     },
-    "Otto runs the CLI you already use, signed in with your own account. No API key is needed and no token is read.": {
+    "Otto runs the CLI you already use. Default leaves the choice to the CLI. Higher reasoning takes longer. No API key is needed when the CLI is signed in; one you enter is kept in the Keychain and given only to that CLI.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otto, zaten kullandığın CLI’ı kendi hesabınla çalıştırır. API anahtarı gerekmez, token okunmaz."
+            "value": "Otto, zaten kullandığın CLI’ı çalıştırır. Varsayılan, seçimi CLI’a bırakır. Daha yüksek düşünme düzeyi daha uzun sürer. CLI’da oturum açıksa API anahtarı gerekmez; girersen Keychain’de saklanır ve yalnızca o CLI’a verilir."
           }
         }
       }
@@ -4761,6 +4838,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yorumlar okunuyor…"
+          }
+        }
+      }
+    },
+    "Reasoning": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düşünme düzeyi"
           }
         }
       }
@@ -5241,6 +5328,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kaydet"
+          }
+        }
+      }
+    },
+    "In the Keychain": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keychain’de"
           }
         }
       }
@@ -6025,6 +6122,16 @@
         }
       }
     },
+    "The CLI's sign-in": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI’daki oturum"
+          }
+        }
+      }
+    },
     "The files go back to what they were then. Commits and staged changes are kept. ⌥⌘Z undoes it.": {
       "localizations": {
         "tr": {
@@ -6051,6 +6158,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geçmiş devam ediyor ama kalanı okunamıyor: %@"
+          }
+        }
+      }
+    },
+    "The Keychain didn't give access to the API key: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keychain, API anahtarına erişim vermedi: %@"
           }
         }
       }
@@ -6454,6 +6571,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Özeti Kullan"
+          }
+        }
+      }
+    },
+    "Very High": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çok yüksek"
           }
         }
       }

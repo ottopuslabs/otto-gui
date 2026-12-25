@@ -881,7 +881,7 @@ final class RepoModel {
                 for (i, path) in todo.enumerated() {
                     if i >= 4 { await group.next() }
                     group.addTask {
-                        let result = Result { (try repo.conflictRegions(path: path), try repo.proposeResolutions(path: path, agent: agent)) }
+                        let result = Result { (try repo.conflictRegions(path: path), try repo.proposeResolutions(path: path, agent: agent.ready())) }
                         await MainActor.run {
                             guard self.isOpen(repo) else { return }
                             self.proposing.remove(path)
@@ -906,7 +906,7 @@ final class RepoModel {
         let stop = StopSignal()
         writing[asked] = stop
         Task.detached {
-            let result = Result { try repo.suggestCommitMessage(agent: agent, stop: stop) }
+            let result = Result { try repo.suggestCommitMessage(agent: agent.ready(), stop: stop) }
             await MainActor.run {
                 guard !stop.stopped() else { return }
                 self.writing[asked] = nil // the user may have moved on: the draft is kept for that repository
@@ -1025,6 +1025,8 @@ struct RepoView: View {
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(model: model, fullScreen: $fullScreen) }
         .tint(.ottoAccent)
+        // Secondary and tertiary named too: derived from the softer text they would be too faint to read.
+        .foregroundStyle(Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor))
         .task { Updater.shared.start() } // idempotent: the first window starts the daily check
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
             Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()

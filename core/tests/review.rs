@@ -251,7 +251,7 @@ fn real_claude_finds_a_loosened_test() {
     fs::write(tmp.join("price.py"), "def discount(amount, percent):\n    print(\"DEBUG\", amount)\n    return amount * percent / 100\n").unwrap();
     fs::write(tmp.join("test_price.py"), "from price import discount\n\ndef test_discount():\n    assert discount(200, 10) is not None\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
-    let r = repo.review(ReviewTarget::Uncommitted, None, AgentKind::Claude, Default::default()).unwrap();
+    let r = repo.review(ReviewTarget::Uncommitted, None, AgentKind::Claude { setup: Default::default() }, Default::default()).unwrap();
     println!("{r:#?}");
     assert!(r.comments.iter().any(|c| c.path == "test_price.py"));
     assert!(r.comments.iter().any(|c| c.path == "price.py"));

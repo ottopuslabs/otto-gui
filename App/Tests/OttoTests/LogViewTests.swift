@@ -52,6 +52,18 @@ import Testing
         #expect(title(twoLine: false, changes: 0) == "No local changes on main")
     }
 
+    @Test func rowViewsAreUsedAgain() {
+        let (_, table) = Self.table((1...200).map { Self.row($0) })
+        var seen: [NSTableRowView] = []
+        for row in Array(0...80) + (0...80).reversed() + Array(0...80) {
+            table.selectRowIndexes([row], byExtendingSelection: false)
+            table.scrollRowToVisible(row)
+            table.enclosingScrollView?.layoutSubtreeIfNeeded()
+            if let view = table.rowView(atRow: row, makeIfNecessary: true), !seen.contains(where: { $0 === view }) { seen.append(view) }
+        }
+        #expect(seen.count < 40, "one for each row on screen and a few more, not one for each step")
+    }
+
     @Test func lanesCountBothEndsOfEveryEdge() {
         // A merge line out to lane 6 in the bottom half, and one coming in from lane 8 in the top.
         var r = Self.row(1, lanes: [0], to: 6)
