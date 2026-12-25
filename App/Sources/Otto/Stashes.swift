@@ -119,9 +119,10 @@ struct StashHeader: View {
                 Text(stash.message).font(.headline).lineLimit(4).textSelection(.enabled).help(stash.message)
                 Flow(spacing: 6) {
                     if !stash.branch.isEmpty {
-                        // In the colour the branch has in the history.
-                        let tip = model.branches.first { !$0.remote && $0.name == stash.branch }?.id ?? ""
-                        RefBadge(name: stash.branch, colors: model.chip(stash.branch, on: tip))
+                        // In the colour the branch has in the history; grey when it isn't in it, or was deleted.
+                        let tip = model.branches.first { !$0.remote && $0.name == stash.branch }?.id
+                        let grey = NSColor.systemGray.withAlphaComponent(0.28)
+                        RefBadge(name: stash.branch, colors: model.log.contains { $0.id == tip } ? model.chip(stash.branch, on: tip ?? "") : (grey, .ink(on: grey)))
                     }
                     TimelineView(.everyMinute) { _ in
                         Text("Stashed \(stash.age)").font(.callout).foregroundStyle(.secondary)
@@ -137,7 +138,7 @@ struct StashHeader: View {
                 }
             }
             HStack {
-                Button("Pop") { model.applyStash(stash.id, pop: true) }
+                Button { model.applyStash(stash.id, pop: true) } label: { Text("Pop").frame(maxHeight: .infinity) } // as tall as Apply
                     .buttonStyle(.ottoProminent)
                     .help("Bring the changes back and remove the stash")
                 Button("Apply") { model.applyStash(stash.id, pop: false) }
@@ -148,6 +149,7 @@ struct StashHeader: View {
                     .buttonStyle(.borderless)
                     .help("Delete the stash (⌥⌘Z puts it back)")
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
