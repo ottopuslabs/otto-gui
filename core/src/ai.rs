@@ -306,12 +306,12 @@ fn ask_program(agent: &AgentKind, program: PathBuf, prompt: &str, schema: &Value
     };
     let (out, err) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     if !output.status.success() {
-        // Claude says why in its JSON answer, also when it exits with an error.
+        // Claude says why in its JSON answer, also when it exits with an error; beside it are only warnings.
         let answer = serde_json::from_str::<Value>(out.trim()).ok();
-        let said = answer.as_ref().and_then(|v| v["result"].as_str()).unwrap_or(out.trim());
+        let said = answer.as_ref().and_then(|v| v["result"].as_str()).filter(|r| !r.trim().is_empty());
         // Codex logs its whole run there, and says last what ended it.
         let codex = matches!(agent, AgentKind::Codex { .. }).then(|| err.lines().rev().find_map(|l| l.strip_prefix("ERROR: "))).flatten();
-        let detail = codex.unwrap_or(if err.trim().is_empty() { said } else { err.trim() });
+        let detail = codex.or(said).unwrap_or(if err.trim().is_empty() { out.trim() } else { err.trim() });
         let key = agent.setup().map(|s| s.api_key.as_str()).filter(|k| !k.is_empty());
         let detail = key.map_or(detail.to_string(), |k| detail.replace(k, "…"));
         return Err({ let d: String = detail.chars().take(500).collect(); CoreError::coded("agent_failed", &[&d], format!("The agent failed: {d}")) });
@@ -479,6 +479,10 @@ echo '{{"is_error":false,"structured_output":{{"ok":1}}}}'"#,
         let expired = script("expired", r#"echo '{"cost":0,"is_error":true,"result":"Run claude auth login"}'; exit 1"#);
         let e = ask(&AgentKind::Custom { command: expired }, "x", &schema).unwrap_err().to_string();
         assert_eq!(e, "The agent failed: Run claude auth login");
+
+        let warned = script("warned", r#"echo 'connectors are disabled' >&2; echo '{"is_error":true,"result":"Invalid API key"}'; exit 1"#);
+        let e = ask(&AgentKind::Custom { command: warned }, "x", &schema).unwrap_err().to_string();
+        assert_eq!(e, "The agent failed: Invalid API key", "a warning doesn't hide the reason");
 
         let junk = script("junk", "echo 'sorry, no json'");
         assert!(ask(&AgentKind::Custom { command: junk }, "x", &schema).unwrap_err().to_string().contains("not valid JSON"));

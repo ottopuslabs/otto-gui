@@ -119,13 +119,15 @@ enum AgentKey {
 /// Model and reasoning of one agent, in Settings and in the review menu. Give it the agent as its id.
 struct AgentPickers: View {
     let agent: AgentKind
-    /// Names a model that isn't listed; nil where there is no room for a text field.
-    var other: Binding<Bool>?
+    /// Also takes the name of a model that isn't listed. Not in a menu, which has no room for a text field.
+    let takesNames: Bool
+    @State private var other = false
+    @State private var typed = ""
     @AppStorage private var model: String
     @AppStorage private var effort: String
 
-    init(agent: AgentKind, other: Binding<Bool>? = nil) {
-        (self.agent, self.other) = (agent, other)
+    init(agent: AgentKind, takesNames: Bool = false) {
+        (self.agent, self.takesNames) = (agent, takesNames)
         _model = AppStorage(wrappedValue: "", AgentChoice.modelKey(agent.name))
         _effort = AppStorage(wrappedValue: "", AgentChoice.effortKey(agent.name))
     }
@@ -138,9 +140,15 @@ struct AgentPickers: View {
             Text("Default").tag("")
             ForEach(models, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
             if !model.isEmpty, !models.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
-            if other != nil {
+            if takesNames {
                 Divider()
                 Text("Other…").tag(Self.otherTag)
+            }
+        }
+        if other {
+            HStack {
+                TextField("Model name", text: $typed).textFieldStyle(.roundedBorder).onSubmit(useTyped).autocorrectionDisabled()
+                Button("Use", action: useTyped).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         let levels = AgentChoice.efforts(for: model, in: models)
@@ -154,43 +162,42 @@ struct AgentPickers: View {
 
     private var chosenModel: Binding<String> {
         Binding {
-            other?.wrappedValue == true ? Self.otherTag : model
+            other ? Self.otherTag : model
         } set: { new in
-            other?.wrappedValue = new == Self.otherTag
-            guard new != Self.otherTag else { return }
-            model = new
-            if !AgentChoice.efforts(for: new, in: models).contains(effort) { effort = "" }
+            if new == Self.otherTag { other = true } else { choose(new) }
         }
+    }
+
+    private func choose(_ new: String) {
+        (model, other) = (new, false)
+        if !AgentChoice.efforts(for: new, in: models).contains(effort) { effort = "" }
+    }
+
+    private func useTyped() {
+        let name = typed.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        choose(name)
+        typed = ""
     }
 }
 
 /// Settings of one agent: model, reasoning and what it connects with. Give it the agent as its id.
 struct AgentSettings: View {
     let agent: AgentKind
-    @AppStorage private var model: String
     @AppStorage private var usesKey: Bool
-    @State private var other = false
-    @State private var typedModel = ""
     @State private var typedKey = ""
     @State private var saved: Bool
     @State private var problem: String?
 
     init(agent: AgentKind) {
         self.agent = agent
-        _model = AppStorage(wrappedValue: "", AgentChoice.modelKey(agent.name))
         _usesKey = AppStorage(wrappedValue: false, AgentChoice.usesKeyKey(agent.name))
         _saved = State(initialValue: AgentKey.exists(agent.name))
     }
 
     var body: some View {
-        AgentPickers(agent: agent, other: $other)
+        AgentPickers(agent: agent, takesNames: true)
             .task { await AgentModels.shared.load(agent) }
-        if other {
-            HStack {
-                TextField("Model name", text: $typedModel).textFieldStyle(.roundedBorder).onSubmit(useModel).autocorrectionDisabled()
-                Button("Use", action: useModel).disabled(typedModel.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
         Picker("Connect with", selection: $usesKey) {
             Text("The CLI's sign-in").tag(false)
             Text("API key").tag(true)
@@ -211,12 +218,6 @@ struct AgentSettings: View {
             }
         }
         if let problem { Text(problem).font(.caption).foregroundStyle(.orange) }
-    }
-
-    private func useModel() {
-        let name = typedModel.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        (model, other, typedModel) = (name, false, "")
     }
 
     private func saveKey() {
