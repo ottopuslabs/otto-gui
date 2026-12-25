@@ -342,9 +342,13 @@ private struct RefRows<Ref, Content: View>: View {
 }
 
 /// Toolbar: the current branch; its menu switches to another local branch or creates one.
-struct BranchMenu: View {
+struct BranchMenu: View, Equatable {
     let model: RepoModel
     let newBranch: () -> Void
+
+    /// Drawn again when what it reads from the model changes, not with the toolbar around it: the menu has an
+    /// item for every branch, and they are all made each time.
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.model === b.model }
 
     var body: some View {
         Menu {

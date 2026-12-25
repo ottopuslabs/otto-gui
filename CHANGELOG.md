@@ -20,6 +20,7 @@ User-visible changes per version. The release workflow uses the matching section
 - A branch in a folder is listed by the rest of its name: `feature/login` is `login` under `feature`, for local and remote branches, tags and pinned folders. The whole name shows on hover
 - Closing Local, Remote, Tags or a folder in the sidebar closes the folders inside it as well: opened again, it shows a short list instead of everything that was open before. A remote that is the only one stays open in Remote
 - A commit you go to from a search or a parent link is shown in the history however far down it is
+- Smoother movement in repositories with many branches: resizing the history no longer stutters, and hiding or shrinking it and closing the sidebar freeze for a shorter time
 
 ### Fixed
 

@@ -959,14 +959,8 @@ final class RepoModel {
 
 struct RepoView: View {
     let path: String?
-    @State private var model = RepoModel()
+    @State private var model: RepoModel
     @State private var addingWorktree = false
-    /// History list height above the detail pane; dragged with the handle between them.
-    @AppStorage("historyHeight") private var historyHeight = 260.0
-    @AppStorage("historyWidth") private var historyWidth = 360.0
-    @AppStorage("windowLayout") private var layout = WindowLayout.stacked
-    /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
-    @AppStorage("autoHistory") private var autoHistory = true
     /// Hides the history so files and diff get the whole window: a double-clicked commit, or ⌥⌘↩.
     /// In this window, so there is one at a time and Back or Esc returns.
     @State private var focusDetail = false
@@ -979,6 +973,12 @@ struct RepoView: View {
     /// The sidebar as it was before the merge page.
     @State private var sidebarBefore = NavigationSplitViewVisibility.all
     @State private var fullScreen = false
+
+    /// `model` from outside is for the measurements, which drive the window through it.
+    init(path: String?, model: RepoModel? = nil) {
+        self.path = path
+        _model = State(initialValue: model ?? RepoModel())
+    }
 
     var body: some View {
         panes
@@ -1058,7 +1058,7 @@ struct RepoView: View {
                     .navigationTitle(Repositories.name(model.path))
                     .toolbar { MergeControls(model: model, fullScreen: fullScreen) }
             } else {
-                content
+                Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8) // clear of the toolbar
@@ -1080,6 +1080,22 @@ struct RepoView: View {
         .toolbarBackground(fullScreen ? .visible : .hidden, for: .windowToolbar)
         .background { QueryChange(model: model) { focusDetail = false } } // results show in the history
     }
+}
+
+/// The history, and the files and diff of what is selected in it. A view of its own, with the sizes and the
+/// model's state it is laid out by: read in RepoView's body, each step of a drag or of the history shrinking
+/// would build the toolbar again as well, with every branch in its menu.
+private struct Workspace: View {
+    let model: RepoModel
+    @Binding var focusDetail: Bool
+    @Binding var newBranchStart: String??
+    @Binding var hardReset: String?
+    /// History list height above the detail pane; dragged with the handle between them.
+    @AppStorage("historyHeight") private var historyHeight = 260.0
+    @AppStorage("historyWidth") private var historyWidth = 360.0
+    @AppStorage("windowLayout") private var layout = WindowLayout.stacked
+    /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
+    @AppStorage("autoHistory") private var autoHistory = true
 
     private func act(_ action: CommitAction) {
         switch action {
@@ -1094,7 +1110,7 @@ struct RepoView: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder var body: some View {
         if let error = model.error {
             ContentUnavailableView("Can't read repository", systemImage: "exclamationmark.triangle",
                                    description: Text(error))
