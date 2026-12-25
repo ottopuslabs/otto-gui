@@ -17,13 +17,14 @@ struct StashList: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(stash.message).lineLimit(1)
-                        HStack(spacing: 6) {
-                            TimelineView(.everyMinute) { _ in
-                                Text([stash.branch, stash.age].filter { !$0.isEmpty }.joined(separator: ", "))
-                                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        TimelineView(.everyMinute) { _ in
+                            // Where the row is too narrow the branch goes, then the counts, before either is cut to a few letters.
+                            ViewThatFits(in: .horizontal) {
+                                line(stash, files)
+                                line(stash, files, width: 56)
+                                line(stash, files, branch: false)
+                                line(stash, nil, branch: false)
                             }
-                            Spacer(minLength: 0)
-                            if let files { LineCounts(files: files).fixedSize() }
                         }
                         .font(.caption)
                     }
@@ -33,11 +34,11 @@ struct StashList: View {
                 .accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain)
-            .padding(.leading, -4) // the tray under the branches' dots
-            // As on a branch in view.
+            .padding(.leading, -4) // the tray under the section's title
+            // As on a branch in view. Two lines fill more of the row: 4 pt further out its round corners would be cut off.
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.12)).padding(.horizontal, -16).padding(.vertical, -8)
+                    RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.12)).padding(.horizontal, -16).padding(.vertical, -4)
                 }
             }
             .help(help(stash, files))
@@ -47,12 +48,29 @@ struct StashList: View {
         }
     }
 
-    /// The whole message and what is in it: the first few files, one per line.
+    /// Where and when it was made, and its lines. `width` is what a long branch name asks for instead of all of its own.
+    private func line(_ stash: StashRow, _ files: [FileChange]?, branch: Bool = true, width: CGFloat? = nil) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 0) {
+                if branch, !stash.branch.isEmpty {
+                    Text(stash.branch).truncationMode(.middle).frame(idealWidth: width)
+                    Text(verbatim: ", ")
+                }
+                Text(stash.age).layoutPriority(1)
+            }
+            .foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+            if let files { LineCounts(files: files).fixedSize() }
+        }
+    }
+
+    /// The whole message, the branch, and what is in it: the first few files, one per line.
     private func help(_ stash: StashRow, _ files: [FileChange]?) -> String {
-        guard let files, !files.isEmpty else { return stash.message }
+        let title = [stash.message, stash.branch].filter { !$0.isEmpty }.joined(separator: "\n")
+        guard let files, !files.isEmpty else { return title }
         let shown = files.count > 8 ? 7 : files.count
         let more = files.count > shown ? [String(localized: "and \(files.count - shown) more")] : []
-        return ([stash.message, ""] + files.prefix(shown).map(\.path) + more).joined(separator: "\n")
+        return ([title, ""] + files.prefix(shown).map(\.path) + more).joined(separator: "\n")
     }
 }
 
