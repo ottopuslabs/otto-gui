@@ -7,11 +7,12 @@ issue first so we can agree on the approach.
 
 ## Setup
 
-Rust (stable), Xcode 26+, git.
+Otto is a Rust core (gitoxide for reads, the `git` CLI for writes) under a SwiftUI app. You need Rust (stable),
+Xcode 26+ and git. The design is described in [docs/DESIGN.md](docs/DESIGN.md) (Turkish).
 
 ```sh
 ./scripts/build-core.sh          # once, and after every change to core/
-swift run --package-path App
+swift run --package-path App     # or: open App/Package.swift
 ```
 
 ## Branches
@@ -26,8 +27,11 @@ Work happens on release branches (see [docs/RELEASING.md](docs/RELEASING.md)):
 ```sh
 cargo clippy --all-targets -- -D warnings
 cargo test
-./scripts/package.sh             # if you touched App/, scripts/ or packaging/
+./scripts/package.sh             # if you touched App/, scripts/ or packaging/; makes the app and the DMG in build/
 ```
+
+Tests that call a real AI agent, with your own login, are opt-in:
+`cargo test -p otto-core real_claude -- --ignored --nocapture`
 
 - **Tests:** new core behaviour comes with a test in `core/tests/`. Tests build throwaway repositories
   with the real `git` CLI. AI tests use a fake agent; never call a real model in default tests.

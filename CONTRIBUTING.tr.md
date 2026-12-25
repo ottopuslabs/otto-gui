@@ -7,11 +7,12 @@ büyük işler için önce bir issue aç, yaklaşım üzerinde anlaşalım.
 
 ## Kurulum
 
-Rust (stable), Xcode 26+, git.
+Otto, SwiftUI ile yazılmış bir uygulamanın altında bir Rust core'dan oluşur (okumalar gitoxide, yazmalar `git` CLI
+ile). Rust (stable), Xcode 26+ ve git gerekir. Tasarım [docs/DESIGN.md](docs/DESIGN.md) içinde.
 
 ```sh
 ./scripts/build-core.sh          # bir kez, ve core/ altındaki her değişiklikten sonra
-swift run --package-path App
+swift run --package-path App     # ya da: open App/Package.swift
 ```
 
 ## Branch'ler
@@ -26,8 +27,11 @@ Geliştirme release branch'leri üzerinde yapılır (bkz. [docs/RELEASING.md](do
 ```sh
 cargo clippy --all-targets -- -D warnings
 cargo test
-./scripts/package.sh             # App/, scripts/ ya da packaging/ değiştiyse
+./scripts/package.sh             # App/, scripts/ ya da packaging/ değiştiyse; uygulamayı ve DMG'yi build/ altına koyar
 ```
+
+Gerçek bir AI agent'ını senin oturumunla çağıran testler isteğe bağlıdır:
+`cargo test -p otto-core real_claude -- --ignored --nocapture`
 
 - **Testler:** core'daki yeni davranış `core/tests/` altında bir testle gelir. Testler gerçek `git`
   CLI ile geçici repolar kurar. AI testleri sahte bir agent kullanır; varsayılan testlerde gerçek
