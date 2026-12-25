@@ -345,26 +345,30 @@ struct ProfileSheet: View {
 }
 
 /// Otto's mark (the one on the app icon, packaging/icon.swift), in ink: a one-eyed octopus, part agent,
-/// whose arms leave the head as branches leave a commit in the graph.
+/// diving, its arms trailing from the head as branches leave a commit in the graph.
 struct OttoMark: View {
     var body: some View {
-        Canvas { ctx, size in
-            let s = min(size.width, size.height) / 24
-            let ink = GraphicsContext.Shading.color(.ottoAccent)
-            ctx.scaleBy(x: s, y: s)
-            var arms = Path()
-            for m: CGFloat in [1, -1] {
-                func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 12 + x * m, y: y) }
-                arms.move(to: p(2.45, 11.85))
-                arms.addLine(to: p(2.45, 20.4))
-                arms.move(to: p(0, 11.85))
-                arms.addArc(tangent1End: p(7.35, 11.85), tangent2End: p(7.35, 17.6), radius: 3.2)
-                arms.addLine(to: p(7.35, 17.6))
+        Mark().fill(Color.ottoAccent, style: FillStyle(eoFill: true)) // the eye is open: what is behind shows through
+    }
+
+    private struct Mark: Shape {
+        /// Drawn upright around the head's centre, then turned and fitted into 24 units.
+        func path(in rect: CGRect) -> Path {
+            var mark = Path()
+            mark.move(to: CGPoint(x: -24, y: 24.5))
+            mark.addLine(to: CGPoint(x: -24, y: 0))
+            mark.addArc(center: .zero, radius: 24, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+            mark.addLine(to: CGPoint(x: 24, y: 24.5))
+            for (i, length) in ([70, 92, 92, 70] as [CGFloat]).enumerated() { // the arms, 12 wide, from the right
+                let x = 12 - 12 * CGFloat(i), tip = CGPoint(x: x + 9 - 2 * CGFloat(i), y: length), bend = 24.5 + (length - 24.5) * 0.34
+                mark.addQuadCurve(to: tip, control: CGPoint(x: x + 12, y: bend))
+                mark.addQuadCurve(to: CGPoint(x: x, y: 24.5), control: CGPoint(x: x, y: bend))
             }
-            ctx.stroke(arms, with: ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-            ctx.fill(Path(ellipseIn: CGRect(x: 6.2, y: 2.8, width: 11.6, height: 11.6)), with: ink)
-            ctx.blendMode = .clear // the eye is open: what is behind shows through
-            ctx.fill(Path(ellipseIn: CGRect(x: 9.8, y: 6.4, width: 4.4, height: 4.4)), with: ink)
+            mark.closeSubpath()
+            mark.addEllipse(in: CGRect(x: -8.5, y: -8.5, width: 17, height: 17))
+            let s = min(rect.width, rect.height) / 24
+            return mark.applying(CGAffineTransform(translationX: rect.midX - 12 * s, y: rect.midY - 12 * s).scaledBy(x: s, y: s)
+                .translatedBy(x: 16.65, y: 6.66).scaledBy(x: 0.2176, y: 0.2176).rotated(by: 42 * .pi / 180))
         }
     }
 }
