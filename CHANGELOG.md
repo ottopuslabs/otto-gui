@@ -18,7 +18,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### Fixed
 
 - When an agent fails, the message says what went wrong instead of showing the start of Codex's log or a warning beside Claude's answer
-- The toolbar's branch and repository buttons no longer show a second edge under the pointer: the highlight fills the whole button
+- The toolbar's branch and repository buttons no longer show a second edge under the pointer: the highlight fills the whole button ([#84](https://github.com/ottopuslabs/otto-gui/issues/84))
 
 ## 0.5.1
 
