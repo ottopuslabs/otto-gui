@@ -46,7 +46,7 @@ struct Controls: ToolbarContent {
             Menu {
                 Button("Force Push (with lease)") { model.sync("Pushing…", done: "Pushed") { try $0.push(force: true) } }
             } label: {
-                Label("Push", systemImage: "arrow.up")
+                Label("Push", systemImage: "arrow.up").foregroundStyle(Color.ottoText) // a menu doesn't take the window's
             } primaryAction: {
                 model.sync("Pushing…", done: "Pushed") { try $0.push(force: false) }
             }
@@ -388,13 +388,13 @@ struct RefGlyph: View {
 }
 
 extension NSColor {
-    /// Brand: monochrome, without glare: no large surface is pure white. Ink fills buttons and marks (black
-    /// in light mode, a soft grey in dark); text drawn on an ink fill uses the paper colour. Hue is left to
+    /// Brand: monochrome, without glare: no large surface is pure white. Ink fills buttons and marks (dark
+    /// grey in light mode, a soft grey in dark); text drawn on an ink fill uses the paper colour. Hue is left to
     /// meaning: the diff's green and red, the graph's lanes and the refs on them.
-    static let ottoAccent = ink(dark: 0.74)
+    static let ottoAccent = ink(light: 0.3, dark: 0.74)
     static let ottoOnAccent = ottoPaper
-    /// Text: the system's label colour, a step softer in dark mode.
-    static let ottoText = ink(dark: 0.8)
+    /// Text: a step softer than the system's label colour.
+    static let ottoText = ink(light: 0.2, dark: 0.8)
 
     /// Surfaces, far enough apart to read at a glance: the window is nearly black (pale grey in light
     /// mode), panels stand out on it, and the code sits on the darkest (whitest) sheet.
@@ -451,14 +451,14 @@ extension NSColor {
         }
     }
 
-    /// Black in light mode, the given grey in dark; the system's label colour when the user asks for more contrast.
-    private static func ink(dark: CGFloat) -> NSColor {
+    /// The given greys; plain black and white when the user asks for more contrast.
+    private static func ink(light: CGFloat, dark: CGFloat) -> NSColor {
         NSColor(name: nil) {
             switch $0.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
             case .darkAqua: .init(white: dark, alpha: 1)
             case .accessibilityHighContrastDarkAqua: .white
             case .accessibilityHighContrastAqua: .black
-            default: .init(white: 0, alpha: 0.85)
+            default: .init(white: light, alpha: 1)
             }
         }
     }

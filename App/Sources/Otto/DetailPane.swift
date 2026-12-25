@@ -270,7 +270,7 @@ struct DetailPane: View {
                 }
             } header: {
                 HStack {
-                    Text(title)
+                    Text(title).foregroundStyle(.secondary)
                     Text("\(rows.count)").foregroundStyle(.secondary)
                     Spacer()
                     Button(staged ? String(localized: "Unstage All") : String(localized: "Stage All")) { model.stageAll(rows, staged: staged) }
