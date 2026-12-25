@@ -5352,6 +5352,16 @@
         }
       }
     },
+    "Search Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch Ara"
+          }
+        }
+      }
+    },
     "Search This Branch Only": {
       "localizations": {
         "tr": {
@@ -5938,16 +5948,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Özet"
-          }
-        }
-      }
-    },
-    "Switch to": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geç"
           }
         }
       }

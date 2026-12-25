@@ -264,4 +264,45 @@ struct BranchTreeTests {
         #expect(ClosedFolders.load("/a", from: defaults).isEmpty)
         #expect(ClosedFolders.load("/b", from: defaults) == ["heads//z//"])
     }
+
+    /// The toolbar's branch menu: the sidebar's branches in one list, without worktrees and tags.
+    @Test func theBranchMenuListsEveryBranch() {
+        let remote = ["origin/feature/x", "origin/main"].map { Self.branch($0, remote: "origin") }
+        let rows = Self.tree(["feature/login", "fix/a", "main"], remote: remote, tags: ["v1"], closed: ["remotes//"], head: "main", pinned: ["heads/fix/a"]).switchable
+        #expect(Self.lines(rows) == ["▾ Pinned", "  fix/a", "▾ Local*", "  main", "  ▾ feature", "    login", "▸2 Remote"])
+        #expect(Set(rows.map(\.id)).count == rows.count)
+    }
+
+    @Test func arrowKeysMoveThroughTheBranchMenu() {
+        let names = ["feature/login", "main"]
+        let rows = Self.tree(names, head: "main").switchable // Local, main, feature, login
+        #expect(BranchTree.step(from: rows[1].id, by: 1, in: rows) == rows[2].id)
+        #expect(BranchTree.step(from: rows[1].id, by: -1, in: rows) == rows[0].id)
+        #expect(BranchTree.step(from: rows[0].id, by: -1, in: rows) == rows[0].id) // the ends hold
+        #expect(BranchTree.step(from: rows[3].id, by: 1, in: rows) == rows[3].id)
+        #expect(BranchTree.step(from: "gone", by: 1, in: rows) == rows[0].id && BranchTree.step(from: nil, by: -1, in: rows) == rows[3].id)
+        #expect(BranchTree.step(from: nil, by: 1, in: []) == nil)
+    }
+
+    /// Return right after typing goes to the first match, not to the branch that is checked out already.
+    @Test func returnTakesTheFirstMatch() {
+        func start(_ filter: String, head: String?) -> String? {
+            let rows = Self.tree(["feature/a", "feature/b", "main"], filters: [filter], head: head).switchable
+            let id = BranchTree.start(in: rows, searching: !filter.isEmpty)
+            return rows.first { $0.id == id }?.ref?.name
+        }
+        #expect(start("", head: "main") == "main")
+        #expect(start("feature", head: "feature/a") == "feature/b")
+        #expect(start("feature/a", head: "feature/a") == "feature/a")
+        #expect(start("zzz", head: "main") == nil && start("", head: nil) == nil)
+    }
+
+    @Test func theBranchMenuRemembersItsOwnFolders() throws {
+        let suite = "otto-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        ClosedFolders.save(["heads//x//"], for: "/a", .menu, in: defaults)
+        #expect(ClosedFolders.load("/a", .menu, from: defaults) == ["heads//x//"])
+        #expect(ClosedFolders.load("/a", from: defaults) == ClosedFolders.initial)
+    }
 }
