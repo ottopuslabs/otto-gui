@@ -18,6 +18,7 @@ struct BranchMenu: View, Equatable {
                 Text(model.branch.isEmpty ? String(localized: "Branch") : model.branch.middleTruncated())
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
             }
+            .softMenuIcon()
         }
         .help("Current branch")
         .popover(isPresented: $open, arrowEdge: .bottom) {
@@ -97,6 +98,7 @@ private struct BranchSwitcher: View {
             }
         }
         .frame(width: 320)
+        .foregroundStyle(Color.ottoText) // a window of its own: it doesn't get the main one's
     }
 
     private func field(_ scroll: ScrollViewProxy) -> some View {
