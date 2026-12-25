@@ -138,7 +138,7 @@ private struct BranchSwitcher: View {
                     .help("Show all branches (Esc)")
             }
         }
-        .searchCapsule()
+        .searchCapsule(fill: .primary.opacity(0.06)) // the light glass shows through
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 4)

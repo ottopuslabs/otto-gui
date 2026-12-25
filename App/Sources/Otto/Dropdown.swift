@@ -36,14 +36,13 @@ import SwiftUI
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         let host = NSHostingView(rootView: content
             .fixedSize()
-            .background(Color(nsColor: .ottoPanel))
             .clipShape(shape)
             .overlay { shape.strokeBorder(Color(nsColor: .separatorColor)) }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] in self?.place($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
         host.sizingOptions = [] // the panel follows the content by itself, from its top edge
         let glass = NSVisualEffectView()
-        (glass.material, glass.state, glass.blendingMode) = (.menu, .active, .behindWindow)
+        (glass.material, glass.state, glass.blendingMode) = (.popover, .active, .behindWindow) // light and see-through, as a popover is
         glass.wantsLayer = true
         glass.layer?.cornerRadius = Self.radius
         glass.layer?.cornerCurve = .continuous
