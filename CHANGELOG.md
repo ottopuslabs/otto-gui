@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- Otto notes what it did in the last ten minutes in a small file on your Mac, so that a crash can be understood: Help ▸ Show Activity Log in Finder. After a crash the file is kept, with the place where it happened. It has no names of repositories, branches or files and nothing from their contents, and Otto sends it nowhere
+
 ## 0.5.1
 
 ### New

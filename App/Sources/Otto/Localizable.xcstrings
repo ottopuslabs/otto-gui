@@ -5335,6 +5335,16 @@
         }
       }
     },
+    "Show Activity Log in Finder": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkinlik Günlüğünü Finder’da Göster"
+          }
+        }
+      }
+    },
     "Show Base": {
       "localizations": {
         "tr": {
