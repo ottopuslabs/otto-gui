@@ -187,7 +187,7 @@ struct AgentSettings: View {
             .task { await AgentModels.shared.load(agent) }
         if other {
             HStack {
-                TextField("Model name", text: $typedModel).onSubmit(useModel).autocorrectionDisabled()
+                TextField("Model name", text: $typedModel).textFieldStyle(.roundedBorder).onSubmit(useModel).autocorrectionDisabled()
                 Button("Use", action: useModel).disabled(typedModel.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
@@ -199,13 +199,13 @@ struct AgentSettings: View {
             if saved {
                 LabeledContent("API key") {
                     HStack {
-                        Text("Saved in the Keychain").foregroundStyle(.secondary)
+                        Text("In the Keychain").foregroundStyle(.secondary).fixedSize()
                         Button("Remove", action: removeKey)
                     }
                 }
             } else {
                 HStack {
-                    SecureField("API key", text: $typedKey).onSubmit(saveKey)
+                    SecureField("API key", text: $typedKey, prompt: Text(verbatim: "sk-…")).textFieldStyle(.roundedBorder).onSubmit(saveKey)
                     Button("Save", action: saveKey).disabled(typedKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

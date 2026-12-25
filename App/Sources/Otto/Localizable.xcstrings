@@ -5342,12 +5342,12 @@
         }
       }
     },
-    "Saved in the Keychain": {
+    "In the Keychain": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keychain’de kayıtlı"
+            "value": "Keychain’de"
           }
         }
       }

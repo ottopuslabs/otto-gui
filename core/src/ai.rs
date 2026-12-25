@@ -245,6 +245,12 @@ fn patience(agent: &AgentKind) -> u32 {
     }
 }
 
+/// Whether Claude Code, seeing this variable, would use something else than ANTHROPIC_API_KEY: another
+/// credential, a cloud provider, or its own sign-in, as it does when started from Claude's own apps.
+fn outranks_key(variable: &str) -> bool {
+    matches!(variable, "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_UNIX_SOCKET" | "CLAUDE_CODE_ENTRYPOINT" | "CLAUDE_CODE_REMOTE") || variable.starts_with("CLAUDE_CODE_USE_")
+}
+
 fn ask_program(agent: &AgentKind, program: PathBuf, prompt: &str, schema: &Value, timeout: Duration, stop: &StopSignal) -> Result<Value, CoreError> {
     // Empty scratch dir: no CLAUDE.md / AGENTS.md or repository files leak into the request.
     let scratch = tempdir()?;
@@ -261,9 +267,8 @@ fn ask_program(agent: &AgentKind, program: PathBuf, prompt: &str, schema: &Value
                 cmd.args(["--effort", &setup.effort]);
             }
             if !setup.api_key.is_empty() {
-                // These would win over the key.
-                for other in ["ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"] {
-                    cmd.env_remove(other);
+                for (name, _) in std::env::vars_os().filter(|(name, _)| outranks_key(&name.to_string_lossy())) {
+                    cmd.env_remove(name);
                 }
                 cmd.env("ANTHROPIC_API_KEY", &setup.api_key);
             }
@@ -420,6 +425,14 @@ echo '{{"is_error":false,"structured_output":{{"ok":1}}}}'"#,
         let fail = script("codex-401", "printf 'OpenAI Codex v0.180.0\\nmodel: gpt-x\\nERROR: Reconnecting... 5/5\\nERROR: 401 Unauthorized\\n' >&2; exit 1");
         let e = ask_program(&agent, fail.into(), "x", &serde_json::json!({}), TIMEOUT, &StopSignal::new()).unwrap_err();
         assert_eq!(e.to_string(), "The agent failed: 401 Unauthorized");
+    }
+
+    #[test]
+    fn nothing_in_the_environment_outranks_the_key() {
+        for name in ["ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"] {
+            assert!(outranks_key(name), "{name}");
+        }
+        assert!(!outranks_key("ANTHROPIC_BASE_URL") && !outranks_key("CLAUDE_CONFIG_DIR") && !outranks_key("PATH"));
     }
 
     #[test]
