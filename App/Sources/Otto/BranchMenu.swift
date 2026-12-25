@@ -5,14 +5,16 @@ import SwiftUI
 struct BranchMenu: View, Equatable {
     let model: RepoModel
     let newBranch: () -> Void
-    @State private var open = false
+    @State private var dropdown = Dropdown()
 
     /// Drawn again when what it reads from the model changes, not with the toolbar around it. The branches are
     /// read only by the open list: closed, it costs the same with ten as with thousands.
     nonisolated static func == (a: Self, b: Self) -> Bool { a.model === b.model }
 
     var body: some View {
-        Button { open.toggle() } label: {
+        Button {
+            dropdown.toggle { BranchSwitcher(model: model, newBranch: newBranch) { dropdown.close() } }
+        } label: {
             HStack(spacing: 5) {
                 Image(systemName: "arrow.triangle.branch")
                 Text(model.branch.isEmpty ? String(localized: "Branch") : model.branch.middleTruncated())
@@ -21,9 +23,7 @@ struct BranchMenu: View, Equatable {
             .softMenuIcon()
         }
         .help("Current branch")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            BranchSwitcher(model: model, newBranch: newBranch) { open = false }
-        }
+        .background { DropdownAnchor(dropdown: dropdown) }
     }
 }
 
@@ -97,7 +97,7 @@ private struct BranchSwitcher: View {
                 let head = model.branches.first(where: \.isHead)?.name
                 closed = ClosedFolders.load(model.path, .menu).subtracting(head.map { BranchTree.folders(of: $0, pinned: model.pins) } ?? [])
                 chosen = BranchTree.start(in: self.rows, searching: false)
-                typing = true
+                DispatchQueue.main.async { typing = true } // once its window has the keyboard
                 show(chosen, scroll)
             }
             .onChange(of: query) {
@@ -107,7 +107,7 @@ private struct BranchSwitcher: View {
             }
         }
         .frame(width: 300)
-        .background { Color(nsColor: .ottoPanel).padding(-80) } // the arrow too, which is outside of the content
+        .tint(.ottoAccent)
         .foregroundStyle(Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor)) // a window of its own: it doesn't get the main one's
     }
 
@@ -140,7 +140,7 @@ private struct BranchSwitcher: View {
         }
         .searchCapsule()
         .padding(.horizontal, 8)
-        .padding(.top, 10)
+        .padding(.top, 8)
         .padding(.bottom, 4)
     }
 
