@@ -146,7 +146,13 @@ struct BranchList: View {
         let holder = model.holder(of: b)
         return Group {
             if b.isHead {
-                line(b, label).accessibilityElement(children: .combine)
+                // Where the row is too narrow for all of it the counts go, before a name is cut to a few letters.
+                ViewThatFits(in: .horizontal) {
+                    line(b, label)
+                    line(b, label, width: 96)
+                    line(b, label, counts: false)
+                }
+                .accessibilityElement(children: .combine)
             } else {
                 line(b, label)
             }
@@ -199,15 +205,19 @@ struct BranchList: View {
     }
 
     /// A branch's name and state. HEAD is on the checked-out one: a row with a grey background is only in
-    /// view, this one is where commits go.
-    private func line(_ b: BranchRow, _ label: String) -> some View {
-        HStack(spacing: 4) { // what is saved goes to the name
+    /// view, this one is where commits go. `width` is what a long name asks for instead of all of its own;
+    /// without `counts` they are in the name's help.
+    private func line(_ b: BranchRow, _ label: String, width: CGFloat? = nil, counts: Bool = true) -> some View {
+        let moved = [b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " ")
+        let name = b.isHead ? String(localized: "\(b.name) (checked out)") : b.name
+        return HStack(spacing: 4) { // what is saved goes to the name
             Label {
                 Text(label).fontWeight(b.isHead ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
+                    .frame(idealWidth: width)
             } icon: {
                 RefGlyph(kind: b.isHead ? .head : (b.remote ? .remote : .local))
             }
-            .help(b.isHead ? String(localized: "\(b.name) (checked out)") : b.name)
+            .help(counts || moved.isEmpty ? name : "\(name) \(moved)")
             Spacer(minLength: 0)
             if model.switching == ViewedRef(b) {
                 ProgressView().controlSize(.small)
@@ -224,8 +234,8 @@ struct BranchList: View {
             }
             if b.gone {
                 Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
-            } else if b.ahead + b.behind > 0 {
-                Text([b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " "))
+            } else if counts, !moved.isEmpty {
+                Text(moved)
                     .font(.caption.monospacedDigit())
                     .fixedSize()
                     .padding(.horizontal, 5)
