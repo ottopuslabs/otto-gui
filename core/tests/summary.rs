@@ -122,7 +122,7 @@ fn a_pull_requests_text_is_about_what_goes_into_it() {
 #[ignore = "asks the real Claude"]
 fn real_claude_summarizes() {
     let (tmp, repo, id) = changed("summary-real");
-    let s = summarize(&repo, &id, AgentKind::Claude).unwrap();
+    let s = summarize(&repo, &id, AgentKind::Claude { setup: Default::default() }).unwrap();
     println!("{s:#?}");
     assert!(!s.points.is_empty());
     fs::remove_dir_all(&tmp).unwrap();

@@ -519,7 +519,7 @@ fn real_claude_commit_message() {
     fs::write(tmp.join("calc.py"), "def add(a, b):\n    return a + b\n\n\ndef div(a, b):\n    if b == 0:\n        raise ZeroDivisionError(\"b must not be 0\")\n    return a / b\n").unwrap();
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.stage(vec!["calc.py".into()]).unwrap();
-    let msg = repo.suggest_commit_message(otto_core::AgentKind::Claude, Default::default()).unwrap();
+    let msg = repo.suggest_commit_message(otto_core::AgentKind::Claude { setup: Default::default() }, Default::default()).unwrap();
     println!("---\n{msg}\n---");
     assert!(msg.lines().next().unwrap().len() <= 72);
     fs::remove_dir_all(&tmp).unwrap();
@@ -657,7 +657,7 @@ fn real_claude_resolves_a_conflict() {
     let repo = RepoHandle::open(tmp.display().to_string()).unwrap();
     repo.merge("feature".into()).unwrap();
 
-    let proposals = repo.propose_resolutions("app.py".into(), otto_core::AgentKind::Claude).unwrap();
+    let proposals = repo.propose_resolutions("app.py".into(), otto_core::AgentKind::Claude { setup: Default::default() }).unwrap();
     for (i, p) in proposals.iter().enumerate() {
         println!("--- region {i} ({:?}) {}\n{}", p.confidence, p.explanation, p.resolution.as_deref().unwrap_or("<none>"));
     }
