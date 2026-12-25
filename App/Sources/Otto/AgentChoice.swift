@@ -116,18 +116,17 @@ enum AgentKey {
     }
 }
 
-/// Model and reasoning of one agent, in Settings and in the review menu. Give it the agent as its id.
+/// Model and reasoning of one agent. Give it the agent as its id.
 struct AgentPickers: View {
     let agent: AgentKind
-    /// Also takes the name of a model that isn't listed. Not in a menu, which has no room for a text field.
-    let takesNames: Bool
+    /// The name of a model that isn't listed is being typed.
     @State private var other = false
     @State private var typed = ""
     @AppStorage private var model: String
     @AppStorage private var effort: String
 
-    init(agent: AgentKind, takesNames: Bool = false) {
-        (self.agent, self.takesNames) = (agent, takesNames)
+    init(agent: AgentKind) {
+        self.agent = agent
         _model = AppStorage(wrappedValue: "", AgentChoice.modelKey(agent.name))
         _effort = AppStorage(wrappedValue: "", AgentChoice.effortKey(agent.name))
     }
@@ -140,10 +139,8 @@ struct AgentPickers: View {
             Text("Default").tag("")
             ForEach(models, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
             if !model.isEmpty, !models.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
-            if takesNames {
-                Divider()
-                Text("Other…").tag(Self.otherTag)
-            }
+            Divider()
+            Text("Other…").tag(Self.otherTag)
         }
         if other {
             HStack {
@@ -196,7 +193,7 @@ struct AgentSettings: View {
     }
 
     var body: some View {
-        AgentPickers(agent: agent, takesNames: true)
+        AgentPickers(agent: agent)
             .task { await AgentModels.shared.load(agent) }
         Picker("Connect with", selection: $usesKey) {
             Text("The CLI's sign-in").tag(false)

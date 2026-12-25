@@ -765,16 +765,6 @@
         }
       }
     },
-    "Agent": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajan"
-          }
-        }
-      }
-    },
     "AI agent": {
       "localizations": {
         "tr": {
