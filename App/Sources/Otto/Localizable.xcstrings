@@ -5792,16 +5792,6 @@
         }
       }
     },
-    "Stashed %@ on %@": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stash’lendi: %@, %@ üzerinde"
-          }
-        }
-      }
-    },
     "Stashes": {
       "localizations": {
         "tr": {

@@ -200,6 +200,23 @@ import Testing
         #expect(model.mergeFiles.isEmpty)
     }
 
+    @Test func readsWhatIsInAStashNewFilesIncluded() async throws {
+        let folder = Folder()
+        let a = folder.repo("a", file: "one.txt")
+        try "one.txt\nmore\n".write(toFile: a.path + "/one.txt", atomically: true, encoding: .utf8)
+        a.write("new.txt")
+        a.git("stash", "push", "-q", "--include-untracked", "-m", "half done")
+        let model = RepoModel()
+        model.open(a.path, remember: false)
+        #expect(await until { model.stashes.count == 1 })
+        let stash = try #require(model.stashes.first)
+        await model.readStashFiles(stash.id)
+        let files = try #require(model.stashFiles[stash.id])
+        #expect(Set(files.map(\.path)) == ["one.txt", "new.txt"])
+        let counts = LineCounts(files: files)
+        #expect(counts.added == 2 && counts.removed == 0)
+    }
+
     @Test func aFolderInsideOpensTheRepository() {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")

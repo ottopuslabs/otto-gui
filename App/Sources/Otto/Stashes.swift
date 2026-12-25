@@ -10,24 +10,71 @@ struct StashList: View {
     var body: some View {
         ForEach(stashes, id: \.id) { stash in
             let selected = model.history == .stash(stash.id)
+            let files = model.stashFiles[stash.id]
             Button { model.history = .stash(stash.id) } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(stash.message).lineLimit(1)
-                    Text([stash.branch, Date(timeIntervalSince1970: TimeInterval(stash.time)).formatted(.relative(presentation: .named))]
-                        .filter { !$0.isEmpty }.joined(separator: ", "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "tray").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 16)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(stash.message).lineLimit(1)
+                        HStack(spacing: 6) {
+                            TimelineView(.everyMinute) { _ in
+                                Text([stash.branch, stash.age].filter { !$0.isEmpty }.joined(separator: ", "))
+                                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                            Spacer(minLength: 0)
+                            if let files { LineCounts(files: files).fixedSize() }
+                        }
+                        .font(.caption)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain)
-            .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.primary.opacity(selected ? 0.16 : 0)).padding(.horizontal, 8))
-            .help(stash.message)
+            .padding(.leading, -4) // the tray under the branches' dots
+            // As on a branch in view.
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.12)).padding(.horizontal, -16).padding(.vertical, -8)
+                }
+            }
+            .help(help(stash, files))
             .accessibilityAddTraits(selected ? .isSelected : [])
             .contextMenu { StashActions(model: model, id: stash.id) }
+            .task(id: stash.id) { await model.readStashFiles(stash.id) }
         }
+    }
+
+    /// The whole message and what is in it: the first few files, one per line.
+    private func help(_ stash: StashRow, _ files: [FileChange]?) -> String {
+        guard let files, !files.isEmpty else { return stash.message }
+        let shown = files.count > 8 ? 7 : files.count
+        let more = files.count > shown ? [String(localized: "and \(files.count - shown) more")] : []
+        return ([stash.message, ""] + files.prefix(shown).map(\.path) + more).joined(separator: "\n")
+    }
+}
+
+extension StashRow {
+    var date: Date { Date(timeIntervalSince1970: TimeInterval(time)) }
+    /// "2 hours ago"
+    var age: String { date.formatted(.relative(presentation: .named)) }
+}
+
+extension RepoModel {
+    /// Brings a stash's changes back and shows them; with `pop` the stash is then removed.
+    func applyStash(_ id: String, pop: Bool) {
+        perform { try $0.applyStash(id: id, pop: pop) } then: { self.history = .uncommitted }
+    }
+
+    func dropStash(_ id: String) { perform { try $0.dropStash(id: id) } }
+
+    /// Once per stash: like any commit, what is in it never changes.
+    func readStashFiles(_ id: String) async {
+        guard let repo, stashFiles[id] == nil else { return }
+        let files = await Task.detached { try? repo.stashFiles(id: id) }.value
+        if let files, isOpen(repo) { stashFiles[id] = files }
     }
 }
 
@@ -36,33 +83,57 @@ struct StashActions: View {
     let id: String
 
     var body: some View {
-        Button("Pop") { model.perform { [id] in try $0.applyStash(id: id, pop: true) } then: { model.history = .uncommitted } }
-            .help("Bring the changes back and remove the stash")
-        Button("Apply") { model.perform { [id] in try $0.applyStash(id: id, pop: false) } then: { model.history = .uncommitted } }
-            .help("Bring the changes back and keep the stash")
-        Button("Delete", role: .destructive) { model.perform { [id] in try $0.dropStash(id: id) } }
-            .help("Delete the stash (⌥⌘Z puts it back)")
+        Button("Pop") { model.applyStash(id, pop: true) }
+        Button("Apply") { model.applyStash(id, pop: false) }
+        Divider()
+        Button("Delete", role: .destructive) { model.dropStash(id) }
     }
 }
 
-/// Above a stash's files: what it is, and what to do with it.
+/// Above a stash's files: what it is, how much is in it, and what to do with it.
 struct StashHeader: View {
     let model: RepoModel
     let stash: StashRow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(stash.message).font(.headline).textSelection(.enabled)
-                Text(stash.branch.isEmpty
-                     ? "Stashed \(Date(timeIntervalSince1970: TimeInterval(stash.time)).formatted(.relative(presentation: .named)))"
-                     : "Stashed \(Date(timeIntervalSince1970: TimeInterval(stash.time)).formatted(.relative(presentation: .named))) on \(stash.branch)")
-                    .font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(stash.message).font(.headline).lineLimit(4).textSelection(.enabled).help(stash.message)
+                Flow(spacing: 6) {
+                    if !stash.branch.isEmpty {
+                        // In the colour the branch has in the history.
+                        let tip = model.branches.first { !$0.remote && $0.name == stash.branch }?.id ?? ""
+                        RefBadge(name: stash.branch, colors: model.chip(stash.branch, on: tip))
+                    }
+                    TimelineView(.everyMinute) { _ in
+                        Text("Stashed \(stash.age)").font(.callout).foregroundStyle(.secondary)
+                            .help(stash.date.formatted(date: .complete, time: .standard))
+                    }
+                }
+                if let files = model.stashFiles[stash.id], !files.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("\(files.count) files changed")
+                        LineCounts(files: files)
+                    }
+                    .font(.callout)
+                }
             }
-            HStack { StashActions(model: model, id: stash.id) }
+            HStack {
+                Button("Pop") { model.applyStash(stash.id, pop: true) }
+                    .buttonStyle(.ottoProminent)
+                    .help("Bring the changes back and remove the stash")
+                Button("Apply") { model.applyStash(stash.id, pop: false) }
+                    .help("Bring the changes back and keep the stash")
+                Spacer(minLength: 0)
+                Button("Delete", systemImage: "trash", role: .destructive) { model.dropStash(stash.id) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Delete the stash (⌥⌘Z puts it back)")
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .task(id: stash.id) { await model.readStashFiles(stash.id) } // the sidebar may be closed
     }
 }
 

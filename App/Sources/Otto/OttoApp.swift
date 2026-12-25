@@ -122,6 +122,8 @@ final class RepoModel {
     var branches: [BranchRow] = []
     var tags: [TagRow] = []
     var stashes: [StashRow] = []
+    /// What is in the stashes shown so far, by id (see readStashFiles).
+    var stashFiles: [String: [FileChange]] = [:]
     /// Files the Stash sheet is asking a message for; empty means all changes.
     var stashing: [String]?
     /// The local branch the Rename sheet is open for.
@@ -332,7 +334,7 @@ final class RepoModel {
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (marked, lostTests) = ([], [])
-        (branch, rows, log, branches, tags, stashes) = ("", [], [], [], [], [])
+        (branch, rows, log, branches, tags, stashes, stashFiles) = ("", [], [], [], [], [], [:])
         (undoLabel, checkpoints, operation, worktrees, elsewhere, managingWorktrees) = (nil, [], nil, [], nil, nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
