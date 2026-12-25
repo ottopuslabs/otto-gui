@@ -18,6 +18,11 @@ import SwiftUI
         override func cancelOperation(_ sender: Any?) { cancel() }
     }
 
+    /// Holds the content by its top edge, whatever the panel's height.
+    private final class Top: NSView {
+        override var isFlipped: Bool { true }
+    }
+
     /// For the button: a second click closes.
     func toggle(_ content: () -> some View) {
         if panel == nil { open(content()) } else { close() }
@@ -37,10 +42,17 @@ import SwiftUI
         let host = NSHostingView(rootView: content
             .fixedSize()
             .clipShape(shape)
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] in self?.place($0) }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self, weak panel] size in
+                // Not at once: this is in the middle of a layout, which resizing the panel would start again.
+                DispatchQueue.main.async { if let self, let panel, self.panel === panel { self.place(size) } }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
         host.sizingOptions = [] // the panel follows the content by itself, from its top edge
-        panel.contentView = Self.glass(around: host)
+        let top = Top() // the host keeps its height: resized with the panel, SwiftUI moves the content in it for a moment
+        host.frame = NSRect(x: 0, y: 0, width: 0, height: window.screen?.frame.height ?? 2000)
+        host.autoresizingMask = .width
+        top.addSubview(host)
+        panel.contentView = Self.glass(around: top)
         self.panel = panel
         place(NSHostingView(rootView: content.fixedSize()).fittingSize)
         window.addChildWindow(panel, ordered: .above)
