@@ -17,7 +17,7 @@ struct ContrastTests {
         var out = 0.0
         NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
             let f = fill.usingColorSpace(.sRGB)!, t = (text ?? .ink(on: fill)).usingColorSpace(.sRGB)!
-            let panel = appearance == .darkAqua ? 0.115 : 1.0
+            let panel = appearance == .darkAqua ? NSColor.panelWhite.dark : NSColor.panelWhite.light
             func over(_ v: CGFloat) -> Double { Double(v * f.alphaComponent) + panel * Double(1 - f.alphaComponent) }
             let back = luminance(over(f.redComponent), over(f.greenComponent), over(f.blueComponent))
             let text = luminance(Double(t.redComponent), Double(t.greenComponent), Double(t.blueComponent))
@@ -45,6 +45,21 @@ struct ContrastTests {
             for i in 0..<7 as Range<UInt32> {
                 let chip = NSColor.chip(kind, lane: i)
                 #expect(Self.contrast(chip.fill, text: chip.text, appearance) >= 3, "\(kind) lane \(i)")
+            }
+        }
+    }
+
+    /// Text and filled buttons are softer than black on white, yet stay well above WCAG's 4.5:1 for body text.
+    @Test(arguments: appearances) func softInkIsReadable(_ appearance: NSAppearance.Name) {
+        #expect(Self.contrast(.ottoPaper, text: .ottoText, appearance) >= 7)
+        #expect(Self.contrast(.ottoAccent, text: .ottoOnAccent, appearance) >= 7)
+    }
+
+    /// Monochrome without glare: nothing large is pure white.
+    @Test(arguments: appearances) func nothingLargeIsPureWhite(_ appearance: NSAppearance.Name) {
+        NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
+            for color in [NSColor.ottoPaper, .ottoPanel, .ottoCanvas, .ottoAccent, .ottoText] {
+                #expect(color.usingColorSpace(.sRGB)!.redComponent < 0.97)
             }
         }
     }

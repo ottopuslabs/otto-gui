@@ -774,7 +774,7 @@ final class DiffLineView: NSView {
 
         let text = NSMutableAttributedString(string: line.text, attributes: [
             .font: m.font,
-            .foregroundColor: NSColor.labelColor,
+            .foregroundColor: NSColor.ottoText,
             .paragraphStyle: paragraph,
         ])
         syntax.color(text, line: line.text)

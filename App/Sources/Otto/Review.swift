@@ -157,21 +157,16 @@ struct ReviewMenu: View {
     @AppStorage(ReviewLanguage.key) private var language = ReviewLanguage.commits
 
     var body: some View {
-        Menu("Review with AI", systemImage: "text.bubble") {
+        Menu {
             Button(title) { model.review() }
                 .disabled(!model.canReview)
             Button("Show Changes on This Branch") { model.showBranchChanges() }
-            if model.agents.count > 1 {
-                Picker("Agent", selection: Binding(get: { model.preferredAgent?.name ?? "" }, set: { model.preferredAgentName = $0 })) {
-                    ForEach(model.agents, id: \.name) { Text(verbatim: $0.name).tag($0.name) }
-                }
-            }
-            if let agent = model.preferredAgent { AgentPickers(agent: agent).id(agent.name) }
             ReviewLanguagePicker(language: $language)
             Divider()
             Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
+        } label: {
+            Label("Review with AI", systemImage: "sparkles").softMenuIcon()
         }
-        .task(id: model.preferredAgent?.name) { if let agent = model.preferredAgent { await AgentModels.shared.load(agent) } }
         .help(model.aiBlocker ?? String(localized: "Have an agent review these changes, or open a pull request"))
     }
 
