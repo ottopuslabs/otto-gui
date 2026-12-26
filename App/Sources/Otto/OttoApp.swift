@@ -215,6 +215,10 @@ final class RepoModel {
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
+    /// Commits the user wants to tidy up, in a sheet.
+    var tidying: TidyRequest?
+    /// Commits that look as if they were one; see `offer`.
+    var tidyHint: TidyHint?
     /// The sheet is open in which the uncommitted changes are sorted into commits.
     var splitting = false
     /// The list of checkpoints is open, to delete some.
@@ -357,6 +361,7 @@ final class RepoModel {
         (undoLabel, checkpoints, operation, worktrees, elsewhere, managingWorktrees) = (nil, [], nil, [], nil, nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
+        (tidyHint, tidying, splitting) = (nil, nil, false)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
@@ -470,10 +475,12 @@ final class RepoModel {
         async let history = moved ? Result { try repo.log(skip: 0, limit: limit, scope: scope) } : nil
         async let tagList = moved ? try? repo.tags() : nil
         async let checkpointList = moved ? try? repo.checkpoints() : nil
+        async let tidy = moved ? (try? repo.tidyHint()) ?? nil : nil
 
         let (branch, found, log) = await (name, status, history)
         let (operation, undoLabel, stashes, branches) = await (state, undo, stashList, branchList)
         let (worktrees, aiEnabled, tags, checkpoints) = await (worktreeList, ai, tagList, checkpointList)
+        let hint = await tidy
         guard isOpen(repo) else { return }
         // Nothing waits from here on, so it all appears together.
         self.aiEnabled = aiEnabled
@@ -484,6 +491,7 @@ final class RepoModel {
         if busy == nil { switching = nil }
         self.stashes = stashes
         if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
+        if moved { offer(hint) }
         // Applied with its removal, deleted, or taken by another tool: back to the changes.
         if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
         if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
@@ -1082,6 +1090,7 @@ struct RepoView: View {
         .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
         .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
         .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
+        .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
             model.afterWorktrees?()
@@ -1150,6 +1159,7 @@ private struct Workspace: View {
             model.history = .commit(id)
             withAnimation(.snappy) { focusDetail = true }
         case let .cherryPick(ids): model.cherryPick(ids)
+        case let .tidy(ids): model.tidy(ids)
         case let .reset(id, .hard): hardReset = id
         case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
         case let .newBranch(id): newBranchStart = .some(id)
@@ -1177,7 +1187,7 @@ private struct Workspace: View {
         let compact = autoHistory && model.reading
         return GeometryReader { geo in
             let rows = CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32
-                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0)
+                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
                 if !focusDetail {
@@ -1217,6 +1227,7 @@ private struct Workspace: View {
         // The scope's menu sits in the header's empty graph cell; two-line rows have no header, so a strip of its own.
         VStack(alignment: .leading, spacing: 0) {
             HistoryStrip(model: model)
+            if !compact { TidyStrip(model: model) }
             if twoLine { ScopeMenu(model: model).frame(height: 24).padding(.top, 4) }
             log(compact: compact, twoLine: twoLine)
                 .overlay(alignment: .topLeading) { if !twoLine { ScopeMenu(model: model).frame(height: 28) } }

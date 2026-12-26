@@ -8,6 +8,8 @@ extension LogRow: Identifiable {}
 enum CommitAction {
     case open(String)
     case cherryPick([String])
+    /// Has an agent join these commits.
+    case tidy([String])
     case reset(String, ResetMode)
     case newBranch(String)
     /// Folds (true) or unfolds a merged branch, named by its first commit.
@@ -265,6 +267,7 @@ struct LogView: NSViewRepresentable {
                                 ? (branch.isEmpty ? String(localized: "Cherry-pick Commit") : String(localized: "Cherry-pick Commit onto \(branch)"))
                                 : (branch.isEmpty ? String(localized: "Cherry-pick \(picked.count) Commits") : String(localized: "Cherry-pick \(picked.count) Commits onto \(branch)")),
                               .cherryPick(picked)))
+            if picked.count > 1 { menu.addItem(item(String(localized: "Tidy Up \(picked.count) Commits…"), .tidy(picked))) }
             if picked.count == 1 {
                 let reset = NSMenuItem(title: branch.isEmpty ? String(localized: "Reset to Here") : String(localized: "Reset \(branch) to Here"), action: nil, keyEquivalent: "")
                 let sub = NSMenu()

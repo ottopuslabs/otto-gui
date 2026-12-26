@@ -8807,6 +8807,404 @@
           }
         }
       }
+    },
+    "%@ is reading the commits…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ commit’leri okuyor…"
+          }
+        }
+      }
+    },
+    "No proposal": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneri yok"
+          }
+        }
+      }
+    },
+    "Tidy Up": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toparla"
+          }
+        }
+      }
+    },
+    "Tidy Up…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toparla…"
+          }
+        }
+      }
+    },
+    "Tidy Up %lld Commits…": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tidy Up %lld Commit…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tidy Up %lld Commits…"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Commit’i Toparla…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Commit’i Toparla…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Rewrite commits that are already on the remote?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaten remote’ta olan commit’ler yeniden yazılsın mı?"
+          }
+        }
+      }
+    },
+    "Tidy Up and Force Push": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toparla ve Force Push Yap"
+          }
+        }
+      }
+    },
+    "Tidy Up Only": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Toparla"
+          }
+        }
+      }
+    },
+    "%@ is a branch people usually share. Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ genelde ortak kullanılan bir branch. Eski commit’leri almış olanlar bir sonraki pull’da sorun yaşar. Force push yalnızca son fetch’inden beri kimse push yapmadıysa geçer."
+          }
+        }
+      }
+    },
+    "Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski commit’leri almış olanlar bir sonraki pull’da sorun yaşar. Force push yalnızca son fetch’inden beri kimse push yapmadıysa geçer."
+          }
+        }
+      }
+    },
+    "Join what belongs together": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birbirine ait olanları birleştir"
+          }
+        }
+      }
+    },
+    "Keep all, reword the last one": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepsi kalsın, sonuncunun mesajı değişsin"
+          }
+        }
+      }
+    },
+    "Leave Them Out": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onları Dışarıda Bırak"
+          }
+        }
+      }
+    },
+    "%lld of these commits are already on the remote": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld of these commits is already on the remote"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld of these commits are already on the remote"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bu commit’lerden %lld tanesi zaten remote’ta"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bu commit’lerden %lld tanesi zaten remote’ta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Your files and uncommitted changes stay as they are. ⌥⌘Z brings the old commits back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyaların ve commit’lenmemiş değişikliklerin olduğu gibi kalır. ⌥⌘Z eski commit’leri geri getirir."
+          }
+        }
+      }
+    },
+    "Not shown to the agent: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajana gösterilmedi: %@"
+          }
+        }
+      }
+    },
+    "Commit %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld. commit"
+          }
+        }
+      }
+    },
+    "Join with the One Above": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üsttekiyle Birleştir"
+          }
+        }
+      }
+    },
+    "Stays as it is": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olduğu gibi kalır"
+          }
+        }
+      }
+    },
+    "Already on the remote": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaten remote’ta"
+          }
+        }
+      }
+    },
+    "Split Here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buradan Böl"
+          }
+        }
+      }
+    },
+    "Start a new commit here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buradan yeni bir commit başlat"
+          }
+        }
+      }
+    },
+    "%lld commits look like one": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit looks like one"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commits look like one"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit tek bir iş gibi görünüyor"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit tek bir iş gibi görünüyor"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Don't suggest it for these commits again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu commit’ler için bir daha önerme"
+          }
+        }
+      }
+    },
+    "core.tidy_range": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose commits that follow each other on the checked-out branch, without merges"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout’taki branch’te art arda gelen, merge içermeyen commit’ler seç"
+          }
+        }
+      }
+    },
+    "core.tidy_stale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch has moved since. Start again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch o zamandan beri ilerledi. Yeniden başla."
+          }
+        }
+      }
+    },
+    "core.tidy_nothing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing would change"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişecek bir şey yok"
+          }
+        }
+      }
+    },
+    "core.tidy_pushed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some of these commits are on the remote already"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu commit’lerin bir kısmı zaten remote’ta"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
