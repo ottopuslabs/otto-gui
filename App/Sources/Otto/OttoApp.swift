@@ -217,6 +217,8 @@ final class RepoModel {
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
+    /// The sheet is open in which the uncommitted changes are sorted into commits.
+    var splitting = false
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
     /// The sheet with all worktrees is open, those with these paths selected.
@@ -1097,6 +1099,7 @@ struct RepoView: View {
         }
         .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
         .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
+        .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
             model.afterWorktrees?()

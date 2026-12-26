@@ -119,6 +119,8 @@ struct RepositoryCommands: Commands {
             Divider()
             Button("Review with AI") { model?.review() }
                 .disabled(model?.canReview != true)
+            Button("Split into Commits…") { model?.splitting = true }
+                .disabled(model?.canSplit != true)
             Button("Show Changes on This Branch") { model?.showBranchChanges() }
                 .disabled(model?.repo == nil)
             Button("Open Pull Request…") { model?.openingPullRequest = true }

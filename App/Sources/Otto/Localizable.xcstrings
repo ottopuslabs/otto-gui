@@ -9395,16 +9395,6 @@
         }
       }
     },
-    "Choose…": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seç…"
-          }
-        }
-      }
-    },
     "%@ (gone)": {
       "localizations": {
         "tr": {
@@ -10254,6 +10244,399 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@, %2$@ klasöründe açık. Önce orada başka bir branch'e geç."
+          }
+        }
+      }
+    },
+    "Split into Commits…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lere Böl…"
+          }
+        }
+      }
+    },
+    "Have an agent sort all uncommitted changes into several commits, for you to confirm": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir ajan commit’lenmemiş tüm değişiklikleri birkaç commit’e ayırsın, sen onayla"
+          }
+        }
+      }
+    },
+    "%lld of %lld commits were made": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld commits were made"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld commit yapıldı"
+          }
+        }
+      }
+    },
+    "The other changes are still uncommitted. ⌥⌘Z takes the commits back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer değişiklikler hâlâ commit’lenmedi. ⌥⌘Z yapılan commit’leri geri alır."
+          }
+        }
+      }
+    },
+    "%@ is sorting the changes…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ değişiklikleri ayırıyor…"
+          }
+        }
+      }
+    },
+    "The changes were not sorted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikler ayrılamadı"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekrar Dene"
+          }
+        }
+      }
+    },
+    "Sort Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Ayır"
+          }
+        }
+      }
+    },
+    "Discards this proposal and asks for a new one": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu öneriyi bırakıp yenisini ister"
+          }
+        }
+      }
+    },
+    "Stay Uncommitted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenmeyecekler"
+          }
+        }
+      }
+    },
+    "Kept from AI, stay uncommitted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI’dan gizli, commit’lenmeyecek"
+          }
+        }
+      }
+    },
+    "No message yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz mesaj yok"
+          }
+        }
+      }
+    },
+    "Has no changes: move some here, or remove it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklik yok: buraya taşı ya da commit’i kaldır"
+          }
+        }
+      }
+    },
+    "Needs a message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj gerekiyor"
+          }
+        }
+      }
+    },
+    "Only this part of the file": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyanın yalnızca bu kısmı"
+          }
+        }
+      }
+    },
+    "Move to Commit %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld. Commit’e Taşı"
+          }
+        }
+      }
+    },
+    "Move to %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to %1$lld: %2$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taşı: %1$lld. %2$@"
+          }
+        }
+      }
+    },
+    "Move to a New Commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni Bir Commit’e Taşı"
+          }
+        }
+      }
+    },
+    "Leave Uncommitted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’leme"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yukarı Taşı"
+          }
+        }
+      }
+    },
+    "Move Down": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aşağı Taşı"
+          }
+        }
+      }
+    },
+    "Merge into the Commit Before": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki Commit’le Birleştir"
+          }
+        }
+      }
+    },
+    "Leave Its Changes Uncommitted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişikliklerini Commit’leme"
+          }
+        }
+      }
+    },
+    "To move a change to another commit, right-click it in the list.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir değişikliği başka commit’e taşımak için listede ona sağ tıkla."
+          }
+        }
+      }
+    },
+    "Select a commit or a change": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir commit ya da değişiklik seç"
+          }
+        }
+      }
+    },
+    "Right-click a change to move it to another commit.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka commit’e taşımak için değişikliğe sağ tıkla."
+          }
+        }
+      }
+    },
+    "Committing…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’leniyor…"
+          }
+        }
+      }
+    },
+    "Make %lld Commits": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Make %lld Commit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Make %lld Commits"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Commit Yap"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Commit Yap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "You stopped it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sen durdurdun."
+          }
+        }
+      }
+    },
+    "A hook of this repository changed the files while the last of them was committed, so the rest no longer fits. Look at what is left and sort it again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son commit yapılırken bu repodaki bir hook dosyaları değiştirdi, bu yüzden kalanı artık uymuyor. Kalanlara bakıp yeniden ayır."
+          }
+        }
+      }
+    },
+    "core.nothing_to_split": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no changes that AI may sort into commits"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI’ın commit’lere ayırabileceği bir değişiklik yok"
+          }
+        }
+      }
+    },
+    "core.split_unusable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's proposal can't be used: %@. Try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajanın önerisi kullanılamıyor (%@). Tekrar dene."
+          }
+        }
+      }
+    },
+    "core.split_stale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The changes are no longer those that were sorted. Sort them again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikler, ayrıldıkları andaki gibi değil. Yeniden ayır."
           }
         }
       }
