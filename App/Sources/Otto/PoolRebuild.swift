@@ -57,7 +57,7 @@ import SwiftUI
     var unsure: Int { plan?.items.filter(\.unsure).count ?? 0 }
     var conflict: Step? { steps.first { $0.progress == .conflict } }
 
-    static func name(ofBase full: String) -> String {
+    nonisolated static func name(ofBase full: String) -> String {
         for prefix in ["refs/tags/", "refs/heads/", "refs/remotes/"] where full.hasPrefix(prefix) { return String(full.dropFirst(prefix.count)) }
         return full
     }
@@ -187,7 +187,8 @@ import SwiftUI
         steps[i].progress = .leftOut
         carried[steps[i].id] = false
         Task {
-            if case let .failure(e) = await Task.detached({ Result { try repo.abortOperation() } }).value { fail(e.message); return }
+            let result = await Task.detached { Result { try repo.abortOperation() } }.value
+            if case let .failure(e) = result { fail(e.message); return }
             next()
         }
     }
