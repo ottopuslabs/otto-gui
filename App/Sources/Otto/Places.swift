@@ -250,6 +250,7 @@ struct PlacesPage: View {
     let model: RepoModel
     @State private var desk: PlacesDesk
     @State private var editing = false
+    @FocusState private var listFocused: Bool
 
     init(model: RepoModel) {
         self.model = model
@@ -262,7 +263,7 @@ struct PlacesPage: View {
                 PoolPage(rebuild: rebuild)
             } else {
                 VStack(spacing: 0) {
-                    PlacesBar(desk: desk) { editing = true }
+                    PlacesBar(desk: desk, toList: { listFocused = true }) { editing = true }
                     Divider()
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -274,7 +275,7 @@ struct PlacesPage: View {
         .onChange(of: model.branches) { desk.read() }
         .onChange(of: model.tags) { desk.read() }
         .onChange(of: model.busy) { _, busy in if busy == nil { desk.read() } } // a fetch that brought nothing is news too
-        .sheet(isPresented: $editing) { EnvironmentsSheet(model: model, environments: desk.environments ?? []) { desk.save($0) } }
+        .sheet(isPresented: $editing, onDismiss: { listFocused = true }) { EnvironmentsSheet(model: model, environments: desk.environments ?? []) { desk.save($0) } }
     }
 
     @ViewBuilder private var content: some View {
@@ -285,7 +286,8 @@ struct PlacesPage: View {
         } else if let places = desk.places {
             VStack(spacing: 0) {
                 if let old = places.outdatedPool, desk.offers(old.release) { offer(old) }
-                PlacesTable(desk: desk, places: places)
+                PlacesTable(desk: desk, places: places, focused: $listFocused)
+                    .onAppear { listFocused = true } // the arrow keys work at once
                 Divider()
                 PlacesDetail(desk: desk, places: places)
             }
@@ -355,6 +357,8 @@ extension AppEnvironment {
 /// Above the table: which app, which branches, and how fresh all of this is.
 private struct PlacesBar: View {
     @Bindable var desk: PlacesDesk
+    /// Gives the list the keyboard.
+    let toList: () -> Void
     let edit: () -> Void
 
     var body: some View {
@@ -373,7 +377,9 @@ private struct PlacesBar: View {
                     .textFieldStyle(.plain)
                     .searchCapsule()
                     .frame(minWidth: 90, maxWidth: 220)
-                    .onExitCommand { desk.query = "" }
+                    .onExitCommand { desk.query = ""; toList() }
+                    .onSubmit(toList)
+                    .onKeyPress(.downArrow) { toList(); return .handled }
             }
             Spacer(minLength: 0)
             if desk.reading || desk.comparing {
@@ -449,6 +455,7 @@ private enum PlacesLayout {
 private struct PlacesTable: View {
     @Bindable var desk: PlacesDesk
     let places: BranchPlaces
+    let focused: FocusState<Bool>.Binding
 
     var body: some View {
         let rows = places.listed(desk.filter, query: desk.query, deleted: desk.showsDeleted)
@@ -473,6 +480,7 @@ private struct PlacesTable: View {
                     }
                     .listStyle(.inset)
                     .scrollContentBackground(.hidden)
+                    .focused(focused)
                     .onKeyPress(.leftArrow) { move(-1) }
                     .onKeyPress(.rightArrow) { move(1) }
                     .overlay { if rows.isEmpty { empty } }
@@ -668,7 +676,7 @@ private struct PlacesDetail: View {
 
     var body: some View {
         Group {
-            if let b = places.branches.first(where: { $0.name == desk.branch }), b.cells.indices.contains(desk.cell), places.columns.indices.contains(desk.cell) {
+            if let b = places.listed(desk.filter, query: desk.query, deleted: desk.showsDeleted).first(where: { $0.name == desk.branch }), b.cells.indices.contains(desk.cell), places.columns.indices.contains(desk.cell) {
                 let (cell, column) = (b.cells[desk.cell], places.columns[desk.cell])
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: cell.symbol ?? "circle.dotted").font(.title2).foregroundStyle(cell.tint)
