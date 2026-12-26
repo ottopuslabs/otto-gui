@@ -179,7 +179,7 @@ pub fn agent_models(agent: AgentKind) -> Result<Vec<AgentModel>, CoreError> {
             .map(|(id, name)| AgentModel { id: id.into(), name: name.into(), efforts: EFFORTS.map(String::from).into() })
             .into(),
         AgentKind::Codex { .. } => asked("codex", &["debug", "models"], parse_models),
-        AgentKind::OpenCode { .. } => asked("opencode", &["models", "--verbose"], parse_opencode_models),
+        AgentKind::OpenCode { .. } => find("opencode").map(opencode_models).unwrap_or_default(),
         AgentKind::Copilot { .. } => asked("copilot", &["help", "config"], parse_copilot_models),
         AgentKind::Grok { .. } => asked("grok", &["models"], parse_grok_models),
         AgentKind::Server { server, setup } => server.models(&setup.api_key)?,
@@ -215,7 +215,48 @@ fn parse_models(catalog: &str) -> Vec<AgentModel> {
         .collect()
 }
 
-/// Each model is its id on a line of its own, then JSON about it.
+fn opencode_models(program: PathBuf) -> Vec<AgentModel> {
+    if !is_opencode_2(&program) {
+        return listed(program, &["models", "--verbose"], parse_opencode_models);
+    }
+    let known = listed(program.clone(), &["api", "--standalone", "GET", "/api/model"], parse_opencode_2_models);
+    // Some versions answer that with nothing. The plain list doesn't say which levels a model has.
+    if known.is_empty() { listed(program, &["models", "--standalone"], parse_opencode_ids) } else { known }
+}
+
+/// Version 2 has other options, and does its work in a service that stays in the background and has its own settings.
+fn is_opencode_2(program: &Path) -> bool {
+    let mut cmd = Command::new(program);
+    cmd.arg("--version").current_dir(std::env::temp_dir()).env("PATH", user_path());
+    let Ok(Ended::Done(o)) = process::run(&mut cmd, "", Some(Duration::from_secs(20)), &StopSignal::new()) else { return false };
+    let said = String::from_utf8_lossy(&o.stdout);
+    let major: String = said.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
+    major.parse::<u32>().is_ok_and(|v| v >= 2)
+}
+
+fn opencode_model(provider: &str, id: &str, name: Option<&str>, has: impl Fn(&str) -> bool) -> AgentModel {
+    let id = format!("{provider}/{id}");
+    AgentModel { name: name.map_or(id.clone(), |name| format!("{name} ({provider})")), id, efforts: EFFORTS.iter().filter(|e| has(e)).map(|e| e.to_string()).collect() }
+}
+
+fn parse_opencode_2_models(answer: &str) -> Vec<AgentModel> {
+    let answer: Value = serde_json::from_str(answer).unwrap_or_default();
+    let models = answer["data"].as_array().map(Vec::as_slice).unwrap_or_default();
+    models
+        .iter()
+        .filter_map(|m| {
+            let levels = m["variants"].as_array().map(Vec::as_slice).unwrap_or_default();
+            Some(opencode_model(m["providerID"].as_str()?, m["id"].as_str()?, m["name"].as_str(), |e| levels.iter().any(|l| l["id"] == e)))
+        })
+        .collect()
+}
+
+fn parse_opencode_ids(list: &str) -> Vec<AgentModel> {
+    let ids = list.lines().filter(|l| !l.contains(char::is_whitespace)).filter_map(|l| l.split_once('/'));
+    ids.map(|(provider, id)| opencode_model(provider, id, None, |e| ["low", "medium", "high"].contains(&e))).collect()
+}
+
+/// Version 1: each model is its id on a line of its own, then JSON about it.
 fn parse_opencode_models(list: &str) -> Vec<AgentModel> {
     let mut models = vec![];
     let mut rest = list;
@@ -223,13 +264,8 @@ fn parse_opencode_models(list: &str) -> Vec<AgentModel> {
         let id = rest[..start].lines().last().unwrap_or_default().trim();
         let mut json = serde_json::Deserializer::from_str(&rest[start + 1..]).into_iter::<Value>();
         let Some(Ok(about)) = json.next() else { break };
-        if id.contains('/') {
-            let provider = id.split('/').next().unwrap_or_default();
-            models.push(AgentModel {
-                id: id.into(),
-                name: about["name"].as_str().map_or(id.into(), |name| format!("{name} ({provider})")),
-                efforts: EFFORTS.iter().filter(|e| about["variants"][**e].is_object()).map(|e| e.to_string()).collect(),
-            });
+        if let Some((provider, id)) = id.split_once('/') {
+            models.push(opencode_model(provider, id, about["name"].as_str(), |e| about["variants"][e].is_object()));
         }
         rest = &rest[start + 1 + json.byte_offset()..];
     }
@@ -329,6 +365,9 @@ pub(crate) fn with_schema(prompt: &str, schema: &Value) -> String {
     format!("{prompt}\n\nEverything you need is above; use no tools. Answer with nothing but one JSON object that matches this JSON Schema:\n{schema}\n")
 }
 
+/// An agent without tools, for OpenCode. Version 2 reads this form too.
+const OPENCODE_CONFIG: &str = r#"{"share":"disabled","permission":{"*":"deny"},"agent":{"otto":{"mode":"primary","permission":{"*":"deny"}}}}"#;
+
 fn ask_program(agent: &AgentKind, program: PathBuf, prompt: &str, schema: &Value, timeout: Duration, stop: &StopSignal) -> Result<Value, CoreError> {
     // Empty scratch dir: no CLAUDE.md / AGENTS.md or repository files leak into the request.
     let scratch = tempdir()?;
@@ -369,13 +408,24 @@ fn ask_program(agent: &AgentKind, program: PathBuf, prompt: &str, schema: &Value
             cmd.arg("-");
         }
         AgentKind::OpenCode { setup } => {
+            // An agent of Otto's own: what the user allows OpenCode's agents would win over a ban for all of them.
             // A title, or it asks another model for one.
-            cmd.args(["run", "--format", "json", "--title", "Otto"]).env("OPENCODE_PERMISSION", r#"{"*":"deny"}"#).env("OPENCODE_DISABLE_AUTOUPDATE", "true");
-            if !setup.model.is_empty() {
-                cmd.args(["--model", &setup.model]);
-            }
-            if !setup.effort.is_empty() {
-                cmd.args(["--variant", &setup.effort]);
+            cmd.args(["run", "--agent", "otto", "--format", "json", "--title", "Otto"]).env("OPENCODE_CONFIG_CONTENT", OPENCODE_CONFIG).env("OPENCODE_DISABLE_AUTOUPDATE", "true");
+            if is_opencode_2(&program) {
+                // The service in the background wouldn't see that agent.
+                cmd.arg("--standalone");
+                if !setup.model.is_empty() {
+                    // It takes a level only together with a model.
+                    let level = if setup.effort.is_empty() { String::new() } else { format!("#{}", setup.effort) };
+                    cmd.args(["--model", &format!("{}{level}", setup.model)]);
+                }
+            } else {
+                if !setup.model.is_empty() {
+                    cmd.args(["--model", &setup.model]);
+                }
+                if !setup.effort.is_empty() {
+                    cmd.args(["--variant", &setup.effort]);
+                }
             }
             prompt = with_schema(&prompt, schema).into();
         }
@@ -447,6 +497,7 @@ fn ask_program(agent: &AgentKind, program: PathBuf, prompt: &str, schema: &Value
 fn error_event(out: &str) -> Option<String> {
     let events = out.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok());
     let error = events.into_iter().find(|e| e["type"] == "error")?;
+    // The second is how OpenCode 2 says it.
     [&error["error"]["data"]["message"], &error["error"]["message"], &error["message"]].into_iter().find_map(|m| m.as_str()).map(String::from)
 }
 
@@ -455,8 +506,9 @@ fn forget_session(program: PathBuf, events: &str) {
     let first = events.lines().find_map(|l| serde_json::from_str::<Value>(l).ok()?["sessionID"].as_str().map(String::from));
     if let Some(id) = first.filter(|id| id.starts_with("ses_")) {
         thread::spawn(move || {
+            let standalone = is_opencode_2(&program).then_some("--standalone");
             let mut cmd = Command::new(program);
-            cmd.args(["session", "delete", &id]).current_dir(std::env::temp_dir()).env("PATH", user_path());
+            cmd.args(["session", "delete", &id]).args(standalone).current_dir(std::env::temp_dir()).env("PATH", user_path());
             let _ = process::run(&mut cmd, "", Some(Duration::from_secs(20)), &StopSignal::new());
         });
     }
@@ -616,21 +668,34 @@ echo '{{"is_error":false,"structured_output":{{"ok":1}}}}'"#,
         let got = parse_opencode_models(opencode);
         assert_eq!(got.iter().map(|m| (m.id.as_str(), m.name.as_str(), m.efforts.len())).collect::<Vec<_>>(), [("opencode/zen-free", "Zen (opencode)", 0), ("st/org/m1", "M1 (st)", 2)]);
 
+        let opencode_2 = r#"{"data":[{"id":"org/m1","providerID":"st","name":"M1","variants":[{"id":"low"},{"id":"odd"}]},{"id":"m2","providerID":"st"}]}"#;
+        let got = parse_opencode_2_models(opencode_2);
+        assert_eq!(got.iter().map(|m| (m.id.as_str(), m.name.as_str(), m.efforts.len())).collect::<Vec<_>>(), [("st/org/m1", "M1 (st)", 1), ("st/m2", "st/m2", 0)]);
+        assert_eq!(parse_opencode_ids("st/org/m1\nsome words/here\n").iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["st/org/m1"]);
+        // The version decides how it is asked; one that answers with nothing is asked for the plain list.
+        let by_version = |name: &str, version: &str, api: &str| {
+            let body = format!("case \"$*\" in --version) echo {version};; 'api --standalone GET /api/model') echo '{api}';; 'models --standalone') echo st/plain;; 'models --verbose') printf 'st/old\\n{{}}\\n';; *) exit 2;; esac");
+            opencode_models(script(name, &body).into()).into_iter().map(|m| m.id).collect::<Vec<_>>()
+        };
+        assert_eq!(by_version("oc-v1", "1.19.6", ""), ["st/old"]);
+        assert_eq!(by_version("oc-v2", "opencode v2.0.32", opencode_2), ["st/org/m1", "st/m2"]);
+        assert_eq!(by_version("oc-v2-empty", "opencode v2.6.7", r#"{"data":[]}"#), ["st/plain"]);
+
         let copilot = "  `other`: x\n    - \"no\"\n\n  `model`: AI model to use\n    - \"claude-x\"\n    - \"gpt-y\"\n\n  `contextTier`: tier\n    - When unset\n";
         assert_eq!(parse_copilot_models(copilot).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["claude-x", "gpt-y"]);
 
         let grok = "You are using XAI_API_KEY.\n\nDefault model: g-4\n\nAvailable models:\n  * g-4 (default)\n  - g-3\n";
         assert_eq!(parse_grok_models(grok).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["g-4", "g-3"]);
-        for parse in [parse_opencode_models, parse_copilot_models, parse_grok_models] {
+        for parse in [parse_opencode_models, parse_opencode_2_models, parse_opencode_ids, parse_copilot_models, parse_grok_models] {
             assert!(parse("").is_empty() && parse("something else\n{").is_empty());
         }
     }
 
     /// Runs `agent` with a script that writes down how it was started, then prints `answer`.
-    fn seen(agent: &AgentKind, answer: &str) -> (String, String) {
-        let name = format!("seen-{}", agent.binary().unwrap());
+    fn seen(agent: &AgentKind, version: &str, answer: &str) -> (String, String) {
+        let name = format!("seen-{}-{version}", agent.binary().unwrap());
         let file = std::env::temp_dir().join(format!("otto-{name}-{}", std::process::id()));
-        let body = format!("[ \"$1\" = session ] && exit 0\n{{ echo \"args $*\"; env; echo; cat; }} > {}\ncat <<'E'\n{answer}\nE", file.display());
+        let body = format!("[ \"$1\" = session ] && exit 0\n[ \"$1\" = --version ] && echo 'opencode v{version}' && exit 0\n{{ echo \"args $*\"; env; echo; cat; }} > {}\ncat <<'E'\n{answer}\nE", file.display());
         let v = ask_program(agent, script(&name, &body).into(), "the diff", &serde_json::json!({"title": "t1"}), TIMEOUT, &StopSignal::new()).unwrap();
         assert_eq!(v, serde_json::json!({"ok": 1}));
         let all = std::fs::read_to_string(&file).unwrap();
@@ -640,15 +705,19 @@ echo '{{"is_error":false,"structured_output":{{"ok":1}}}}'"#,
 
     #[test]
     fn opencode_copilot_and_grok_get_no_tools_and_their_key_only_in_the_environment() {
-        let (args, rest) = seen(&AgentKind::OpenCode { setup: setup("st/m1", "high", "") }, "{\"type\":\"step_start\",\"sessionID\":\"ses_1\"}\n{\"type\":\"text\",\"part\":{\"text\":\"{\\\"ok\\\":\"}}\n{\"type\":\"text\",\"part\":{\"text\":\"1}\"}}");
-        assert!(args.contains("--model st/m1 --variant high"), "{args}");
-        assert!(rest.contains(r#"OPENCODE_PERMISSION={"*":"deny"}"#) && rest.contains("the diff") && rest.contains(r#"{"title":"t1"}"#), "{rest}");
+        let opencode = AgentKind::OpenCode { setup: setup("st/m1", "high", "") };
+        let answer = "{\"type\":\"step_start\",\"sessionID\":\"ses_1\"}\n{\"type\":\"text\",\"part\":{\"text\":\"{\\\"ok\\\":\"}}\n{\"type\":\"text\",\"part\":{\"text\":\"1}\"}}";
+        let (args, _) = seen(&opencode, "1.19.6", answer);
+        assert!(args.contains("--agent otto") && args.contains("--model st/m1 --variant high") && !args.contains("--standalone"), "{args}");
+        let (args, rest) = seen(&opencode, "2.0.32", answer);
+        assert!(args.contains("--agent otto") && args.contains("--standalone --model st/m1#high"), "{args}");
+        assert!(rest.contains(r#""agent":{"otto":{"mode":"primary","permission":{"*":"deny"}}}"#) && rest.contains("the diff") && rest.contains(r#"{"title":"t1"}"#), "{rest}");
 
-        let (args, rest) = seen(&AgentKind::Copilot { setup: setup("gpt-y", "low", "gho_1") }, r#"Here: {"ok":1}"#);
+        let (args, rest) = seen(&AgentKind::Copilot { setup: setup("gpt-y", "low", "gho_1") }, "1", r#"Here: {"ok":1}"#);
         assert!(args.contains("--available-tools none") && args.contains("--model gpt-y --reasoning-effort low") && !args.contains("gho_1"), "{args}");
         assert!(rest.contains("COPILOT_GITHUB_TOKEN=gho_1") && rest.contains(r#"{"title":"t1"}"#), "{rest}");
 
-        let (args, rest) = seen(&AgentKind::Grok { setup: setup("g-4", "medium", "xai-1") }, r#"{"is_error":false,"structured_output":{"ok":1}}"#);
+        let (args, rest) = seen(&AgentKind::Grok { setup: setup("g-4", "medium", "xai-1") }, "1", r#"{"is_error":false,"structured_output":{"ok":1}}"#);
         assert!(args.contains("--tools todo_write --disallowed-tools search_tool,use_tool") && args.contains("--model g-4 --reasoning-effort medium") && !args.contains("xai-1"), "{args}");
         assert!(rest.contains("XAI_API_KEY=xai-1") && rest.contains("GROK_AUTH_PATH=") && rest.trim_end().ends_with("the diff"), "{rest}");
     }

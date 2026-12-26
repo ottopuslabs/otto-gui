@@ -118,7 +118,7 @@ struct AgentAddress: View {
         HStack {
             TextField("Address", text: $typed, prompt: Text(verbatim: provider.address.isEmpty ? "http://localhost:8080/v1" : provider.address))
                 .autocorrectionDisabled().onSubmit(use)
-            Button("Use", action: use).disabled(trimmed == provider.address(in: .standard))
+            Button("Connect", action: use).disabled(trimmed == provider.address(in: .standard))
         }
     }
 

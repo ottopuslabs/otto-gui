@@ -2198,6 +2198,16 @@
         }
       }
     },
+    "Connect": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlan"
+          }
+        }
+      }
+    },
     "Connect with": {
       "localizations": {
         "tr": {

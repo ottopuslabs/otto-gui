@@ -48,7 +48,8 @@ user installed and signed in to. Claude subscription tokens (`sk-ant-oat…`) ar
 
 ## What agents can reach
 
-They run in an empty folder. Claude Code, OpenCode and Copilot get no tools. Grok keeps only its to-do list, since it takes an empty
+They run in an empty folder. Claude Code, OpenCode and Copilot get no tools; OpenCode through an agent of
+Otto's own, because what a user allows OpenCode's agents wins over a general ban. OpenCode 1 and 2 are both supported. Grok keeps only its to-do list, since it takes an empty
 list of tools to mean all of them. Codex can't change files, but may read them. Some agents keep a history of their runs on this
 Mac; Otto removes its own from OpenCode's.
 
