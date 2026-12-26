@@ -4,6 +4,10 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## Unreleased
 
+### New
+
+- Copy code from a diff: select lines by dragging or with ⇧- and ⌘-click, then press ⌘C or choose Copy from the right-click menu. Unchanged lines can be selected too, and so can the lines of commits and stashes ([#102](https://github.com/ottopuslabs/otto-gui/issues/102))
+
 ### Fixed
 
 - The history can be dragged taller than its commits, as far down as the window allows, and the handle beside or under it no longer sticks after being dragged past its limit ([#91](https://github.com/ottopuslabs/otto-gui/issues/91))
