@@ -76,7 +76,7 @@ struct SettingsView: View {
 
             Form {
                 Section("What is sent") {
-                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.")
+                    Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.")
                     Text("Installed agents run in an empty folder. Claude Code, OpenCode, GitHub Copilot and Grok get no tools that read files, so they can't see anything else. Codex can't change files, but its read-only sandbox may still read them. A server only gets the request itself.")
                         .foregroundStyle(.secondary)
                 }
