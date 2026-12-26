@@ -174,8 +174,13 @@ impl History {
         self.order = order;
     }
 
-    fn parents_of(&self, n: u32) -> &[u32] {
+    pub fn parents_of(&self, n: u32) -> &[u32] {
         &self.parents[self.first_parent[n as usize] as usize..self.first_parent[n as usize + 1] as usize]
+    }
+
+    /// Every commit by the number `parents_of` knows it by.
+    pub fn numbered(&self) -> &[ObjectId] {
+        &self.ids
     }
 
     /// Every commit, in order.

@@ -8646,6 +8646,832 @@
           }
         }
       }
+    },
+    "Releases & Environments": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürümler ve Ortamlar"
+          }
+        }
+      }
+    },
+    "Which branch is in which release and test environment (⇧⌘E)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hangi branch hangi sürümde ve test ortamında (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "See what is where": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne nerede, tek bakışta gör"
+          }
+        }
+      }
+    },
+    "Tell Otto which branches and release tags stand for your environments. It then shows for every branch whether it is in the test pool or in a release, and since when.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ortamlarının hangi branch ve sürüm tag’lerine karşılık geldiğini Otto’ya söyle. Otto da her branch’in test pool’unda veya bir sürümde olup olmadığını ve ne zamandan beri orada olduğunu gösterir."
+          }
+        }
+      }
+    },
+    "Found in this repository:": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repoda bulunanlar:"
+          }
+        }
+      }
+    },
+    "Set Up Environments…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ortamları Ayarla…"
+          }
+        }
+      }
+    },
+    "Use These": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunları Kullan"
+          }
+        }
+      }
+    },
+    "App": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama"
+          }
+        }
+      }
+    },
+    "All Apps": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Uygulamalar"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Göster"
+          }
+        }
+      }
+    },
+    "Filter": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrele"
+          }
+        }
+      }
+    },
+    "Branch or author": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch veya yazar"
+          }
+        }
+      }
+    },
+    "Looking for squashed and rebased branches by their changes…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Squash veya rebase edilmiş branch’ler değişikliklerinden aranıyor…"
+          }
+        }
+      }
+    },
+    "Reading the history…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmiş okunuyor…"
+          }
+        }
+      }
+    },
+    "Show Deleted Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinmiş Branch’leri Göster"
+          }
+        }
+      }
+    },
+    "Edit Environments…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ortamları Düzenle…"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer"
+          }
+        }
+      }
+    },
+    "In Test, Not Released": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testte Olup Sürüme Girmeyenler"
+          }
+        }
+      }
+    },
+    "In %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde"
+          }
+        }
+      }
+    },
+    "Not in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde değil"
+          }
+        }
+      }
+    },
+    "New in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ile yeni gelenler"
+          }
+        }
+      }
+    },
+    "Fetched %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch: %@"
+          }
+        }
+      }
+    },
+    "Not fetched yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz fetch yapılmadı"
+          }
+        }
+      }
+    },
+    "Show More Deleted Branches (%lld)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daha Fazla Silinmiş Branch Göster (%lld)"
+          }
+        }
+      }
+    },
+    "No branches yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz branch yok"
+          }
+        }
+      }
+    },
+    "Show All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Göster"
+          }
+        }
+      }
+    },
+    "Only What Is Here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Burada Olanlar"
+          }
+        }
+      }
+    },
+    "Only What Isn't Here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Burada Olmayanlar"
+          }
+        }
+      }
+    },
+    "Only What Is New in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca %@ ile Yeni Gelenler"
+          }
+        }
+      }
+    },
+    "Look at Another Release": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka Bir Sürüme Bak"
+          }
+        }
+      }
+    },
+    "Show Its History": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçmişini Göster"
+          }
+        }
+      }
+    },
+    "nothing there yet": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "henüz bir şey yok"
+          }
+        }
+      }
+    },
+    "No branch or tag matches %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ile eşleşen branch veya tag yok"
+          }
+        }
+      }
+    },
+    "deleted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "silindi"
+          }
+        }
+      }
+    },
+    "Copy Name": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adını Kopyala"
+          }
+        }
+      }
+    },
+    "in it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "içinde"
+          }
+        }
+      }
+    },
+    "%@ probably": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, olası"
+          }
+        }
+      }
+    },
+    "older version": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eski hali"
+          }
+        }
+      }
+    },
+    "%lld commits missing": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit missing"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commits missing"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit eksik"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit eksik"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "reverted %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geri alındı: %@"
+          }
+        }
+      }
+    },
+    "nothing of its own": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kendi commit’i yok"
+          }
+        }
+      }
+    },
+    "not in it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "içinde değil"
+          }
+        }
+      }
+    },
+    "Show Revert": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert’i Göster"
+          }
+        }
+      }
+    },
+    "Show Commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’i Göster"
+          }
+        }
+      }
+    },
+    "Show Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch’i Göster"
+          }
+        }
+      }
+    },
+    "Choose a branch to see when and how it got there. ← and → go through the environments.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne zaman ve nasıl girdiğini görmek için bir branch seç. ← ve → ile ortamlar arasında gezilir."
+          }
+        }
+      }
+    },
+    "In %@ since %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ içinde, giriş: %2$@"
+          }
+        }
+      }
+    },
+    "Probably in %@ since %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muhtemelen %1$@ içinde, giriş: %2$@"
+          }
+        }
+      }
+    },
+    "An older version is in %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde eski bir hali var"
+          }
+        }
+      }
+    },
+    "Partly in %@: %lld commits are missing": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partly in %1$@: %2$lld commit is missing"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partly in %1$@: %2$lld commits are missing"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ içinde bir kısmı var, %2$lld commit eksik"
+          }
+        }
+      }
+    },
+    "Taken out of %@ on %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ içinden geri alındı: %2$@"
+          }
+        }
+      }
+    },
+    "The branch has no commits of its own: it is new, or was merged by fast-forward.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch’in kendi commit’i yok: ya yeni açıldı ya da fast-forward ile merge edildi."
+          }
+        }
+      }
+    },
+    "It was merged by fast-forward, so git doesn't say when.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast-forward ile merge edilmiş, git bunun zamanını tutmuyor."
+          }
+        }
+      }
+    },
+    "The branch has no commits of its own.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch’in kendi commit’i yok."
+          }
+        }
+      }
+    },
+    "No merge brought it. Otto is comparing the changes, in case it was squashed or rebased.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir merge ile gelmemiş. Squash veya rebase edilmiş olabilir diye Otto değişiklikleri karşılaştırıyor."
+          }
+        }
+      }
+    },
+    "No merge brought it. Its changes were not compared this far back: if it was squashed or rebased, Otto can't tell.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir merge ile gelmemiş. Değişiklikler bu kadar geriye doğru karşılaştırılmadı: squash veya rebase edildiyse Otto bunu bilemez."
+          }
+        }
+      }
+    },
+    "No merge brought it, and no commit there makes the same changes.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir merge ile gelmemiş, oradaki hiçbir commit de aynı değişiklikleri yapmıyor."
+          }
+        }
+      }
+    },
+    "Its changes, or some of them, were reverted. Merging the branch again doesn't bring them back; reverting the revert does.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişikliklerinin tümü veya bir kısmı revert edilmiş. Branch’i yeniden merge etmek onları geri getirmez, revert’i revert etmek getirir."
+          }
+        }
+      }
+    },
+    "Other commits there make the same changes: it was squashed, rebased or cherry-picked.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oradaki başka commit’ler aynı değişiklikleri yapıyor: squash, rebase veya cherry-pick edilmiş."
+          }
+        }
+      }
+    },
+    "Commits there say they were cherry-picked from it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oradaki commit’ler bu branch’ten cherry-pick edildiklerini söylüyor."
+          }
+        }
+      }
+    },
+    "The branch was rebased or amended after it was merged on %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch %@ tarihinde merge edildikten sonra rebase veya amend edilmiş."
+          }
+        }
+      }
+    },
+    "Brought in by %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getiren: %@."
+          }
+        }
+      }
+    },
+    "First in %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İlk girdiği sürüm: %@."
+          }
+        }
+      }
+    },
+    "Environments": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ortamlar"
+          }
+        }
+      }
+    },
+    "A shared branch, such as a test pool, or the tags of an app's releases. Fill in the app only if this repository ships several.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test pool’u gibi ortak bir branch veya bir uygulamanın sürüm tag’leri. Uygulamayı yalnızca bu repodan birden fazla uygulama çıkıyorsa doldur."
+          }
+        }
+      }
+    },
+    "Add Environment": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ortam Ekle"
+          }
+        }
+      }
+    },
+    "Test pool": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test pool’u"
+          }
+        }
+      }
+    },
+    "All apps": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm uygulamalar"
+          }
+        }
+      }
+    },
+    "Kind": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tür"
+          }
+        }
+      }
+    },
+    "Release tags": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürüm tag’leri"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seç…"
+          }
+        }
+      }
+    },
+    "%@ (gone)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (artık yok)"
+          }
+        }
+      }
+    },
+    "Pattern": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desen"
+          }
+        }
+      }
+    },
+    "* stands for anything. Release candidates count only when the pattern names them: v*-rc*": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "* her şeyin yerine geçer. Release candidate’lar yalnızca desende yazıyorsa sayılır: v*-rc*"
+          }
+        }
+      }
+    },
+    "%lld releases, newest %@": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld release: %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld releases, newest %2$@"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld sürüm, en yenisi %2$@"
+          }
+        }
+      }
+    },
+    "No tag matches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleşen tag yok"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

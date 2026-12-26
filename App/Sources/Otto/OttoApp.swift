@@ -97,6 +97,7 @@ final class RepoModel {
     var history: HistorySelection = .uncommitted {
         didSet {
             guard history != oldValue else { return }
+            showingPlaces = false
             ActivityLog.shared.add("shows \(history.kind)")
             loadCommit()
             unfold(for: history)
@@ -172,6 +173,7 @@ final class RepoModel {
 
     /// Shows the history of a branch or tag, by its full name, from its newest commit `tip`.
     func view(_ ref: ViewedRef, tip: String) {
+        showingPlaces = false
         reveal(tip)
         viewed = ref
     }
@@ -191,7 +193,7 @@ final class RepoModel {
         didSet {
             guard query != oldValue else { return }
             reading = false
-            if query.isEmpty { searchesAll = false }
+            if query.isEmpty { searchesAll = false } else { showingPlaces = false } // results show in the history
             search()
         }
     }
@@ -282,6 +284,8 @@ final class RepoModel {
     /// The thread the reader went to from the window with all of them.
     var revealedThread: String?
     var openingPullRequest = false
+    /// The page with every branch's place among the environments is shown instead of the history.
+    var showingPlaces = false { didSet { if showingPlaces != oldValue { ActivityLog.shared.add(showingPlaces ? "environments page" : "environments page closed") } } }
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
         set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
@@ -365,7 +369,7 @@ final class RepoModel {
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
-        (reviews, revealed, openingPullRequest) = ([:], nil, false)
+        (reviews, revealed, openingPullRequest, showingPlaces) = ([:], nil, false, false)
         (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
         (discussionRead, revealedThread) = (nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
@@ -1038,8 +1042,8 @@ struct RepoView: View {
         .foregroundStyle(Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor))
         .task { Updater.shared.start() } // idempotent: the first window starts the daily check
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
-            Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
-            Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
+            Button("") { model.showingPlaces = false; model.history = .uncommitted }.keyboardShortcut("1").hidden()
+            Button("") { model.showingPlaces = false; if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
                 .keyboardShortcut("2").hidden()
             Button("") { withAnimation(.snappy) { focusDetail.toggle() } }
                 .keyboardShortcut(.return, modifiers: [.command, .option]).hidden()
@@ -1109,7 +1113,13 @@ struct RepoView: View {
                     .navigationTitle(Repositories.name(model.path))
                     .toolbar { MergeControls(model: model, fullScreen: fullScreen) }
             } else {
-                Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
+                Group {
+                    if model.showingPlaces, model.repo != nil, model.error == nil {
+                        PlacesPage(model: model).id(model.path)
+                    } else {
+                        Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
+                    }
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8) // clear of the toolbar
@@ -1117,7 +1127,7 @@ struct RepoView: View {
                     .toolbar {
                         Controls(model: model, newBranch: { newBranchStart = .some(nil) },
                                  addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
-                                 back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
+                                 back: focusDetail && !model.showingPlaces ? { withAnimation(.snappy) { focusDetail = false } } : nil,
                                  sidebarHidden: sidebar == .detailOnly)
                     }
                     .modifier(Search(model: model, searching: $searching))
