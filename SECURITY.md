@@ -16,7 +16,7 @@ Only the latest release gets security fixes.
 Otto runs your installed Claude Code or Codex CLI. Requests run in an empty directory and get only what the
 feature needs, such as the staged diff, the conflict regions with their context, or the changes to review.
 Claude Code runs without tools, so it can't open any file. Codex runs in its read-only sandbox, which can't
-change files but may still read them.
+change files but may still read them. An API key you enter in Settings is kept in the macOS Keychain.
 
 Files matching `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`, `.npmrc` and `.netrc`
 are never sent. Add your own patterns, one per line, in a `.ottoignore` file at the repository root.
@@ -40,7 +40,7 @@ Güvenlik düzeltmeleri yalnızca son sürüme gelir.
 Otto kurulu Claude Code ya da Codex CLI'ını çalıştırır. İstekler boş bir dizinde çalışır ve yalnızca özelliğin
 ihtiyaç duyduğunu alır: örneğin staged diff, bağlamıyla birlikte conflict bölgeleri ya da incelenecek
 değişiklikler. Claude Code araçsız çalışır, yani hiçbir dosyayı açamaz. Codex salt okunur sandbox'ında çalışır,
-dosya değiştiremez ama okuyabilir.
+dosya değiştiremez ama okuyabilir. Ayarlar'da girdiğin API anahtarı macOS Keychain'de saklanır.
 
 `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`, `.npmrc` ve `.netrc` ile eşleşen
 dosyalar asla gönderilmez. Kendi kalıplarını, satır başına bir tane olmak üzere, repo kökündeki `.ottoignore`

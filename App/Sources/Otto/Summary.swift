@@ -37,7 +37,7 @@ extension RepoModel {
         // The agent's text, so in the language of the app and not of the repository.
         let language = Bundle.main.preferredLocalizations.first?.hasPrefix("tr") == true ? "Turkish" : "English"
         Task.detached {
-            let result = Result { try repo.summarizeCheckpoint(id: id, tree: tree, language: language, agent: agent, stop: session.stop) }
+            let result = Result { try repo.summarizeCheckpoint(id: id, tree: tree, language: language, agent: agent.ready(), stop: session.stop) }
             await MainActor.run {
                 // Stopped, or another repository is open.
                 guard self.isOpen(repo), self.summaries[id]?.id == session.id else { return }

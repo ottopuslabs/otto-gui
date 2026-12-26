@@ -14,19 +14,9 @@ struct BranchList: View {
     @State private var closed: Set<String> = []
     /// Closed while filtering, which opens everything: forgotten with the next filter.
     @State private var closedInResults: Set<String> = []
-    @State private var cache = Cache()
+    @State private var cache = BranchTreeCache()
     @State private var dropTarget: String?
     @State private var drop: (source: String, target: String)?
-
-    /// The tree for the last input: the view is drawn again for much else (a drag, a folder, a fetch).
-    private final class Cache {
-        private var last = (input: BranchTree.Input(), tree: BranchTree(.init()))
-
-        func tree(_ input: BranchTree.Input) -> BranchTree {
-            if input != last.input { last = (input, BranchTree(input)) }
-            return last.tree
-        }
-    }
 
     /// The checked-out branch, to tell a checkout from opening another repository or reading this one.
     private struct Head: Equatable {
@@ -72,10 +62,7 @@ struct BranchList: View {
                     .help("Show all branches (Esc)")
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .frame(height: 28)
-        .background(Capsule().fill(Color(nsColor: .ottoPaper)).strokeBorder(Color(nsColor: .separatorColor)))
+        .searchCapsule()
         .help("Filter branches, stashes and tags by name (⌥⌘F)")
         .background { Button("") { filtering = true }.keyboardShortcut("f", modifiers: [.command, .option]).hidden() }
         .padding(.horizontal, 8)
@@ -208,7 +195,7 @@ struct BranchList: View {
     /// view, this one is where commits go. `width` is what a long name asks for instead of all of its own;
     /// without `counts` they are in the name's help.
     private func line(_ b: BranchRow, _ label: String, width: CGFloat? = nil, counts: Bool = true) -> some View {
-        let moved = [b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " ")
+        let moved = BranchMarks.moved(b)
         let name = b.isHead ? String(localized: "\(b.name) (checked out)") : b.name
         return HStack(spacing: 4) { // what is saved goes to the name
             Label {
@@ -219,29 +206,7 @@ struct BranchList: View {
             }
             .help(counts || moved.isEmpty ? name : "\(name) \(moved)")
             Spacer(minLength: 0)
-            if model.switching == ViewedRef(b) {
-                ProgressView().controlSize(.small)
-            } else if b.isHead {
-                Text(verbatim: "HEAD").font(.caption.weight(.semibold)).fixedSize()
-                    .foregroundStyle(Color(nsColor: .ottoOnAccent))
-                    .padding(.horizontal, 6)
-                    .background(Color.ottoAccent, in: Capsule())
-            } else if let holder = model.holder(of: b) {
-                Image(nsImage: WorktreeIcon.small)
-                    .foregroundStyle(.secondary)
-                    .help("Checked out in the worktree \(holder.name)")
-                    .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
-            }
-            if b.gone {
-                Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
-            } else if counts, !moved.isEmpty {
-                Text(moved)
-                    .font(.caption.monospacedDigit())
-                    .fixedSize()
-                    .padding(.horizontal, 5)
-                    .background(.quaternary, in: Capsule())
-                    .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
-            }
+            BranchMarks(model: model, branch: b, counts: counts)
         }
     }
 
@@ -295,9 +260,7 @@ private struct RefRows<Ref, Content: View>: View {
             HStack(spacing: 0) {
                 if let ref = row.ref { content(ref, row.label).labelStyle(Tight()) } else { folder(row) }
             }
-            // One step per level, the arrow's width: a ref's dot sits under the first letter of its folder's
-            // name (the dot is drawn 4 pt into its mark's frame).
-            .padding(.leading, Self.step * CGFloat(row.depth) - (row.ref == nil ? 0 : 4))
+            .padding(.leading, RefIndent.of(row))
             // All of the row. With listRowBackground here the list looks at every row, not just those in sight.
             .background {
                 if let ref = row.ref, targeted(ref) || viewed(ref) {
@@ -306,8 +269,6 @@ private struct RefRows<Ref, Content: View>: View {
             }
         }
     }
-
-    static var step: CGFloat { 12 }
 
     /// Name close to its mark: the list's own Label leaves an icon column wide enough to push it ~14 pt further.
     private struct Tight: LabelStyle {
@@ -318,20 +279,7 @@ private struct RefRows<Ref, Content: View>: View {
 
     private func folder(_ row: RefRow<Ref>) -> some View {
         Button { withAnimation { toggle(row.id) } } label: {
-            HStack(spacing: 0) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .rotationEffect(.degrees(row.open ? 90 : 0))
-                    .frame(width: Self.step, alignment: .leading)
-                // Closed, it stands in for what is inside.
-                Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
-                Spacer()
-                if !row.open || row.depth == 0 { // a top node always: how many there are
-                    Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-            }
-            .lineLimit(1)
-            .contentShape(Rectangle())
+            FolderLabel(row: row)
         }
         .buttonStyle(.plain)
         .accessibilityValue(row.open ? Text("Expanded") : Text("Collapsed"))
@@ -341,30 +289,82 @@ private struct RefRows<Ref, Content: View>: View {
     }
 }
 
-/// Toolbar: the current branch; its menu switches to another local branch or creates one.
-struct BranchMenu: View, Equatable {
-    let model: RepoModel
-    let newBranch: () -> Void
+extension View {
+    /// The field over a list of branches, in the sidebar and in the toolbar's branch menu.
+    func searchCapsule(fill: Color = Color(nsColor: .ottoPaper)) -> some View {
+        padding(.leading, 12)
+            .padding(.trailing, 8)
+            .frame(height: 28)
+            .background(Capsule().fill(fill).strokeBorder(Color(nsColor: .separatorColor)))
+    }
+}
 
-    /// Drawn again when what it reads from the model changes, not with the toolbar around it: the menu has an
-    /// item for every branch, and they are all made each time.
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.model === b.model }
+/// What is at the end of a branch's row: that it is checked out, here or in a worktree, and how it stands to its upstream.
+struct BranchMarks: View {
+    let model: RepoModel
+    let branch: BranchRow
+    var counts = true
+
+    static func moved(_ b: BranchRow) -> String {
+        [b.ahead > 0 ? "↑\(b.ahead)" : nil, b.behind > 0 ? "↓\(b.behind)" : nil].compactMap { $0 }.joined(separator: " ")
+    }
 
     var body: some View {
-        Menu {
-            Section("Switch to") {
-                ForEach(model.branches.filter { !$0.remote }, id: \.name) { b in
-                    Toggle(b.name, isOn: Binding(get: { b.isHead }, set: { _ in
-                        model.checkout(b)
-                    }))
-                }
-            }
-            Button("New Branch…", action: newBranch)
-        } label: {
-            Label(model.branch.isEmpty ? String(localized: "Branch") : model.branch.middleTruncated(), systemImage: "arrow.triangle.branch")
+        let b = branch, moved = Self.moved(b)
+        if model.switching == ViewedRef(b) {
+            ProgressView().controlSize(.small)
+        } else if b.isHead {
+            Text(verbatim: "HEAD").font(.caption.weight(.semibold)).fixedSize()
+                .foregroundStyle(Color(nsColor: .ottoOnAccent))
+                .padding(.horizontal, 6)
+                .background(Color.ottoAccent, in: Capsule())
+        } else if let holder = model.holder(of: b) {
+            Image(nsImage: WorktreeIcon.small)
+                .foregroundStyle(.secondary)
+                .help("Checked out in the worktree \(holder.name)")
+                .accessibilityLabel(Text("Checked out in the worktree \(holder.name)"))
         }
-        .labelStyle(.titleAndIcon) // on the menu: inside its label the toolbar ignores it and shows the icon only
-        .help("Current branch")
+        if b.gone {
+            Text("gone").font(.caption).foregroundStyle(.secondary).help("The upstream branch was deleted")
+        } else if counts, !moved.isEmpty {
+            Text(moved)
+                .font(.caption.monospacedDigit())
+                .fixedSize()
+                .padding(.horizontal, 5)
+                .background(.quaternary, in: Capsule())
+                .help(b.upstream.map { String(localized: "Commits ahead of / behind \($0)") } ?? String(localized: "Commits ahead of / behind upstream"))
+        }
+    }
+}
+
+/// How far in a row of the tree is.
+enum RefIndent {
+    static let step: CGFloat = 12
+
+    /// One step per level, the arrow's width: a ref's dot sits under the first letter of its folder's
+    /// name (the dot is drawn 4 pt into its mark's frame).
+    static func of<Ref>(_ row: RefRow<Ref>) -> CGFloat { step * CGFloat(row.depth) - (row.ref == nil ? 0 : 4) }
+}
+
+/// A folder's arrow, name and count, in the sidebar and in the toolbar's branch menu.
+struct FolderLabel<Ref>: View {
+    let row: RefRow<Ref>
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .bold))
+                .rotationEffect(.degrees(row.open ? 90 : 0))
+                .frame(width: RefIndent.step, alignment: .leading)
+            // Closed, it stands in for what is inside.
+            Text(row.label).fontWeight(row.hasHead && !row.open ? .semibold : .regular)
+            Spacer()
+            if !row.open || row.depth == 0 { // a top node always: how many there are
+                Text("\(row.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+        .contentShape(Rectangle())
     }
 }
 

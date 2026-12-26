@@ -197,7 +197,7 @@ struct WorktreeMenu: View {
             Button("New Worktree…", action: add)
             Button("Manage Worktrees…") { model.managingWorktrees = [] }
         } label: {
-            Label { Text("Worktrees") } icon: { Image(nsImage: WorktreeIcon.regular) }
+            Label { Text("Worktrees") } icon: { Image(nsImage: WorktreeIcon.regular) }.softMenuIcon()
         }
         .help("Worktrees: one checkout per parallel task, e.g. one per agent")
     }

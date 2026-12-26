@@ -65,7 +65,7 @@ extension RepoModel {
         let language = ReviewLanguage.chosen.forAgent
         reviews[shown] = session
         Task.detached {
-            let result = Result { try repo.review(target: target, language: language, agent: agent, stop: session.stop) }
+            let result = Result { try repo.review(target: target, language: language, agent: agent.ready(), stop: session.stop) }
             await MainActor.run {
                 // Stopped, or another repository is open.
                 guard self.isOpen(repo), self.reviews[shown]?.id == session.id else { return }
@@ -157,18 +157,15 @@ struct ReviewMenu: View {
     @AppStorage(ReviewLanguage.key) private var language = ReviewLanguage.commits
 
     var body: some View {
-        Menu("Review with AI", systemImage: "text.bubble") {
+        Menu {
             Button(title) { model.review() }
                 .disabled(!model.canReview)
             Button("Show Changes on This Branch") { model.showBranchChanges() }
-            if model.agents.count > 1 {
-                Picker("Agent", selection: Binding(get: { model.preferredAgent?.name ?? "" }, set: { model.preferredAgentName = $0 })) {
-                    ForEach(model.agents, id: \.name) { Text(verbatim: $0.name).tag($0.name) }
-                }
-            }
             ReviewLanguagePicker(language: $language)
             Divider()
             Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
+        } label: {
+            Label("Review with AI", systemImage: "sparkles").softMenuIcon()
         }
         .help(model.aiBlocker ?? String(localized: "Have an agent review these changes, or open a pull request"))
     }

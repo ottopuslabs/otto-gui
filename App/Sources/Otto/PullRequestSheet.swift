@@ -433,7 +433,7 @@ struct PullRequestSheet: View {
         let (stop, draft) = (StopSignal(), makeDraft(chosen))
         (writing, problem) = (stop, nil)
         Task.detached {
-            let result = Result { try repo.writePullRequest(draft: draft, remote: remote, agent: agent, stop: stop) }
+            let result = Result { try repo.writePullRequest(draft: draft, remote: remote, agent: agent.ready(), stop: stop) }
             await MainActor.run {
                 guard !stop.stopped() else { return }
                 writing = nil
