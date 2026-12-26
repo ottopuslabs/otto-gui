@@ -192,7 +192,7 @@ fn an_agent_gets_one_more_try_and_a_bad_answer_is_reported() {
     assert_eq!(repo.suggest_split(good, Default::default()).unwrap().commits.len(), 2);
     let bad = agent(&tmp, "split-bad", r#"{"commits":[{"subject":"s","body":"","pieces":[1,2,3,4,5,6]}]}"#);
     let e = repo.suggest_split(bad, Default::default()).unwrap_err();
-    assert!(matches!(&e, CoreError::Coded { code, .. } if code == "split_unusable") && e.to_string().contains("no piece 6"), "{e}");
+    assert!(matches!(&e, CoreError::Coded { code, .. } if code == "proposal_unusable") && e.to_string().contains("no piece 6"), "{e}");
     sent(&tmp);
     fs::remove_dir_all(&tmp).unwrap();
 }

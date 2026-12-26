@@ -6,6 +6,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### New
 
+- Tidy up `fix`, `fix2`, `wip`: Otto notices such commits in a row and offers to join them, or select commits in the history and choose Tidy Up from the right-click menu. An agent proposes which ones are really one and writes a message for the result; you can split, join and reword before confirming. Or keep all commits and have only the last message rewritten. Commits already on the remote are pointed out and need a second yes, files stay untouched, and ⌥⌘Z brings the old commits back ([#46](https://github.com/ottopuslabs/otto-gui/issues/46))
 - Split into Commits… sorts everything uncommitted into a series of commits: an agent proposes which changes belong together, down to parts of a file, and writes the messages. You move changes between commits, reorder, merge or drop them before anything is committed, and ⌥⌘Z takes the whole series back. Files kept from AI are left out and stay uncommitted ([#42](https://github.com/ottopuslabs/otto-gui/issues/42))
 
 ### Fixed
