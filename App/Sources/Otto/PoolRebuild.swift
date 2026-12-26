@@ -125,12 +125,16 @@ import SwiftUI
                 self.path = path
                 let build = RepoModel()
                 if let e = build.open(path, remember: false) { fail(e); return }
-                build.continuing = { [weak self] in self?.goOn { try $0.continuePool() } }
-                self.build = build
+                follow(build)
                 next()
             case let .failure(e): if !stop.stopped() { fail(e.message) }
             }
         }
+    }
+
+    private func follow(_ build: RepoModel) {
+        build.continuing = { [weak self] in self?.goOn { try $0.continuePool() } }
+        self.build = build
     }
 
     private func next() {
