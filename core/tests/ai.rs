@@ -46,7 +46,7 @@ fn an_agent_that_cannot_be_started_or_fails_is_explained() {
 fn agent_clis_that_are_not_installed_say_so() {
     let (tmp, repo) = staged_repo("ai-missing");
     let installed = otto_core::available_agents();
-    for (agent, name) in [(AgentKind::Claude { setup: Default::default() }, "claude"), (AgentKind::Codex { setup: Default::default() }, "codex")] {
+    for (agent, name) in [(AgentKind::Claude { setup: Default::default() }, "claude"), (AgentKind::Codex { setup: Default::default() }, "codex"), (AgentKind::OpenCode { setup: Default::default() }, "opencode"), (AgentKind::Copilot { setup: Default::default() }, "copilot"), (AgentKind::Grok { setup: Default::default() }, "grok")] {
         if !installed.contains(&agent) {
             let e = message(&repo, agent);
             assert!(e.contains(&format!("`{name}` was not found")), "{e}");

@@ -4,6 +4,14 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## Unreleased
 
+### New
+
+- More AI to choose from in Settings: OpenCode, GitHub Copilot and Grok through their own sign-in, models running on your Mac with Ollama or LM Studio, Gemini, Hugging Face and OpenRouter with an API key, and any other server with an OpenAI-compatible API by its address. Each has its own model and reasoning, and works for commit messages, conflicts, reviews, summaries and pull request texts ([#97](https://github.com/ottopuslabs/otto-gui/issues/97))
+
+### Changed
+
+- If the AI you chose in Settings isn't available, Otto says so instead of sending the request to another one
+
 ### Fixed
 
 - The history can be dragged taller than its commits, as far down as the window allows, and the handle beside or under it no longer sticks after being dragged past its limit ([#91](https://github.com/ottopuslabs/otto-gui/issues/91))

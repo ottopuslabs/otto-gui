@@ -13,10 +13,12 @@ Only the latest release gets security fixes.
 
 ### What an AI agent receives
 
-Otto runs your installed Claude Code or Codex CLI. Requests run in an empty directory and get only what the
-feature needs, such as the staged diff, the conflict regions with their context, or the changes to review.
-Claude Code runs without tools, so it can't open any file. Codex runs in its read-only sandbox, which can't
-change files but may still read them. An API key you enter in Settings is kept in the macOS Keychain.
+Otto uses the one you choose in Settings: an agent installed on your Mac, a model running on it, or a server or
+service you connect with a key ([all of them](docs/AI_PROVIDERS.md)). It gets only what the feature needs, such as the
+staged diff, the conflict regions with their context, or the changes to review. Installed agents run in an empty
+directory. Claude Code, OpenCode, GitHub Copilot and Grok get no tools that open files. Codex runs in its read-only
+sandbox, which can't change files but may still read them. An API key you enter in Settings is kept in the macOS
+Keychain and sent only to the provider it is for.
 
 Files matching `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`, `.npmrc` and `.netrc`
 are never sent. Add your own patterns, one per line, in a `.ottoignore` file at the repository root.
@@ -37,10 +39,12 @@ Güvenlik düzeltmeleri yalnızca son sürüme gelir.
 
 ### AI agent'ına ne gider
 
-Otto kurulu Claude Code ya da Codex CLI'ını çalıştırır. İstekler boş bir dizinde çalışır ve yalnızca özelliğin
-ihtiyaç duyduğunu alır: örneğin staged diff, bağlamıyla birlikte conflict bölgeleri ya da incelenecek
-değişiklikler. Claude Code araçsız çalışır, yani hiçbir dosyayı açamaz. Codex salt okunur sandbox'ında çalışır,
-dosya değiştiremez ama okuyabilir. Ayarlar'da girdiğin API anahtarı macOS Keychain'de saklanır.
+Otto, Ayarlar'da seçtiğini kullanır: Mac'inde kurulu bir agent, Mac'inde çalışan bir model ya da anahtarla bağlandığın
+bir sunucu veya servis ([hepsi](docs/AI_PROVIDERS.md)). Yalnızca özelliğin ihtiyaç duyduğu şey gider: örneğin staged
+diff, bağlamıyla birlikte conflict bölgeleri ya da incelenecek değişiklikler. Kurulu agent'lar boş bir dizinde çalışır.
+Claude Code, OpenCode, GitHub Copilot ve Grok'a dosya açan araç verilmez. Codex salt okunur sandbox'ında çalışır, dosya
+değiştiremez ama okuyabilir. Ayarlar'da girdiğin API anahtarı macOS Keychain'de saklanır ve yalnızca ait olduğu
+sağlayıcıya gönderilir.
 
 `.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`, `secrets/**`, `.npmrc` ve `.netrc` ile eşleşen
 dosyalar asla gönderilmez. Kendi kalıplarını, satır başına bir tane olmak üzere, repo kökündeki `.ottoignore`
