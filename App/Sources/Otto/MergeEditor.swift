@@ -525,6 +525,18 @@ final class CodeView: NSTextView {
         textContainerInset = NSSize(width: 0, height: 6)
     }
 
+    // Where the first line has a conflict, the text begins below its actions. AppKit takes that room for
+    // empty: it moves the text up by as much, and leaves it out of the height.
+    override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: textContainerInset.height) }
+
+    override func setFrameSize(_ size: NSSize) {
+        var size = size
+        if let layoutManager, let textContainer {
+            size.height = max(size.height, layoutManager.usedRect(for: textContainer).maxY + 2 * textContainerInset.height)
+        }
+        super.setFrameSize(size)
+    }
+
     override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
         guard super.shouldChangeText(in: range, replacementString: text) else { return false }
         if let text { pane?.willEdit(range, length: (text as NSString).length) }

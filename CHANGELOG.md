@@ -7,6 +7,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### Fixed
 
 - The history can be dragged taller than its commits, as far down as the window allows, and the handle beside or under it no longer sticks after being dragged past its limit ([#91](https://github.com/ottopuslabs/otto-gui/issues/91))
+- A conflict on a file's first line has its Accept buttons in the merge page, as every other conflict does ([#111](https://github.com/ottopuslabs/otto-gui/issues/111))
 
 ## 0.6.0
 
