@@ -69,6 +69,7 @@ struct CheckpointsSheet: View {
                 Spacer()
                 Text(cp.moment).foregroundStyle(.secondary).monospacedDigit()
             }
+            .readableWhenChosen()
         }
     }
 

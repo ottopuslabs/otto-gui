@@ -20,6 +20,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### Fixed
 
 - Turkish: shorter texts, so that buttons are no longer cut off or push others out of the row. In a narrow window the review bar keeps Keep All and Open Pull Request in a menu ([#107](https://github.com/ottopuslabs/otto-gui/issues/107))
+- The chosen file can be read again in light mode: its name, folder and line counts are light on the dark fill, also in the lists of worktrees and checkpoints ([#108](https://github.com/ottopuslabs/otto-gui/issues/108))
 - The history can be dragged taller than its commits, as far down as the window allows, and the handle beside or under it no longer sticks after being dragged past its limit ([#91](https://github.com/ottopuslabs/otto-gui/issues/91))
 
 ## 0.6.0
