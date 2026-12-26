@@ -603,6 +603,11 @@ impl RepoHandle {
         Ok(found)
     }
 
+    /// The commit that is checked out: the new pool, in its worktree.
+    pub fn head_commit(&self) -> Result<String, CoreError> {
+        commit_id(&self.workdir_path()?, "HEAD")
+    }
+
     /// The files that differ between two commits: the old pool and the new one.
     pub fn compare_commits(&self, from: String, to: String) -> Result<Vec<FileChange>, CoreError> {
         changes_between(&self.workdir_path()?, &from, &to)

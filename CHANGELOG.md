@@ -7,6 +7,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### New
 
 - Releases & Environments (Environments in the sidebar, ⇧⌘E): every branch against your test pool, release candidates and each app's releases, and since when it is there. Otto suggests the environments from the repository's branches and tags. It says when a branch went on after its merge, was reverted, or is there under other commits because it was squashed or rebased. List what is in test but not released, or what is new in a release ([#95](https://github.com/ottopuslabs/otto-gui/issues/95))
+- Rebuild a test pool after a release: Otto starts a new one from the release and brings back only the branches that are still being tested. It lists what goes in and what was released, and an agent can advise where git isn't sure. The new pool is built beside your work; when a branch conflicts, Otto offers the resolution the old pool had. You see how the files differ before it replaces the old pool, which is kept as a backup, and pushing is a step of its own ([#96](https://github.com/ottopuslabs/otto-gui/issues/96))
 
 ### Fixed
 
