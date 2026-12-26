@@ -221,7 +221,7 @@ struct SplitSheet: View {
         Button("Move Down") { draft?.shift(commit.id, by: 1) }.disabled(n == count - 1)
         Divider()
         Button("Merge into the Commit Before") { draft?.mergeUp(commit.id) }.disabled(n == 0)
-        Button("Leave Its Changes Uncommitted") { draft?.drop(commit.id) }
+        Button(commit.pieces.isEmpty ? "Remove" : "Leave Its Changes Uncommitted") { draft?.drop(commit.id) }
     }
 
     private var pickedPieces: Set<UInt32> {
@@ -251,8 +251,8 @@ struct SplitSheet: View {
                 Section {
                     HStack {
                         let n = draft.commits.firstIndex { $0.id == id } ?? 0
-                        Button("Move Up", systemImage: "arrow.up") { self.draft?.shift(id, by: -1) }.disabled(n == 0)
-                        Button("Move Down", systemImage: "arrow.down") { self.draft?.shift(id, by: 1) }.disabled(n == draft.commits.count - 1)
+                        Button("Move Up", systemImage: "arrow.up") { self.draft?.shift(id, by: -1) }.disabled(n == 0).labelStyle(.iconOnly).help("Move Up")
+                        Button("Move Down", systemImage: "arrow.down") { self.draft?.shift(id, by: 1) }.disabled(n == draft.commits.count - 1).labelStyle(.iconOnly).help("Move Down")
                         Button("Merge into the Commit Before") { self.draft?.mergeUp(id) }.disabled(n == 0)
                     }
                 } footer: {
@@ -286,7 +286,10 @@ struct SplitSheet: View {
                 .keyboardShortcut(.cancelAction)
                 .disabled(stopping)
                 let count = draft?.commits.count ?? 0
-                Button(count == 0 ? String(localized: "Commit") : String(localized: "Make \(count) Commits")) { commit() }
+                // As wide before the proposal is there: growing then, it would slip under a click meant for Cancel.
+                Button { commit() } label: {
+                    Text(count == 0 ? String(localized: "Commit") : String(localized: "Make \(count) Commits")).frame(minWidth: 120)
+                }
                     .buttonStyle(.ottoProminent)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(draft?.isReady != true || committing)

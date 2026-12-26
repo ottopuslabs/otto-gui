@@ -10751,22 +10751,22 @@
         }
       }
     },
-    "%@ is a branch people usually share. Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch.": {
+    "%@ is a branch people usually share. Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch, and ⌥⌘Z can’t undo it.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ genelde ortak kullanılan bir branch. Eski commit’leri almış olanlar bir sonraki pull’da sorun yaşar. Force push yalnızca son fetch’inden beri kimse push yapmadıysa geçer."
+            "value": "%@ genelde ortak kullanılan bir branch. Eski commit’leri almış olanlar bir sonraki pull’da sorun yaşar. Force push yalnızca son fetch’inden beri kimse push yapmadıysa geçer ve ⌥⌘Z ile geri alınamaz."
           }
         }
       }
     },
-    "Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch.": {
+    "Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch, and ⌥⌘Z can’t undo it.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eski commit’leri almış olanlar bir sonraki pull’da sorun yaşar. Force push yalnızca son fetch’inden beri kimse push yapmadıysa geçer."
+            "value": "Eski commit’leri almış olanlar bir sonraki pull’da sorun yaşar. Force push yalnızca son fetch’inden beri kimse push yapmadıysa geçer ve ⌥⌘Z ile geri alınamaz."
           }
         }
       }

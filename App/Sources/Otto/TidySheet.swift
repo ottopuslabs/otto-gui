@@ -146,9 +146,9 @@ struct TidySheet: View {
             Button("Tidy Up Only", role: .destructive) { apply(pushing: false) }
         } message: {
             if let branch = draft?.plan.sharedBranch {
-                Text("\(branch) is a branch people usually share. Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch.")
+                Text("\(branch) is a branch people usually share. Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch, and ⌥⌘Z can’t undo it.")
             } else {
-                Text("Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch.")
+                Text("Whoever has the old commits gets into trouble with their next pull. The force push goes through only if nobody pushed since your last fetch, and ⌥⌘Z can’t undo it.")
             }
         }
     }
