@@ -166,7 +166,7 @@ struct StepKeys: NSViewRepresentable {
 }
 
 /// NSTableView with fixed-height (or computed, when wrapping) rows: smooth with 20 000 lines,
-/// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines.
+/// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines, ⌘C to copy them.
 struct DiffTable: NSViewRepresentable {
     let diff: FileDiff
     let id: String
@@ -217,6 +217,7 @@ struct DiffTable: NSViewRepresentable {
         c.onSuggestion = suggestions.act
         c.onReply = suggestions.reply
         c.onComment = suggestions.comment
+        (c.table as? FocusTable)?.copyText = { [weak c] in c?.text(rows: $0) }
         (c.table as? FocusTable)?.commentPlace = suggestions.comment == nil ? nil : { [weak c] in c?.commentPlace(row: $0, x: $1) }
         steps.table = c
         defer { c.reveal(suggestions.revealed) }
@@ -283,8 +284,8 @@ struct DiffTable: NSViewRepresentable {
         private var textWidth: CGFloat = 0
         /// How far the code is scrolled sideways.
         var offset: CGFloat = 0
-        /// Selected line indices per hunk.
-        private var picked: [Int: Set<UInt32>] = [:]
+        /// Selected changed lines per hunk: what the buttons act on.
+        private(set) var picked: [Int: Set<UInt32>] = [:]
 
         func rebuild() {
             guard let diff else { return }
@@ -467,7 +468,25 @@ struct DiffTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-            !actions.isEmpty && isChange(items[row])
+            switch items[row] {
+            case .line, .pair: true
+            default: false
+            }
+        }
+
+        /// The code of the lines in these rows, without numbers and signs. A pair gives its new side, or the old one when
+        /// there is no other. Nil when no row is a line.
+        func text(rows: IndexSet) -> String? {
+            guard let diff else { return nil }
+            let lines = rows.compactMap { row -> String? in
+                guard items.indices.contains(row) else { return nil }
+                switch items[row] {
+                case let .line(h, i): return diff.hunks[h].lines[i].text
+                case let .pair(h, r): return (r.right ?? r.left).map { diff.hunks[h].lines[Int($0)].text }
+                default: return nil
+                }
+            }
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
         }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
@@ -475,7 +494,7 @@ struct DiffTable: NSViewRepresentable {
             picked = [:]
             for row in table.selectedRowIndexes {
                 switch items[row] {
-                case let .line(h, i): picked[h, default: []].insert(UInt32(i))
+                case let .line(h, i) where diff.hunks[h].lines[i].kind != .context: picked[h, default: []].insert(UInt32(i))
                 case let .pair(h, r):
                     for i in [r.left, r.right].compactMap({ $0 }) where diff.hunks[h].lines[Int(i)].kind != .context {
                         picked[h, default: []].insert(i)
@@ -748,7 +767,7 @@ final class DiffLineView: NSView {
         case .removed: .systemRed
         case .context: nil
         }
-        if selected, line.kind != .context {
+        if selected {
             NSColor.ottoAccent.withAlphaComponent(0.3).setFill()
             rect.fill()
         } else if let tint {
@@ -876,7 +895,8 @@ final class ClosureButton: NSButton {
     @objc private func fire() { run() }
 }
 
-/// A table that reports when it takes keyboard focus, so the layout can follow what is being read.
+/// A table that reports when it takes keyboard focus, so the layout can follow what is being read,
+/// and copies its selected rows when it is told what they say.
 final class FocusTable: NSTableView {
     var onFocus: (() -> Void)?
     /// ↑ and ↓ without modifiers, when set.
@@ -895,6 +915,20 @@ final class FocusTable: NSTableView {
         let ok = super.becomeFirstResponder()
         if ok { onFocus?() }
         return ok
+    }
+
+    /// What the rows say, for copying; nil when there is nothing to copy.
+    var copyText: ((IndexSet) -> String?)?
+
+    @objc func copy(_ sender: Any?) {
+        guard let text = (sender as? NSMenuItem)?.representedObject as? String ?? copyText?(selectedRowIndexes) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard item.action == #selector(copy(_:)) else { return super.validateUserInterfaceItem(item) }
+        return (item as? NSMenuItem)?.representedObject is String || copyText?(selectedRowIndexes) != nil
     }
 
     /// Where a comment on the line at a row and x goes; nil when lines take none.
@@ -950,10 +984,19 @@ final class FocusTable: NSTableView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard point(at: convert(event.locationInWindow, from: nil)) else { return super.menu(for: event) }
+        let spot = convert(event.locationInWindow, from: nil)
         let menu = NSMenu()
-        menu.addItem(withTitle: String(localized: "Comment on This Line…"), action: #selector(writeComment), keyEquivalent: "").target = self
-        return menu
+        // The selection when the click is in it, else the line under the pointer.
+        let row = row(at: spot)
+        if row >= 0, let text = copyText?(selectedRowIndexes.contains(row) ? selectedRowIndexes : IndexSet(integer: row)) {
+            let item = menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = text
+        }
+        if point(at: spot) {
+            menu.addItem(withTitle: String(localized: "Comment on This Line…"), action: #selector(writeComment), keyEquivalent: "").target = self
+        }
+        return menu.items.isEmpty ? super.menu(for: event) : menu
     }
 }
 
