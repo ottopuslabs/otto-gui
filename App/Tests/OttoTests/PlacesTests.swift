@@ -50,4 +50,28 @@ struct PlacesTests {
         #expect(names(.here(9)).isEmpty)
         #expect(places.canWait)
     }
+
+    @Test func aPoolIsOutdatedOnceItsWorkIsReleased() {
+        func there(_ commit: String?, release: String? = nil) -> EnvironmentCell {
+            var c = cell(.in, release: release)
+            c.commit = commit
+            return c
+        }
+        func places(_ branches: [PlacedBranch], at release: String = "v2") -> BranchPlaces {
+            func column(_ name: String, _ source: EnvironmentSource, _ at: String, _ releases: [String]) -> EnvironmentColumn {
+                EnvironmentColumn(environment: AppEnvironment(app: "", name: name, source: source), at: at, id: "0", time: 0, releases: releases)
+            }
+            return BranchPlaces(columns: [column("Pool", .branch(name: "refs/heads/pool"), "pool", []), column("Production", .tags(pattern: "v*"), release, ["v2", "v1"])],
+                                branches: branches, moreDeleted: 0)
+        }
+        let shipped = branch("shipped", [there("pool-merge"), there("main-merge", release: "v2")])
+        let open = branch("open", [there("other-merge"), cell(.out)])
+        #expect(places([shipped, open]).outdatedPool?.branches == 1)
+        #expect(places([shipped, open]).outdatedPool?.release == "v2")
+        #expect(places([open]).outdatedPool == nil)
+        // Rebuilt: it came with the release. Or long released, or an older release is looked at.
+        #expect(places([branch("shipped", [there("main-merge"), there("main-merge", release: "v2")])]).outdatedPool == nil)
+        #expect(places([branch("older", [there("pool-merge"), there("main-merge", release: "v1")])]).outdatedPool == nil)
+        #expect(places([branch("older", [there("pool-merge"), there("main-merge", release: "v1")])], at: "v1").outdatedPool == nil)
+    }
 }

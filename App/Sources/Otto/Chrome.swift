@@ -61,10 +61,11 @@ struct Controls: ToolbarContent {
         ToolbarItem(placement: .primaryAction) { ReviewMenu(model: model).menuIndicator(.hidden).disabled(model.repo == nil) }
         if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
         ToolbarItemGroup(placement: .primaryAction) {
-            Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
+            let (undoing, label) = model.undoable
+            Button("Undo", systemImage: "arrow.uturn.backward") { undoing.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])
-                .help(model.undoLabel.map { String(localized: "Undo \($0) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
-                .disabled(model.undoLabel == nil)
+                .help(label.map { String(localized: "Undo \($0) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
+                .disabled(label == nil)
             Button("Stash", systemImage: "tray.and.arrow.down") { model.stashing = [] }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .help("Set all changes aside for later (⇧⌘S)")
@@ -513,7 +514,7 @@ struct OttoProminentStyle: ButtonStyle {
                 .padding(.vertical, large ? 7 : 3)
                 .background(Color.ottoAccent.opacity(configuration.isPressed ? 0.7 : 1),
                             in: RoundedRectangle(cornerRadius: large ? 9 : 6, style: .continuous))
-                .opacity(enabled ? 1 : 0.3)
+                .opacity(enabled ? 1 : 0.45)
         }
     }
 }

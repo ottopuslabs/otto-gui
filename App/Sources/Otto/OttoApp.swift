@@ -284,6 +284,16 @@ final class RepoModel {
     var openingPullRequest = false
     /// The page with every branch's place among the environments is shown instead of the history.
     var showingPlaces = false { didSet { if showingPlaces != oldValue { ActivityLog.shared.add(showingPlaces ? "environments page" : "environments page closed") } } }
+    /// The test pool being rebuilt; shown on that page.
+    var rebuild: PoolRebuild?
+    /// What ⌥⌘Z is about, and its name. While a pool's conflicts are on screen: the files resolved for the
+    /// one shown, not what came before it and not the user's own work, which isn't in sight.
+    var undoable: (RepoModel, String?) {
+        guard showingPlaces, rebuild?.conflict != nil, let build = rebuild?.build else { return (self, undoLabel) }
+        return (build, build.mergeFiles.count > build.unresolved.count ? build.undoLabel : nil)
+    }
+    /// What Continue does instead, in a pool being built.
+    @ObservationIgnored var continuing: (@MainActor () -> Void)?
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
         set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
@@ -335,6 +345,7 @@ final class RepoModel {
             if UserDefaults.standard.object(forKey: "maintenance") as? Bool ?? true {
                 Task.detached(priority: .background) { _ = try? repo.maintain() }
             }
+            Task.detached(priority: .background) { repo.sweepPools() }
             if agents.isEmpty {
                 Task.detached {
                     let found = availableAgents()
@@ -352,6 +363,8 @@ final class RepoModel {
     /// `isOpen` false and drops its answer.
     private func close() {
         repo?.cancelSearch()
+        rebuild?.discard()
+        rebuild = nil
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (marked, lostTests) = ([], [])
@@ -673,6 +686,7 @@ final class RepoModel {
 
     /// Finishes the operation, or goes on to the next conflicts of a rebase.
     func continueMerge() {
+        if let continuing { continuing(); return }
         perform({ try $0.continueOperation() }) { self.mergeFiles = [] }
     }
 
@@ -1091,6 +1105,10 @@ struct RepoView: View {
         .modifier(DeleteBranchDialog(model: model))
         .modifier(ElsewhereDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
+        .onDisappear { // the window was closed: nobody can finish a pool that is being built in it
+            model.rebuild?.discard()
+            model.rebuild = nil
+        }
     }
 
     private var panes: some View {

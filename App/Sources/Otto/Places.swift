@@ -49,6 +49,27 @@ extension BranchPlaces {
         }
     }
 
+    struct OutdatedPool: Equatable {
+        let pool: AppEnvironment
+        let release: String
+        let branches: Int
+    }
+
+    /// The first pool with branches that came into it by themselves and are in the newest release too. In one
+    /// rebuilt from that release they came with it, by the same commit.
+    var outdatedPool: OutdatedPool? {
+        for (p, pool) in columns.enumerated() where pool.environment.isBranch {
+            for (r, release) in columns.enumerated() where release.environment.isRelease && release.at != nil && release.at == release.releases.first {
+                let shipped = branches.filter { b in
+                    b.cells[p].presence == .in && b.cells[p].commit != nil && b.cells[r].presence == .in
+                        && b.cells[r].release == release.at && b.cells[p].commit != b.cells[r].commit
+                }
+                if !shipped.isEmpty { return OutdatedPool(pool: pool.environment, release: release.at ?? "", branches: shipped.count) }
+            }
+        }
+        return nil
+    }
+
     /// There is both an environment that is a branch and one of releases.
     var canWait: Bool { columns.contains { $0.environment.isBranch } && columns.contains { $0.environment.isRelease } }
 }
@@ -173,6 +194,32 @@ extension BranchPlaces {
         else if let b = model.branches.first(where: { $0.name == at }) { model.view(ViewedRef(b), tip: commit) }
     }
 
+    /// Releases the user doesn't want to rebuild a pool for.
+    private var dismissed = Set(UserDefaults.standard.stringArray(forKey: "poolOffersDismissed") ?? [])
+
+    func offers(_ release: String) -> Bool { !dismissed.contains("\(model.path) \(release)") }
+
+    func dismiss(_ release: String) {
+        dismissed.insert("\(model.path) \(release)")
+        UserDefaults.standard.set(Array(dismissed), forKey: "poolOffersDismissed")
+    }
+
+    /// Opens the way to a new pool, from the newest releases or the main branch.
+    func rebuild(_ pool: AppEnvironment) {
+        let releases = (places?.columns ?? []).filter(\.environment.isRelease)
+        let tags = releases.flatMap { column in
+            [column.at].compactMap { $0 } + column.releases.prefix(5).filter { $0 != column.at }
+        }
+        let main = ["main", "master", "trunk", "develop"].compactMap { name in
+            self.model.branches.first { $0.remote && $0.name == "\($0.remoteName ?? "")/\(name)" } ?? self.model.branches.first { !$0.remote && $0.name == name }
+        }.first
+        var bases: [String] = []
+        for tag in tags where !bases.contains("refs/tags/\(tag)") { bases.append("refs/tags/\(tag)") }
+        if let main { bases.append(ViewedRef(main).ref) }
+        guard !bases.isEmpty else { model.alert = String(localized: "There is no release or main branch to start from."); return }
+        model.rebuild = PoolRebuild(model: model, pool: pool, bases: bases)
+    }
+
     func show(_ b: PlacedBranch) {
         guard let row = model.branches.first(where: { ViewedRef($0).ref == b.fullName }) else { return }
         model.view(ViewedRef(row), tip: row.id)
@@ -212,16 +259,23 @@ struct PlacesPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PlacesBar(desk: desk, toList: { listFocused = true }) { editing = true }
-            Divider()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if let rebuild = model.rebuild {
+                PoolPage(rebuild: rebuild)
+            } else {
+                VStack(spacing: 0) {
+                    PlacesBar(desk: desk, toList: { listFocused = true }) { editing = true }
+                    Divider()
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .glassPanel()
         .onAppear { desk.open() }
         .onDisappear { desk.end() }
         .onChange(of: model.branches) { desk.read() }
         .onChange(of: model.tags) { desk.read() }
+        .onChange(of: model.rebuild == nil) { _, over in if over { desk.open() } } // the pool may be another branch now
         .onChange(of: model.busy) { _, busy in if busy == nil { desk.read() } } // a fetch that brought nothing is news too
         .sheet(isPresented: $editing, onDismiss: { listFocused = true }) { EnvironmentsSheet(model: model, environments: desk.environments ?? []) { desk.save($0) } }
     }
@@ -233,6 +287,7 @@ struct PlacesPage: View {
             setup
         } else if let places = desk.places {
             VStack(spacing: 0) {
+                if let old = places.outdatedPool, desk.offers(old.release) { offer(old) }
                 PlacesTable(desk: desk, places: places, focused: $listFocused)
                     .onAppear { listFocused = true } // the arrow keys work at once
                 Divider()
@@ -242,6 +297,22 @@ struct PlacesPage: View {
             ContentUnavailableView("Can't be read", systemImage: "exclamationmark.triangle", description: Text(verbatim: problem))
         } else {
             ProgressView()
+        }
+    }
+
+    /// A release came out with work that the pool still has from before.
+    private func offer(_ old: BranchPlaces.OutdatedPool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "shippingbox").foregroundStyle(.secondary)
+                Text("\(old.release) is out, with \(old.branches) branches that \(old.pool.title) had for testing.").lineLimit(2)
+                Spacer(minLength: 8)
+                Button("Rebuild…") { desk.rebuild(old.pool) }.fixedSize()
+                Button("Dismiss", systemImage: "xmark") { desk.dismiss(old.release) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            Divider()
         }
     }
 
@@ -467,6 +538,10 @@ private struct PlacesHeader: View {
                         }
                     }
                 }
+            }
+            if column.environment.isBranch, column.id != nil {
+                Divider()
+                Button("Rebuild From a Release…") { desk.rebuild(column.environment) }
             }
             if let id = column.id {
                 Divider()
