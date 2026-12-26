@@ -7,7 +7,10 @@ import Testing
 extension RepoModelTests {
     @MainActor @Suite struct PoolRebuildTests {
         private func until(_ what: String, _ done: () -> Bool) async throws {
-            for _ in 0..<600 where !done() { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<600 {
+                if done() { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
             try #require(done(), "\(what)")
         }
 
