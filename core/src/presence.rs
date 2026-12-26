@@ -117,7 +117,7 @@ pub struct Places {
     walk: Option<Walk>,
     notes: Notes,
     /// What each commit, or squashed branch, changes (see `prints`).
-    prints: HashMap<String, u64>,
+    pub(crate) prints: HashMap<String, u64>,
     /// The last answer, and what it was asked for: the refs, the environments, how many deleted ones, compared or not.
     last: Option<(Asked, BranchPlaces)>,
 }
@@ -192,7 +192,7 @@ impl Walk {
 
 /// The branches a merge's subject names, as git, GitHub, GitLab and Bitbucket write it. Empty for other
 /// subjects, and for a pull, which merges the branch into itself.
-fn merged_branches(subject: &str) -> Vec<String> {
+pub(crate) fn merged_branches(subject: &str) -> Vec<String> {
     let one = |name: &str| if name.is_empty() { vec![] } else { vec![name.to_string()] };
     if let Some(rest) = subject.strip_prefix("Merge pull request #") {
         let from = rest.split_once(" from ").map_or("", |(_, from)| from.split_whitespace().next().unwrap_or(""));
@@ -216,7 +216,7 @@ fn merged_branches(subject: &str) -> Vec<String> {
 }
 
 /// The full commit ids after each `phrase` in `message`.
-fn ids_after(message: &str, phrase: &str) -> Vec<ObjectId> {
+pub(crate) fn ids_after(message: &str, phrase: &str) -> Vec<ObjectId> {
     let hex = |s: &str| s.split(|c: char| !c.is_ascii_hexdigit()).next().and_then(|s| ObjectId::from_hex(s.as_bytes()).ok());
     message.split(phrase).skip(1).filter_map(hex).collect()
 }
@@ -238,12 +238,12 @@ fn note(data: &[u8]) -> Note {
 }
 
 /// Branches that others go through: they are where work arrives, not work.
-fn is_line(name: &str) -> bool {
-    ["main", "master", "trunk", "develop", "development"].contains(&name) || shared(name).is_some() || name.starts_with("release/") || name.starts_with("releases/")
+pub(crate) fn is_line(name: &str) -> bool {
+    ["main", "master", "trunk", "develop", "development"].contains(&name) || shared(name).is_some() || name.starts_with("release/") || name.starts_with("releases/") || name.starts_with("backup/")
 }
 
 /// "origin/feature/x" → "feature/x", for a full name.
-fn plain<'a>(full: &'a str, remotes: &[String]) -> Option<&'a str> {
+pub(crate) fn plain<'a>(full: &'a str, remotes: &[String]) -> Option<&'a str> {
     if let Some(name) = full.strip_prefix("refs/heads/") {
         return Some(name);
     }
@@ -325,7 +325,7 @@ impl RepoHandle {
 
     /// What each of `asked` changes, as a number: the files and the lines added and removed, without where
     /// they are and what is around them. `asked` are commits, or two trees ("a b") to compare.
-    fn print(&self, prints: &mut HashMap<String, u64>, asked: &[String], stop: &StopSignal) -> Result<(), CoreError> {
+    pub(crate) fn print(&self, prints: &mut HashMap<String, u64>, asked: &[String], stop: &StopSignal) -> Result<(), CoreError> {
         let new: Vec<&String> = asked.iter().filter(|a| !prints.contains_key(*a)).collect();
         let dir = self.workdir_path()?;
         const ARGS: [&str; 9] = ["diff-tree", "--stdin", "-r", "-p", "--root", "--no-renames", "--no-ext-diff", "--no-textconv", "--unified=0"];

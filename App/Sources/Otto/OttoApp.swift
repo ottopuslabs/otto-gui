@@ -286,6 +286,10 @@ final class RepoModel {
     var openingPullRequest = false
     /// The page with every branch's place among the environments is shown instead of the history.
     var showingPlaces = false { didSet { if showingPlaces != oldValue { ActivityLog.shared.add(showingPlaces ? "environments page" : "environments page closed") } } }
+    /// The test pool being rebuilt; shown on that page.
+    var rebuild: PoolRebuild?
+    /// What Continue does instead, in a pool being built.
+    @ObservationIgnored var continuing: (@MainActor () -> Void)?
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
         set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
@@ -359,6 +363,8 @@ final class RepoModel {
     /// `isOpen` false and drops its answer.
     private func close() {
         repo?.cancelSearch()
+        rebuild?.discard()
+        rebuild = nil
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (marked, lostTests) = ([], [])
@@ -680,6 +686,7 @@ final class RepoModel {
 
     /// Finishes the operation, or goes on to the next conflicts of a rebase.
     func continueMerge() {
+        if let continuing { continuing(); return }
         perform({ try $0.continueOperation() }) { self.mergeFiles = [] }
     }
 
