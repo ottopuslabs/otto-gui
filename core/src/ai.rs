@@ -467,7 +467,8 @@ fn ask_program(agent: &AgentKind, program: PathBuf, prompt: &str, schema: &Value
         }
         AgentKind::Server { .. } => return Err(agent_err("a server is not a program")),
     }
-    cmd.current_dir(&scratch).env("PATH", user_path());
+    // PWD too: OpenCode goes by it, and would take the AGENTS.md of the folder Otto was started from along.
+    cmd.current_dir(&scratch).env("PWD", &scratch).env("PATH", user_path());
     let ended = process::run(&mut cmd, &prompt, Some(timeout), stop);
     let answer_file = std::fs::read_to_string(&out_file).ok();
     let _ = std::fs::remove_dir_all(&scratch);
