@@ -19,20 +19,28 @@ func draw(_ pixels: Int) -> NSBitmapImageRep {
     tile.addClip()
     NSGradient(colors: [grey(0.29), grey(0.08)])!.draw(in: rect, angle: 90)
 
-    // 24 units, as in OttoMark; larger on the tile where pixels are few.
-    let s: CGFloat = pixels <= 32 ? 33 : 28
-    c.translateBy(x: 512 - 12 * s, y: 512 - 12.2 * s); c.scaleBy(x: s, y: s)
-    c.setStrokeColor(.white); c.setLineCap(.round); c.setLineWidth(2.4)
-    for m: CGFloat in [1, -1] {
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 12 + x * m, y: y) }
-        c.move(to: p(2.45, 11.85)); c.addLine(to: p(2.45, 20.4))
-        c.move(to: p(0, 11.85)); c.addArc(tangent1End: p(7.35, 11.85), tangent2End: p(7.35, 17.6), radius: 3.2); c.addLine(to: p(7.35, 17.6))
+    // As in OttoMark: upright around the head's centre, then turned and fitted into 24 units.
+    // Where pixels are few: larger on the tile, three arms instead of four and a wider eye.
+    let few = pixels <= 32
+    let s: CGFloat = few ? 27 : 24
+    c.translateBy(x: 512 - 12 * s, y: 512 - 12 * s); c.scaleBy(x: s, y: s)
+    c.translateBy(x: few ? 16.12 : 16.65, y: few ? 7.11 : 6.66)
+    let fit: CGFloat = few ? 0.2363 : 0.2176
+    c.scaleBy(x: fit, y: fit); c.rotate(by: 42 * .pi / 180)
+    let arms: [CGFloat] = few ? [66, 88, 66] : [70, 92, 92, 70] // how far each reaches, from the right
+    let width = 48 / CGFloat(arms.count), flare: CGFloat = few ? 3 : 2, eye: CGFloat = few ? 10 : 8.5
+    c.move(to: CGPoint(x: -24, y: 24.5)); c.addLine(to: CGPoint(x: -24, y: 0))
+    c.addArc(center: .zero, radius: 24, startAngle: .pi, endAngle: 2 * .pi, clockwise: false)
+    c.addLine(to: CGPoint(x: 24, y: 24.5))
+    for (i, length) in arms.enumerated() {
+        let x = 24 - width * CGFloat(i + 1), bend = 24.5 + (length - 24.5) * 0.34
+        let tip = CGPoint(x: x + width / 2 + (CGFloat(arms.count - 1) / 2 - CGFloat(i)) * flare, y: length)
+        c.addQuadCurve(to: tip, control: CGPoint(x: x + width, y: bend))
+        c.addQuadCurve(to: CGPoint(x: x, y: 24.5), control: CGPoint(x: x, y: bend))
     }
-    c.strokePath()
-    c.addEllipse(in: CGRect(x: 6.2, y: 2.8, width: 11.6, height: 11.6))
-    c.setFillColor(.white); c.fillPath()
-    // The eye, in the tile's grey at that height.
-    c.setFillColor(grey(0.2).cgColor); c.fillEllipse(in: CGRect(x: 9.8, y: 6.4, width: 4.4, height: 4.4))
+    c.closePath()
+    c.addEllipse(in: CGRect(x: -eye, y: -eye, width: 2 * eye, height: 2 * eye)) // the eye is open: the tile shows through
+    c.setFillColor(.white); c.fillPath(using: .evenOdd)
     return rep
 }
 
