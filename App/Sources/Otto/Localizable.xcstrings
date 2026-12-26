@@ -4,6 +4,16 @@
     "  %@": {
       "shouldTranslate": false
     },
+    "%@ isn't ready. Install it or finish setting it up in Settings.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hazır değil. Kur ya da Ayarlar’da kurulumunu tamamla."
+          }
+        }
+      }
+    },
     "%lld comments": {
       "localizations": {
         "en": {
@@ -1058,6 +1068,26 @@
         }
       }
     },
+    "Another server": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir sunucu"
+          }
+        }
+      }
+    },
+    "Any server with an OpenAI-compatible API, such as llama.cpp, vLLM, MLX or your company's own. A key is sent as it is, so use one only over https or on your own network.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI uyumlu API’si olan herhangi bir sunucu: llama.cpp, vLLM, MLX ya da şirketininki. Anahtar olduğu gibi gönderilir, bu yüzden yalnızca https üzerinden veya kendi ağında kullan."
+          }
+        }
+      }
+    },
     "API key": {
       "localizations": {
         "tr": {
@@ -1378,6 +1408,16 @@
         }
       }
     },
+    "By its address": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresiyle"
+          }
+        }
+      }
+    },
     "Can't open a pull request": {
       "localizations": {
         "tr": {
@@ -1688,8 +1728,25 @@
         }
       }
     },
-    "Claude Code": {
-      "shouldTranslate": false
+    "Choose an AI agent or a model in Settings to use AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI kullanmak için Ayarlar’dan bir AI ajanı ya da model seç"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seç…"
+          }
+        }
+      }
     },
     "Clear": {
       "localizations": {
@@ -1810,9 +1867,6 @@
           }
         }
       }
-    },
-    "Codex": {
-      "shouldTranslate": false
     },
     "Collapse Linear Branches": {
       "localizations": {
@@ -2144,6 +2198,16 @@
         }
       }
     },
+    "Connect": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlan"
+          }
+        }
+      }
+    },
     "Connect with": {
       "localizations": {
         "tr": {
@@ -2234,6 +2298,23 @@
         }
       }
     },
+    "core.answer_cut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ran out of room before it finished its answer. Try a model with a larger context, or fewer changes at once."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ yanıtını bitirmeden yeri doldu. Context’i daha büyük bir model ya da tek seferde daha az değişiklik dene."
+          }
+        }
+      }
+    },
     "core.line_not_in_pr": {
       "extractionState": "manual",
       "localizations": {
@@ -2264,6 +2345,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu branch ile %@ arasında ortak commit yok"
+          }
+        }
+      }
+    },
+    "core.no_model": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a model for %@ in Settings"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarlar’dan %@ için bir model seç"
           }
         }
       }
@@ -2434,6 +2532,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajanın yanıtı bir inceleme değildi. Tekrar dene."
+          }
+        }
+      }
+    },
+    "core.server_address": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is not the address of a server. It looks like http://localhost:8080/v1"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” bir sunucu adresi değil. Şuna benzer: http://localhost:8080/v1"
+          }
+        }
+      }
+    },
+    "core.server_unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ can't be reached: %2$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sunucusuna ulaşılamıyor: %2$@"
           }
         }
       }
@@ -3319,6 +3451,26 @@
         }
       }
     },
+    "Installed agents run in an empty folder. Claude Code, OpenCode, GitHub Copilot and Grok get no tools that read files, so they can't see anything else. Codex can't change files, but its read-only sandbox may still read them. A server only gets the request itself.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulu ajanlar boş bir klasörde çalışır. Claude Code, OpenCode, GitHub Copilot ve Grok’a dosya okuyan araç verilmez, başka bir şey göremezler. Codex dosyaları değiştiremez ama salt okunur sandbox’ı yine de okuyabilir. Bir sunucu yalnızca isteğin kendisini alır."
+          }
+        }
+      }
+    },
+    "Installed on this Mac": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’te kurulu"
+          }
+        }
+      }
+    },
     "Matches in %@: %lld": {
       "localizations": {
         "tr": {
@@ -3355,6 +3507,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model adı"
+          }
+        }
+      }
+    },
+    "Models on this Mac": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’teki modeller"
+          }
+        }
+      }
+    },
+    "Models you downloaded with Ollama, from Hugging Face too. They run on your Mac, except Ollama's cloud models. A large change needs a lot of memory.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama ile indirdiğin modeller, Hugging Face’ten olanlar da. Ollama’nın bulut modelleri dışında hepsi Mac’inde çalışır. Büyük bir değişiklik çok bellek ister."
           }
         }
       }
@@ -3466,16 +3638,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gelen"
-          }
-        }
-      }
-    },
-    "Install Claude Code or the Codex CLI to use AI": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI kullanmak için Claude Code veya Codex CLI kur"
           }
         }
       }
@@ -4022,6 +4184,16 @@
         }
       }
     },
+    "No API key is saved for %@. Add it in Settings.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ için kayıtlı API anahtarı yok. Ayarlar’dan ekle."
+          }
+        }
+      }
+    },
     "No branches match": {
       "localizations": {
         "tr": {
@@ -4088,6 +4260,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dosya değişikliği yok"
+          }
+        }
+      }
+    },
+    "No key": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anahtarsız"
           }
         }
       }
@@ -4428,6 +4610,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otto, zaten kullandığın CLI’ı çalıştırır. Varsayılan, seçimi CLI’a bırakır. Daha yüksek düşünme düzeyi daha uzun sürer. CLI’da oturum açıksa API anahtarı gerekmez; girersen Keychain’de saklanır ve yalnızca o CLI’a verilir."
+          }
+        }
+      }
+    },
+    "Otto runs the Copilot CLI you already use. Default leaves the choice to the CLI. When it is signed in, no key is needed; otherwise enter a GitHub token with the Copilot Requests permission, which is kept in the Keychain. Requests count toward your Copilot plan.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto, zaten kullandığın Copilot CLI’ı çalıştırır. Varsayılan, seçimi CLI’a bırakır. CLI’da oturum açıksa anahtar gerekmez; değilse Copilot Requests izni olan bir GitHub token’ı gir, Keychain’de saklanır. İstekler Copilot planından düşer."
+          }
+        }
+      }
+    },
+    "Otto runs the OpenCode you already use, with every provider and local model you connected to it. Default leaves the choice to OpenCode.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto, zaten kullandığın OpenCode’u, ona bağladığın tüm sağlayıcılar ve yerel modellerle çalıştırır. Varsayılan, seçimi OpenCode’a bırakır."
           }
         }
       }
@@ -5022,12 +5224,22 @@
         }
       }
     },
-    "Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.": {
+    "Requests go straight to Google with your API key, which is kept in the Keychain. Google doesn't let other apps use the sign-in of a Google account.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İstekler boş bir klasörde çalışır. Claude Code’a araç verilmez, başka bir şey okuyamaz. Codex dosyaları değiştiremez ama salt okunur sandbox’ı yine de okuyabilir."
+            "value": "İstekler, Keychain’de saklanan API anahtarınla doğrudan Google’a gider. Google, başka uygulamaların Google hesabı oturumunu kullanmasına izin vermiyor."
+          }
+        }
+      }
+    },
+    "Requests go straight to this service with your API key, which is kept in the Keychain. No CLI is needed.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İstekler, Keychain’de saklanan API anahtarınla doğrudan bu servise gider. CLI gerekmez."
           }
         }
       }
@@ -5708,6 +5920,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stage’lenmiş"
+          }
+        }
+      }
+    },
+    "Start its local server first. Models you downloaded in LM Studio, from Hugging Face too, run on your Mac. Give the model a context of 32,000 or more for reviews.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce yerel sunucusunu başlat. LM Studio’da indirdiğin modeller, Hugging Face’ten olanlar da, Mac’inde çalışır. İncelemeler için modele 32.000 veya daha fazla context ver."
           }
         }
       }
@@ -6661,6 +6883,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dosyalar şu anki halleriyle, bütün olarak. AI’a kapalı dosyalar işaretsiz gelir: gizli olabilirler."
+          }
+        }
+      }
+    },
+    "With an API key": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API anahtarıyla"
           }
         }
       }

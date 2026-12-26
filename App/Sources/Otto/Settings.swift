@@ -18,11 +18,14 @@ struct SettingsView: View {
         TabView {
             Form {
                 Section("AI agent") {
+                    let provider = AgentProvider.named(preferredAgent)
                     Picker("Use", selection: $preferredAgent) {
-                        Text("Claude Code").tag("Claude")
-                        Text("Codex").tag("Codex")
+                        providers("Installed on this Mac", .cli)
+                        providers("Models on this Mac", .mac)
+                        providers("With an API key", .service)
+                        providers("By its address", .other)
                     }
-                    AgentSettings(agent: .named(preferredAgent)).id(preferredAgent)
+                    AgentSettings(provider: provider).id(provider.name)
                     ReviewLanguagePicker(language: $reviewLanguage)
                     LabeledContent("Installed") {
                         if let found {
@@ -32,7 +35,7 @@ struct SettingsView: View {
                             ProgressView().controlSize(.small)
                         }
                     }
-                    Text("Otto runs the CLI you already use. Default leaves the choice to the CLI. Higher reasoning takes longer. No API key is needed when the CLI is signed in; one you enter is kept in the Keychain and given only to that CLI.")
+                    Text(provider.note)
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Editor") {
@@ -74,7 +77,7 @@ struct SettingsView: View {
             Form {
                 Section("What is sent") {
                     Text("Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.")
-                    Text("Requests run in an empty folder. Claude Code gets no tools, so it can't read anything else. Codex can't change files, but its read-only sandbox may still read them.")
+                    Text("Installed agents run in an empty folder. Claude Code, OpenCode, GitHub Copilot and Grok get no tools that read files, so they can't see anything else. Codex can't change files, but its read-only sandbox may still read them. A server only gets the request itself.")
                         .foregroundStyle(.secondary)
                 }
                 Section("What is never sent") {
@@ -92,6 +95,12 @@ struct SettingsView: View {
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
         .task { found = await Task.detached { availableAgents() }.value }
+    }
+
+    private func providers(_ title: LocalizedStringKey, _ place: AgentProvider.Place) -> some View {
+        Section(title) {
+            ForEach(AgentProvider.all.filter { $0.place == place }) { Text(verbatim: $0.title).tag($0.name) }
+        }
     }
 }
 
