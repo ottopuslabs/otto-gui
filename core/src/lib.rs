@@ -3,6 +3,7 @@
 mod ai;
 mod ai_commit;
 mod ai_conflicts;
+mod ai_server;
 mod branches;
 mod checkpoint;
 mod commit;
@@ -34,6 +35,7 @@ mod write;
 
 pub use ai::{AgentKind, AgentModel, AgentSetup, agent_models, available_agents, check_api_key};
 pub use ai_conflicts::{Confidence, Proposal};
+pub use ai_server::ModelServer;
 pub use branches::{BranchRow, TagRow};
 pub use checkpoint::{Checkpoint, CheckpointChanges};
 pub use conflicts::{ConflictRegion, OperationKind, OperationState, Side};

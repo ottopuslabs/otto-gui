@@ -236,7 +236,9 @@ final class RepoModel {
     /// The operation that just finished, shown briefly in the toolbar.
     var notice: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
-    var agents: [AgentKind] = []
+    var installedAgents: [AgentKind] = []
+    /// Those and the servers that are set up in Settings.
+    var agents: [AgentKind] { installedAgents + AgentServers.shared.agents }
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
     var worktrees: [WorktreeRow] = []
@@ -285,12 +287,17 @@ final class RepoModel {
         set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
     }
 
-    var preferredAgent: AgentKind? { agents.first { $0.name == preferredAgentName } ?? agents.first }
+    /// The one chosen in Settings. Another one only while none was chosen: code must not go where the user didn't send it.
+    var preferredAgent: AgentKind? {
+        let chosen = agents.first { $0.name == preferredAgentName }
+        return chosen ?? (UserDefaults.standard.string(forKey: "preferredAgent") == nil ? agents.first : nil)
+    }
 
     /// Why AI buttons are disabled, or nil when they work.
     var aiBlocker: String? {
         if !aiEnabled { return String(localized: "AI is off for this repository (Repository ▸ Allow AI in This Repository)") }
-        if agents.isEmpty { return String(localized: "Install Claude Code or the Codex CLI to use AI") }
+        if agents.isEmpty { return String(localized: "Choose an AI agent or a model in Settings to use AI") }
+        if preferredAgent == nil { return String(localized: "\(AgentProvider.named(preferredAgentName).title) isn't ready. Install it or finish setting it up in Settings.") }
         return nil
     }
     /// Repository can't be read at all: replaces the content.
@@ -331,10 +338,10 @@ final class RepoModel {
             if UserDefaults.standard.object(forKey: "maintenance") as? Bool ?? true {
                 Task.detached(priority: .background) { _ = try? repo.maintain() }
             }
-            if agents.isEmpty {
+            if installedAgents.isEmpty {
                 Task.detached {
                     let found = availableAgents()
-                    await MainActor.run { self.agents = found }
+                    await MainActor.run { self.installedAgents = found }
                 }
             }
             return nil
@@ -1413,6 +1420,10 @@ extension AgentKind {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .openCode: "OpenCode"
+        case .copilot: "Copilot"
+        case .grok: "Grok"
+        case let .server(server, _): server.name
         case let .custom(command): URL(fileURLWithPath: command).lastPathComponent
         }
     }
