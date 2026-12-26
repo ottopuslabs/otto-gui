@@ -117,7 +117,7 @@ impl ModelServer {
 
     fn request(&self, url: &str, key: &str, body: Option<&Value>, timeout: Duration, stop: &StopSignal) -> Result<Reply, CoreError> {
         // Everything goes in over stdin: arguments can be read by other programs.
-        let mut config = format!("url = {}\nsilent\nshow-error\nglobout\nproto = \"=http,https\"\nconnect-timeout = 10\nwrite-out = \"\\n%{{http_code}}\"\n", quoted(url));
+        let mut config = format!("url = {}\nsilent\nshow-error\ngloboff\nproto = \"=http,https\"\nconnect-timeout = 10\nwrite-out = \"\\n%{{http_code}}\"\n", quoted(url));
         if self.local() {
             config += "noproxy = \"*\"\n";
         }
