@@ -42,7 +42,25 @@ import SwiftUI
     private(set) var pushed: String?
     /// The remote doesn't let the pool be overwritten.
     private(set) var isProtected = false
+    /// Somebody pushed to the pool meanwhile: it has to be planned again.
+    private(set) var isMoved = false
+    /// A conflict came up in this build, so stopping may throw work away.
+    private(set) var hadConflict = false
+    /// What was chosen before planning again, by name.
+    private var remembered: [String: Bool] = [:]
     private var stop = StopSignal()
+
+    /// Mark what comes from the old pool among an agent's proposals.
+    nonisolated static let fromOldPool = String(localized: "This is how it was resolved in the old pool.")
+    nonisolated static let notInOldPool = String(localized: "The old pool had no such conflict.")
+
+    /// Builds under way in any window, by path. Quitting throws them away.
+    private static var builds: [String: RepoHandle] = [:]
+    private static let quitting: Void = {
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { for (path, repo) in PoolRebuild.builds { try? repo.endPool(path: path) } }
+        }
+    }()
 
     init(model: RepoModel, pool: AppEnvironment, bases: [String]) {
         self.model = model
@@ -72,7 +90,7 @@ import SwiftUI
             guard !stop.stopped() else { return }
             switch result {
             case let .success(read):
-                carried = read.items.map(Self.initially)
+                carried = read.items.map { remembered[$0.name] ?? Self.initially($0) }
                 (newest, plan) = ([], read)
             case let .failure(e): problem = e.message
             }
@@ -116,13 +134,15 @@ import SwiftUI
         let stop = StopSignal()
         self.stop = stop
         steps = plan.items.enumerated().filter { carried[$0.offset] == true }.map { Step(id: $0.offset, item: $0.element) }
-        stage = .building
+        (stage, hadConflict) = (.building, false)
+        _ = Self.quitting
         Task {
             let result = await Task.detached { Result { try repo.startPool(plan: plan, stop: stop) } }.value
             switch result {
             case let .success(path):
                 guard !stop.stopped() else { Self.remove(path, from: repo); return }
                 self.path = path
+                Self.builds[path] = repo
                 let build = RepoModel()
                 if let e = build.open(path, remember: false) { fail(e); return }
                 follow(build)
@@ -154,7 +174,9 @@ import SwiftUI
             switch result {
             case .success(.done): steps[i].progress = .done; next()
             case .success(.nothing): steps[i].progress = .nothing; next()
-            case let .success(.conflicts(files)): await offer(files); if !stop.stopped() { steps[i].progress = .conflict }
+            case let .success(.conflicts(files)):
+                await offer(files)
+                if !stop.stopped() { steps[i].progress = .conflict; hadConflict = true }
             case let .failure(e): fail(e.message)
             }
         }
@@ -172,8 +194,8 @@ import SwiftUI
         }.value
         for (file, regions, old) in known {
             build.proposals[file] = (regions, old.map {
-                $0 == nil ? Proposal(resolution: nil, explanation: "", confidence: .low, error: String(localized: "The old pool had no such conflict."))
-                    : Proposal(resolution: $0, explanation: String(localized: "This is how it was resolved in the old pool."), confidence: .high, error: nil)
+                $0 == nil ? Proposal(resolution: nil, explanation: "", confidence: .low, error: Self.notInOldPool)
+                    : Proposal(resolution: $0, explanation: Self.fromOldPool, confidence: .high, error: nil)
             })
         }
         build.merging = files.first
@@ -235,9 +257,54 @@ import SwiftUI
             case let .success(r):
                 discard()
                 (replaced, stage) = (r, .replaced)
-            case let .failure(e): model.alert = e.message
+            case let .failure(e):
+                if e.kind == "pool_moved" { isMoved = true } else { model.alert = e.message }
             }
             model.refresh()
+        }
+    }
+
+    /// Reads the pool again as it is now, after a fetch. The choices are kept.
+    func planAgain() {
+        guard plan?.remote != nil else { startOver(); return }
+        model.sync("Fetching…", done: "Fetched", { try $0.fetch() }, then: { [weak self] in self?.startOver() })
+    }
+
+    private func startOver() {
+        for (item, carried) in zip(plan?.items ?? [], carried) { if let carried { remembered[item.name] = carried } }
+        discard()
+        (steps, stage, made, files, replaced) = ([], .choosing, nil, [], nil)
+        (pushed, isProtected, isMoved) = (nil, false, false)
+        read()
+    }
+
+    /// After an undo the new pool is gone, so there is nothing to push: back to the choice.
+    func noticeUndo() {
+        guard stage == .replaced, !working, let repo = model.repo, let plan, let made else { return }
+        Task {
+            let there = await Task.detached { (try? repo.hasNewPool(plan: plan, new: made)) ?? true }.value
+            guard !there, stage == .replaced, !working, self.made == made else { return }
+            if pushed == nil {
+                (replaced, isProtected, isMoved) = (nil, false, false)
+                back()
+            } else {
+                model.rebuild = nil
+            }
+        }
+    }
+
+    /// The environment follows the branch the new pool was pushed as.
+    func followPushed() {
+        guard let repo = model.repo, let pushed else { return }
+        let old = pool
+        let new = AppEnvironment(app: old.app, name: old.name, source: .branch(name: "refs/remotes/\(pushed)"))
+        Task {
+            let result = await Task.detached {
+                Result { try repo.setEnvironments(environments: (repo.environments() ?? []).map { $0 == old ? new : $0 }) }
+            }.value
+            if case let .failure(e) = result { model.alert = e.message; return }
+            discard()
+            model.rebuild = nil
         }
     }
 
@@ -253,8 +320,12 @@ import SwiftUI
             switch result {
             case .success: pushed = "\(plan.remote ?? "")/\(name ?? plan.branch)"
             case let .failure(e):
-                if e.kind == "pool_protected" { isProtected = true }
-                if e.kind != "stopped" { model.alert = e.message }
+                switch e.kind { // the page says the first two
+                case "pool_protected": isProtected = true
+                case "pool_moved" where name == nil: isMoved = true
+                case "stopped": break
+                default: model.alert = e.message
+                }
             }
             model.refresh()
         }
@@ -271,6 +342,7 @@ import SwiftUI
     }
 
     private static func remove(_ path: String, from repo: RepoHandle) {
+        builds[path] = nil
         Task.detached { try? repo.endPool(path: path) }
     }
 }
@@ -284,14 +356,19 @@ struct PoolPage: View {
             bar
             Divider()
             Group {
-                switch rebuild.stage {
-                case .choosing: PoolChoices(rebuild: rebuild)
-                case .building: PoolBuild(rebuild: rebuild)
-                case .checking: PoolCheck(rebuild: rebuild)
-                case .replaced: PoolDone(rebuild: rebuild)
+                if rebuild.isMoved {
+                    PoolMoved(rebuild: rebuild)
+                } else {
+                    switch rebuild.stage {
+                    case .choosing: PoolChoices(rebuild: rebuild)
+                    case .building: PoolBuild(rebuild: rebuild)
+                    case .checking: PoolCheck(rebuild: rebuild)
+                    case .replaced: PoolDone(rebuild: rebuild)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: rebuild.model.branches, initial: true) { rebuild.noticeUndo() }
         }
     }
 
@@ -390,7 +467,7 @@ private struct PoolChoices: View {
     }
 
     private var note: Text {
-        rebuild.undecided > 0 ? Text("\(rebuild.undecided) left to decide") : Text("The old pool stays as it is until you replace it.")
+        rebuild.undecided > 0 ? Text("\(rebuild.undecided) left to decide").fontWeight(.medium).foregroundStyle(Color.ottoText) : Text("The old pool stays as it is until you replace it.")
     }
 
     private func list(_ plan: PoolPlan) -> some View {
@@ -405,7 +482,7 @@ private struct PoolChoices: View {
                     ForEach(open, id: \.self) { PoolRow(rebuild: rebuild, place: $0, item: plan.items[$0]) }
                 }
                 if !carried.isEmpty {
-                    title("Carry over: not in \(PoolRebuild.name(ofBase: plan.base))", carried.count)
+                    title("Carry over: not in \(PoolRebuild.name(ofBase: plan.base))", carried.filter { rebuild.carried.indices.contains($0) && rebuild.carried[$0] == true }.count, of: carried.count)
                     ForEach(carried, id: \.self) { PoolRow(rebuild: rebuild, place: $0, item: plan.items[$0]) }
                 }
                 if !left.isEmpty {
@@ -424,10 +501,11 @@ private struct PoolChoices: View {
         }
     }
 
-    private func title(_ text: LocalizedStringKey, _ count: Int) -> some View {
+    /// With `all`, `count` is how many of them are ticked.
+    private func title(_ text: LocalizedStringKey, _ count: Int, of all: Int? = nil) -> some View {
         HStack(spacing: 6) {
             Text(text).fontWeight(.semibold)
-            Text(verbatim: "\(count)").foregroundStyle(.secondary).monospacedDigit()
+            Text(verbatim: all == nil || all == count ? "\(count)" : "\(count) / \(all ?? 0)").foregroundStyle(.secondary).monospacedDigit()
         }
         .padding(.top, 10).padding(.bottom, 2)
     }
@@ -469,6 +547,9 @@ private struct PoolRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if item.choice != .decide {
                 Toggle("Carry over \(item.name)", isOn: Binding(get: { carried == true }, set: { rebuild.carried[place] = $0 })).labelsHidden().toggleStyle(.checkbox)
+                    .disabled(item.reason == .released) // the release brings it
+            } else {
+                Color.clear.frame(width: 16, height: 1) // in line with the others
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -502,6 +583,7 @@ private struct PoolRow: View {
             }
         }
         .padding(.vertical, 5)
+        .padding(.trailing, 4)
     }
 }
 
@@ -531,6 +613,7 @@ extension PoolItem {
 
 private struct PoolBuild: View {
     let rebuild: PoolRebuild
+    @State private var stopping = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -548,14 +631,23 @@ private struct PoolBuild: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) { ForEach(rebuild.steps) { PoolStepRow(step: $0) } }.padding(16)
                 }
-                PoolFooter(note: Text("\(rebuild.steps.filter { $0.progress != .waiting && $0.progress != .running }.count) of \(rebuild.steps.count) added. Your files are not touched: the new pool is built in a folder of its own.")) { stop }
+                PoolFooter(note: Text("\(rebuild.steps.filter { $0.progress != .waiting && $0.progress != .running }.count) of \(rebuild.steps.count) added. Your files are not touched: the new pool is built in a folder of its own.")) {
+                    stop
+                    // What comes next, and so that Stop isn't where Build New Pool just was: a double click would hit it.
+                    Button("Replace Pool") {}.buttonStyle(.ottoProminent).disabled(true)
+                }
             }
+        }
+        .confirmationDialog("Throw the new pool away?", isPresented: $stopping) {
+            Button("Throw Away", role: .destructive) { rebuild.back() }
+        } message: {
+            Text("The conflicts you resolved in it are lost. The old pool stays as it is.")
         }
     }
 
     /// Without Esc: it would throw resolved conflicts away.
     private var stop: some View {
-        Button("Stop") { rebuild.back() }.help("Throws the new pool away; the old one stays as it is")
+        Button("Stop") { if rebuild.hadConflict { stopping = true } else { rebuild.back() } }.help("Throws the new pool away; the old one stays as it is")
     }
 }
 
@@ -676,6 +768,25 @@ private struct PoolCheck: View {
     }
 }
 
+/// Somebody was faster: nothing of theirs is overwritten, and the way on is a plan with their work in it.
+private struct PoolMoved: View {
+    let rebuild: PoolRebuild
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Somebody pushed to \(rebuild.plan?.branch ?? "") meanwhile", systemImage: "arrow.triangle.branch")
+        } description: {
+            Text("Their work is not in the new pool, so nothing was overwritten. Plan it again with what is new; your choices are kept.")
+        } actions: {
+            HStack {
+                Button("Not Now") { rebuild.discard(); rebuild.model.rebuild = nil }
+                Button("Fetch and Plan Again") { rebuild.planAgain() }.buttonStyle(.ottoProminent)
+            }
+            .disabled(rebuild.model.busy != nil)
+        }
+    }
+}
+
 private struct PoolDone: View {
     let rebuild: PoolRebuild
     @State private var confirming = false
@@ -690,6 +801,7 @@ private struct PoolDone: View {
                 Text("The old one is kept as \(replaced.backup).")
                 if let pushed = rebuild.pushed {
                     Text("Pushed to \(pushed).")
+                    if pushed != there { Text("\(rebuild.pool.title) still follows \(there) on the environments page.") }
                 } else if plan.remote != nil {
                     Text(rebuild.isProtected ? "The remote doesn't let \(there) be overwritten. Push the new pool under another name, or allow it there and try again."
                                              : "It is only on this Mac so far. Pushing it overwrites \(there) for everybody.")
@@ -707,7 +819,16 @@ private struct PoolDone: View {
                     HStack {
                         if rebuild.working { ProgressView().controlSize(.small); Button("Stop") { rebuild.stopPush() } }
                         close("Not Now")
-                        Button("Push to \(there)…") { confirming = true }.buttonStyle(.ottoProminent).disabled(rebuild.working)
+                        if rebuild.isProtected {
+                            Button("Try Again") { confirming = true }.disabled(rebuild.working)
+                        } else {
+                            Button("Push…") { confirming = true }.buttonStyle(.ottoProminent).disabled(rebuild.working)
+                        }
+                    }
+                } else if let pushed = rebuild.pushed, pushed != there {
+                    HStack {
+                        close("Leave It")
+                        Button("Follow the New One") { rebuild.followPushed() }.buttonStyle(.ottoProminent)
                     }
                 } else {
                     close("Done")

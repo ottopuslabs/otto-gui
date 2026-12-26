@@ -56,6 +56,13 @@ extension RepoModelTests {
             #expect(rebuild.replaced?.branch == "pool" && rebuild.replaced?.backup.hasPrefix("backup/pool-") == true)
             let repo = try #require(model.repo)
             try await until("the build is gone") { !FileManager.default.fileExists(atPath: folder.url.path + "/a.worktrees/rebuild-pool") && (try? repo.worktrees().count) == 1 }
+
+            // ⌥⌘Z: the page doesn't go on as if there were a new pool.
+            model.perform { _ = try $0.undo() }
+            try await until("undone") { (try? repo.branches().contains { $0.name.hasPrefix("backup/") }) == false }
+            rebuild.noticeUndo()
+            try await until("back at the choice") { rebuild.stage == .choosing }
+            #expect(rebuild.replaced == nil && rebuild.carried == [false, true, false])
         }
 
         @Test func goingBackLeavesNothing() async throws {

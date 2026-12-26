@@ -740,7 +740,14 @@ private struct ResultActions: View {
     }
 
     @ViewBuilder private func ai(_ p: Proposal) -> some View {
-        if let error = p.error {
+        if p.error == PoolRebuild.notInOldPool {
+            Text(PoolRebuild.notInOldPool).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 6)
+        } else if p.explanation == PoolRebuild.fromOldPool {
+            if p.resolution != nil, !proposalTaken {
+                Button(action: propose) { Label("Use Old Resolution", systemImage: "clock.arrow.circlepath") }
+            }
+            Text(p.explanation).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).padding(.horizontal, 6).help(p.explanation)
+        } else if let error = p.error {
             Label("AI couldn't resolve this one: \(error)", systemImage: "exclamationmark.triangle")
                 .font(.caption).foregroundStyle(.orange).lineLimit(1).help(error)
         } else {

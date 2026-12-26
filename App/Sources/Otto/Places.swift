@@ -275,6 +275,7 @@ struct PlacesPage: View {
         .onDisappear { desk.end() }
         .onChange(of: model.branches) { desk.read() }
         .onChange(of: model.tags) { desk.read() }
+        .onChange(of: model.rebuild == nil) { _, over in if over { desk.open() } } // the pool may be another branch now
         .onChange(of: model.busy) { _, busy in if busy == nil { desk.read() } } // a fetch that brought nothing is news too
         .sheet(isPresented: $editing, onDismiss: { listFocused = true }) { EnvironmentsSheet(model: model, environments: desk.environments ?? []) { desk.save($0) } }
     }
@@ -306,7 +307,7 @@ struct PlacesPage: View {
                 Image(systemName: "shippingbox").foregroundStyle(.secondary)
                 Text("\(old.release) is out, with \(old.branches) branches that \(old.pool.title) had for testing.").lineLimit(2)
                 Spacer(minLength: 8)
-                Button("Rebuild \(old.pool.title)…") { desk.rebuild(old.pool) }.fixedSize()
+                Button("Rebuild…") { desk.rebuild(old.pool) }.fixedSize()
                 Button("Dismiss", systemImage: "xmark") { desk.dismiss(old.release) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 16)
