@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:strand}/App",
+      "name": "Debug Otto (App)",
+      "target": "Otto",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug Otto (App)"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:strand}/App",
+      "name": "Release Otto (App)",
+      "target": "Otto",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release Otto (App)"
+    }
+  ]
+}
