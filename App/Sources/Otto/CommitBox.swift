@@ -82,7 +82,7 @@ struct CommitBox: View {
             .buttonStyle(.ottoProminent)
             .controlSize(.large)
             .disabled(!canCommit)
-            .help("⌘↩")
+            .help(Text(verbatim: "\(title) ⌘↩"))
         }
         .padding(10)
         .onChange(of: editing) { _, on in if on { model.reading = true } }

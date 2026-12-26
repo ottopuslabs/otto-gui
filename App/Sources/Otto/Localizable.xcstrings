@@ -993,7 +993,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tüm conflict’ler çözüldü"
+            "value": "Hepsi çözüldü"
           }
         }
       }
@@ -2051,7 +2051,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$#@n@ %2$@ branch’ine commit’le"
+            "value": "%1$#@n@ commit’le (%2$@)"
           },
           "substitutions": {
             "n": {
@@ -2153,7 +2153,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit’ler, yazarlar, hash’ler"
+            "value": "Commit, yazar, hash"
           }
         }
       }
@@ -2726,7 +2726,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bulunduğun branch: %@"
+            "value": "Bu branch: %@"
           }
         }
       }
@@ -5259,7 +5259,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sıfırla ve Değişiklikleri At"
+            "value": "Sıfırla ve At"
           }
         }
       }
@@ -5389,7 +5389,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geri Yükle, Yeni Dosyalar Kalsın"
+            "value": "Geri Yükle, Yenileri Koru"
           }
         }
       }
@@ -5649,7 +5649,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çözülmüş %lld Konuyu Göster"
+            "value": "Çözülenler (%lld)"
           }
         }
       }
@@ -6522,7 +6522,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ üzerinde commit’lenmemiş değişiklikler (%lld)"
+            "value": "%2$lld commit’lenmemiş değişiklik: %1$@"
           }
         }
       }
@@ -6532,7 +6532,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detached HEAD üzerinde commit’lenmemiş değişiklikler (%lld)"
+            "value": "%lld commit’lenmemiş değişiklik: detached HEAD"
           }
         }
       }
@@ -7603,7 +7603,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌥⌘Z geri alır"
+            "value": "⌥⌘Z"
           }
         }
       }
@@ -7700,7 +7700,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Worktree’yi Unut ve Checkout Et"
+            "value": "Unut ve Checkout Et"
           }
         }
       }
@@ -8027,7 +8027,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajını seçili dosyalara bakarak bir agent yazsın"
+            "value": "Commit mesajını seçili dosyalara bakarak bir ajan yazsın"
           }
         }
       }
@@ -9653,6 +9653,16 @@
         }
       }
     },
+    "Keep every suggestion, or open a pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilerin hepsini sakla ya da pull request aç"
+          }
+        }
+      }
+    },
     "Build New Pool": {
       "localizations": {
         "tr": {
@@ -9748,7 +9758,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Git bunların %lld tanesinden emin değil. Bir agent isimlere, tarihlere ve commit mesajlarına bakarak öneride bulunabilir."
+            "value": "Git %lld tanesinden emin değil. Bir ajan isimlere, tarihlere ve commit mesajlarına bakıp öneri verebilir."
           }
         }
       }
@@ -9808,7 +9818,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test edildiği hâliyle"
+            "value": "Test edilen hâli"
           }
         }
       }
@@ -9866,7 +9876,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ tarihinden beri pool'da. Geliştiren: %2$@."
+            "value": "%1$@ tarihinden beri pool'da (%2$@)."
           }
         }
       }
@@ -10282,7 +10292,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ yayında. %3$@ ortamında test edilen branch'lerden %2$lld tanesi bu sürümde."
+            "value": "%1$@ yayında. %3$@ ortamındaki %2$lld branch bu sürümde."
           }
         }
       }
