@@ -302,6 +302,8 @@ fn a_conflict_is_offered_the_old_pools_resolution() {
 #[test]
 fn commits_made_on_the_pool_are_picked() {
     let f = Fixture::new("direct");
+    f.branch("feature/a", &["a"]);
+    f.merge("feature/a", "pool");
     f.git(&["switch", "-q", "pool"]);
     f.commit("env", "test\n", "env");
     f.commit("same", "same\n", "same");
@@ -310,6 +312,7 @@ fn commits_made_on_the_pool_are_picked() {
     f.release();
     let plan = f.plan();
     let (there, path) = f.build(&plan);
+    assert!(item(&plan, "same").brings.is_empty(), "it is picked by itself");
     let add = |name: &str| there.add_to_pool(item(&plan, name).clone(), false, "pool".into(), stop()).unwrap();
     assert_eq!(add("same"), PoolStep::Done);
     assert_eq!(add("same"), PoolStep::Nothing, "there already");
@@ -367,6 +370,29 @@ fn pushes_only_over_the_pool_it_knows() {
 }
 
 #[test]
+fn an_undone_pool_is_not_pushed() {
+    let f = Fixture::new("undone");
+    let remote = format!("{}.remote", f.dir.display());
+    let _ = fs::remove_dir_all(&remote);
+    f.branch("feature/a", &["a"]);
+    f.merge("feature/a", "pool");
+    f.release();
+    f.git(&["init", "-q", "--bare", &remote]);
+    f.git(&["remote", "add", "origin", &remote]);
+    f.git(&["push", "-q", "origin", "pool"]);
+    let repo = f.open();
+    let plan = repo.pool_plan("refs/remotes/origin/pool".into(), "refs/tags/v1".into(), stop()).unwrap();
+    let (_, path) = f.build(&plan);
+    let new = head(&path);
+    repo.replace_pool(plan.clone(), new.clone(), "backup/pool".into()).unwrap();
+    assert!(repo.has_new_pool(plan.clone(), new.clone()).unwrap());
+    repo.undo().unwrap();
+    assert!(!repo.has_new_pool(plan.clone(), new.clone()).unwrap());
+    assert_eq!(code(repo.push_pool(plan.clone(), new, None, stop()).unwrap_err()), "pool_undone");
+    assert_eq!(git_out(remote.as_ref(), &["rev-parse", "pool"]).trim(), plan.pool_id);
+}
+
+#[test]
 fn stopping_leaves_no_worktree() {
     let f = Fixture::new("stop");
     f.branch("feature/a", &["a"]);
@@ -381,10 +407,24 @@ fn stopping_leaves_no_worktree() {
     let before = head(&path);
     assert_eq!(code(there.add_to_pool(plan.items[0].clone(), false, "pool".into(), stopped).unwrap_err()), "stopped");
     assert_eq!(head(&path), before);
+    // This Otto runs, so its build is no leftover.
+    repo.sweep_pools();
+    assert!(PathBuf::from(&path).exists());
     // Only what start_pool made can be thrown away.
     let own = f.dir.canonicalize().unwrap().display().to_string();
     assert!(repo.end_pool(own).is_err());
-    repo.end_pool(path).unwrap();
+    repo.end_pool(path.clone()).unwrap();
+    assert!(!PathBuf::from(&path).parent().unwrap().exists(), "the empty folder goes too");
+
+    // One whose Otto is gone.
+    let path = repo.start_pool(plan, stop()).unwrap();
+    let mut gone = Command::new("true").spawn().unwrap();
+    gone.wait().unwrap();
+    let own = git_out(path.as_ref(), &["rev-parse", "--absolute-git-dir"]);
+    fs::write(PathBuf::from(own.trim()).join("otto-pool"), gone.id().to_string()).unwrap();
+    f.open().sweep_pools();
+    assert!(!PathBuf::from(&path).exists());
+    assert_eq!(repo.worktrees().unwrap().len(), 1);
 }
 
 #[cfg(unix)]

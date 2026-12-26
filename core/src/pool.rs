@@ -33,6 +33,9 @@ const STALE: i64 = 90 * 24 * 3600;
 /// Merges of the old pool that are done again to find how a file's conflicts were resolved.
 const REDONE: usize = 30;
 
+/// In the build's own git folder: the process that builds it, so that one a quit or crash left is known.
+const BUILDER: &str = "otto-pool";
+
 /// Hooks check work when it is made; the build has none of what they need, such as installed packages.
 const NO_HOOKS: [&str; 2] = ["-c", "core.hooksPath=/dev/null"];
 
@@ -474,7 +477,10 @@ impl RepoHandle {
         for (i, under) in unders.iter().enumerate() {
             let along = items.iter().enumerate().filter(|(j, other)| *j != i && other.reason != PoolReason::Released && old.at.get(&other.id).is_some_and(|n| under.contains(n)));
             let along: Vec<String> = along.map(|(_, other)| other.name.clone()).collect();
-            items[i].brings = along;
+            // A commit is picked by itself, without what was under it.
+            if items[i].kind == PoolItemKind::Branch {
+                items[i].brings = along;
+            }
         }
         Ok(PoolPlan { pool, pool_id, branch, remote, base, base_id, items })
     }
@@ -522,7 +528,25 @@ impl RepoHandle {
             let _ = git_write(&dir, &["worktree", "prune"], None);
             return Err(e);
         }
+        if let Ok(own) = git(Path::new(&path), &["rev-parse", "--absolute-git-dir"], &[]) {
+            let _ = std::fs::write(Path::new(own.trim()).join(BUILDER), std::process::id().to_string());
+        }
         Ok(path)
+    }
+
+    /// Throws away the builds of an Otto that isn't running any more: it quit or crashed halfway.
+    pub fn sweep_pools(&self) {
+        let common = self.repo.to_thread_local().common_dir().to_path_buf();
+        for own in std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten() {
+            let Ok(builder) = std::fs::read_to_string(own.path().join(BUILDER)) else { continue };
+            if builder.trim().parse().is_ok_and(is_running) {
+                continue;
+            }
+            let Ok(file) = std::fs::read_to_string(own.path().join("gitdir")) else { continue };
+            if let Some(path) = Path::new(file.trim()).parent() {
+                let _ = self.end_pool(path.display().to_string());
+            }
+        }
     }
 
     /// Throws the build at `path` away.
@@ -534,7 +558,12 @@ impl RepoHandle {
             return Err(CoreError::Git { msg: format!("{path} is not a pool being built") });
         }
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
-        git_write(&self.workdir_path()?, &["worktree", "remove", "--force", &path], None).map(drop)
+        git_write(&self.workdir_path()?, &["worktree", "remove", "--force", &path], None)?;
+        // The folder for worktrees too, when nothing else is in it.
+        if let Some(parent) = Path::new(&path).parent().filter(|p| p.extension().is_some_and(|e| e == "worktrees")) {
+            let _ = std::fs::remove_dir(parent);
+        }
+        Ok(())
     }
 
     /// Adds one item to the pool being built in this worktree, as it was tested or with what is `newest`.
@@ -662,12 +691,20 @@ impl RepoHandle {
         Ok(PoolReplaced { branch, backup: keep.swap_remove(0).0 })
     }
 
+    /// Whether the branch here still has the new pool: not after an undo.
+    pub fn has_new_pool(&self, plan: PoolPlan, new: String) -> Result<bool, CoreError> {
+        Ok(is_ancestor(&self.workdir_path()?, &new, &format!("refs/heads/{}", plan.branch)))
+    }
+
     /// Pushes the new pool over the remote's, only if that is still what `plan` was made from; or beside it
     /// `as_branch`, which must not exist there.
     pub fn push_pool(&self, plan: PoolPlan, new: String, as_branch: Option<String>, stop: Arc<StopSignal>) -> Result<(), CoreError> {
         let Some(remote) = plan.remote.clone() else {
             return Err(CoreError::coded("no_remote", &[], "This repository has no remote to push to"));
         };
+        if !self.has_new_pool(plan.clone(), new.clone())? {
+            return Err(CoreError::coded("pool_undone", &[&plan.branch], format!("{} isn't the new pool here any more. Build it again to push it.", plan.branch)));
+        }
         self.mutate("Push", |dir| {
             let (branch, expected) = as_branch.as_ref().map_or((&plan.branch, plan.pool_id.as_str()), |b| (b, ""));
             let lease = format!("--force-with-lease=refs/heads/{branch}:{expected}");
@@ -688,6 +725,20 @@ fn push_error(e: CoreError, branch: &str, remote: &str) -> CoreError {
         return CoreError::coded("pool_protected", &[branch, remote], format!("{remote} doesn't let {branch} be overwritten. Push the new pool under another name, or allow it there.\n\n{msg}"));
     }
     e
+}
+
+/// Whether a process with this id runs; it may be another Otto's.
+fn is_running(id: u32) -> bool {
+    #[cfg(unix)]
+    {
+        // SAFETY: signal 0 only asks.
+        let asked = unsafe { libc::kill(id as libc::pid_t, 0) };
+        asked == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+    #[cfg(not(unix))]
+    {
+        id == std::process::id()
+    }
 }
 
 fn conflicted(dir: &Path) -> Result<Vec<String>, CoreError> {

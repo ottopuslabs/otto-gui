@@ -9523,6 +9523,136 @@
         }
       }
     },
+    "Somebody pushed to %@ meanwhile": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu arada biri %@ üzerine push etti"
+          }
+        }
+      }
+    },
+    "Their work is not in the new pool, so nothing was overwritten. Plan it again with what is new; your choices are kept.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onun işi yeni pool'da olmadığı için hiçbir şeyin üzerine yazılmadı. Yenilikleri de alarak yeniden planla, seçimlerin korunur."
+          }
+        }
+      }
+    },
+    "Fetch and Plan Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch Et ve Planla"
+          }
+        }
+      }
+    },
+    "%@ still follows %@ on the environments page.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ortamlar sayfasındaki %1$@ hâlâ %2$@ branch'ini izliyor."
+          }
+        }
+      }
+    },
+    "Follow the New One": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yenisini İzle"
+          }
+        }
+      }
+    },
+    "Leave It": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Böyle Kalsın"
+          }
+        }
+      }
+    },
+    "Push…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push Et…"
+          }
+        }
+      }
+    },
+    "Throw the new pool away?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni pool silinsin mi?"
+          }
+        }
+      }
+    },
+    "Throw Away": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sil"
+          }
+        }
+      }
+    },
+    "The conflicts you resolved in it are lost. The old pool stays as it is.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçinde çözdüğün conflict'ler kaybolur. Eski pool olduğu gibi kalır."
+          }
+        }
+      }
+    },
+    "Use Old Resolution": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski Çözümü Kullan"
+          }
+        }
+      }
+    },
+    "Rebuild…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Kur…"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Dene"
+          }
+        }
+      }
+    },
     "Build New Pool": {
       "localizations": {
         "tr": {
@@ -10079,16 +10209,6 @@
         }
       }
     },
-    "Push to %@…": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Üzerine Push Et…"
-          }
-        }
-      }
-    },
     "Overwrite %@ with the new pool?": {
       "localizations": {
         "tr": {
@@ -10167,16 +10287,6 @@
         }
       }
     },
-    "Rebuild %@…": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Yeniden Kurulsun…"
-          }
-        }
-      }
-    },
     "Rebuild From a Release…": {
       "localizations": {
         "tr": {
@@ -10210,6 +10320,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yeni pool planlandıktan sonra biri %@ üzerine push etti. Fetch yapıp yenilikleri de alarak yeniden kur."
+          }
+        }
+      }
+    },
+    "core.pool_undone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ isn't the new pool here any more. Build it again to push it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ burada artık yeni pool değil. Push etmek için yeniden kur."
           }
         }
       }
