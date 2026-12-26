@@ -401,13 +401,7 @@ impl RepoHandle {
         let recent = git(&dir, &["log", "-20", "--format=%s"], &[128]).unwrap_or_default();
         let request = prompt(&pieces, &recent);
         let count = pieces.len() as u32;
-        let answer = ai::ask_with_timeout(&agent, &request, &schema(), TIMEOUT, &stop)?;
-        // Long lists of numbers are easily miscounted: told what is wrong, an agent gets a second try.
-        let commits = check(&answer, count).or_else(|wrong| {
-            let again = format!("{request}\n\nYour last answer can't be used: {wrong}. There are {count} pieces. Answer again, complete.\nYour last answer:\n{answer}");
-            let answer = ai::ask_with_timeout(&agent, &again, &schema(), TIMEOUT, &stop)?;
-            check(&answer, count).map_err(|e| CoreError::coded("split_unusable", &[&e], format!("The agent's proposal can't be used: {e}. Try again.")))
-        })?;
+        let commits = ai::ask_checked(&agent, &request, &schema(), TIMEOUT, &stop, |answer| check(answer, count))?;
         Ok(SplitPlan { base, tree, pieces, commits, withheld })
     }
 
