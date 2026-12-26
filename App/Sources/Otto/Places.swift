@@ -290,16 +290,16 @@ private struct PlacesBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("Releases & Environments").font(.headline).lineLimit(1).layoutPriority(1)
+            Text("Releases & Environments").font(.headline).lineLimit(1).fixedSize()
             if desk.isSetUp, desk.places != nil {
                 if desk.apps.count > 1 {
                     Picker("App", selection: $desk.app) {
                         Text("All Apps").tag("")
                         ForEach(desk.apps, id: \.self) { Text(verbatim: $0).tag($0) }
                     }
-                    .fixedSize()
+                    .labelsHidden().fixedSize()
                 }
-                Picker("Show", selection: $desk.filter) { filters }.fixedSize()
+                Picker("Show", selection: $desk.filter) { filters }.labelsHidden().fixedSize()
                 TextField("Filter", text: $desk.query, prompt: Text("Branch or author").foregroundStyle(.tertiary))
                     .textFieldStyle(.plain)
                     .searchCapsule()
@@ -311,7 +311,7 @@ private struct PlacesBar: View {
                 ProgressView().controlSize(.small)
                     .help(desk.comparing ? "Looking for squashed and rebased branches by their changes…" : "Reading the history…")
             }
-            if desk.isSetUp { freshness }
+            if desk.isSetUp { freshness.layoutPriority(1) }
             Menu {
                 Toggle("Show Deleted Branches", isOn: $desk.showsDeleted)
                 Button("Edit Environments…", action: edit)
@@ -342,24 +342,39 @@ private struct PlacesBar: View {
         }
     }
 
-    /// An old fetch gives old answers.
+    /// An old fetch gives old answers. In a narrow window its age is in the button's tooltip.
     private var freshness: some View {
-        HStack(spacing: 6) {
-            TimelineView(.everyMinute) { _ in
-                if let fetched = desk.fetched { Text("Fetched \(fetched.formatted(.relative(presentation: .named)))") }
-                else { Text("Not fetched yet") }
+        TimelineView(.everyMinute) { _ in
+            let age = desk.fetched.map { Text("Fetched \($0.formatted(.relative(presentation: .named)))") } ?? Text("Not fetched yet")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    age.foregroundStyle(.secondary).lineLimit(1)
+                    fetch
+                }
+                fetch.help(age)
             }
-            .foregroundStyle(.secondary).lineLimit(1)
-            Button("Fetch") { desk.model.sync("Fetching…", done: "Fetched") { try $0.fetch() } }
-                .disabled(desk.model.busy != nil)
         }
         .font(.callout)
+    }
+
+    private var fetch: some View {
+        Button("Fetch") { desk.model.sync("Fetching…", done: "Fetched") { try $0.fetch() } }
+            .fixedSize()
+            .disabled(desk.model.busy != nil)
     }
 }
 
 private enum PlacesLayout {
     static let branch: CGFloat = 240
-    static let cell: CGFloat = 150
+    static let cell: CGFloat = 156
+    /// What the list keeps free left and right of its rows.
+    static let inset: CGFloat = 16
+    /// Room for a scroll bar that is always shown.
+    static let scroller: CGFloat = 16
+
+    static func needed(_ columns: Int) -> CGFloat { branch + cell * CGFloat(columns) + 2 * inset + scroller }
+    /// The branch column takes what is left. As a number, so that a scroll bar in the list doesn't move its cells away from the header.
+    static func branch(_ columns: Int, in width: CGFloat) -> CGFloat { max(branch, branch + width - needed(columns)) }
 }
 
 private struct PlacesTable: View {
@@ -369,14 +384,18 @@ private struct PlacesTable: View {
     var body: some View {
         let rows = places.listed(desk.filter, query: desk.query, deleted: desk.showsDeleted)
         GeometryReader { geo in
-            let needed = PlacesLayout.branch + PlacesLayout.cell * CGFloat(places.columns.count) + 40
+            let needed = PlacesLayout.needed(places.columns.count)
+            let branch = PlacesLayout.branch(places.columns.count, in: geo.size.width)
+            // A scroll bar that is always shown takes its height from the table, not from what is below.
+            let bar = needed > geo.size.width && NSScroller.preferredScrollerStyle == .legacy ? PlacesLayout.scroller : 0
             ScrollView(.horizontal, showsIndicators: needed > geo.size.width) {
                 VStack(spacing: 0) {
-                    header.padding(.horizontal, 20).frame(height: 44)
+                    header(branch).padding(.horizontal, PlacesLayout.inset).frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
                     Divider()
                     List(selection: $desk.branch) {
                         ForEach(rows, id: \.name) { b in
-                            PlacesRow(desk: desk, branch: b, columns: places.columns)
+                            // In a stack: the outermost view of a row isn't told that the row is chosen (backgroundProminence).
+                            HStack(spacing: 0) { PlacesRow(desk: desk, branch: b, columns: places.columns, branchWidth: branch) }
                                 .listRowSeparator(.hidden)
                         }
                         if desk.showsDeleted, places.moreDeleted > 0 {
@@ -389,7 +408,7 @@ private struct PlacesTable: View {
                     .onKeyPress(.rightArrow) { move(1) }
                     .overlay { if rows.isEmpty { empty } }
                 }
-                .frame(width: max(needed, geo.size.width), height: geo.size.height)
+                .frame(width: max(needed, geo.size.width), height: geo.size.height - bar)
             }
         }
     }
@@ -408,11 +427,11 @@ private struct PlacesTable: View {
         }
     }
 
-    private var header: some View {
+    private func header(_ branch: CGFloat) -> some View {
         HStack(spacing: 0) {
-            Text("Branch").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Branch").padding(.leading, 4).frame(width: branch, alignment: .leading)
             ForEach(Array(places.columns.enumerated()), id: \.offset) { i, column in
-                PlacesHeader(desk: desk, column: column, place: i).frame(width: PlacesLayout.cell, alignment: .leading)
+                PlacesHeader(desk: desk, column: column, place: i).padding(.trailing, 10).frame(width: PlacesLayout.cell, alignment: .leading)
             }
         }
         .font(.callout)
@@ -467,8 +486,15 @@ private struct PlacesRow: View {
     let desk: PlacesDesk
     let branch: PlacedBranch
     let columns: [EnvironmentColumn]
+    let branchWidth: CGFloat
+    /// Increased on the chosen row of a focused list, whose fill is dark in light mode too.
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
+        if prominence == .increased { row.foregroundStyle(.white, .white.opacity(0.8), .white.opacity(0.6)) } else { row }
+    }
+
+    private var row: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
                 RefGlyph(kind: branch.fullName?.hasPrefix("refs/heads/") == true ? .local : .remote).opacity(branch.fullName == nil ? 0.35 : 1)
@@ -476,12 +502,13 @@ private struct PlacesRow: View {
                 if branch.fullName == nil { Text("deleted").font(.caption).foregroundStyle(.secondary) }
             }
             .help(Text(verbatim: "\(branch.name)\n\(branch.author), \(branch.time.day)"))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 12)
+            .frame(width: branchWidth, alignment: .leading)
             ForEach(Array(branch.cells.enumerated()), id: \.offset) { i, cell in
                 PlacesCell(cell: cell, empty: branch.empty)
                     .padding(.horizontal, 6)
                     .frame(width: PlacesLayout.cell - 6, height: 22, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.ottoText.opacity(chosen(i) ? 0.12 : 0)))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill((prominence == .increased ? Color.white : .ottoText).opacity(chosen(i) ? 0.15 : 0)))
                     .padding(.leading, -6).padding(.trailing, 12)
                     .contentShape(Rectangle())
                     .simultaneousGesture(TapGesture().onEnded { (desk.branch, desk.cell) = (branch.name, i) })
@@ -546,14 +573,15 @@ extension EnvironmentCell {
 private struct PlacesCell: View {
     let cell: EnvironmentCell
     let empty: Bool
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         HStack(spacing: 5) {
             if let symbol = cell.symbol {
-                Image(systemName: symbol).foregroundStyle(cell.tint).frame(width: 16)
+                Image(systemName: symbol).foregroundStyle(prominence == .increased ? .white : cell.tint).frame(width: 16, alignment: .leading)
                 Text(verbatim: cell.words(empty: empty)).foregroundStyle(.secondary)
             } else {
-                Text(verbatim: "–").foregroundStyle(.tertiary).frame(width: 16)
+                Text(verbatim: "–").foregroundStyle(.tertiary).frame(width: 16, alignment: .leading)
             }
         }
         .font(.callout).monospacedDigit().lineLimit(1)
@@ -573,7 +601,7 @@ private struct PlacesDetail: View {
                     Image(systemName: cell.symbol ?? "circle.dotted").font(.title2).foregroundStyle(cell.tint)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(headline(b, cell, column)).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                        Text(verbatim: details(b, cell, column)).font(.callout).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: details(b, cell, column)).font(.callout).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
                     .textSelection(.enabled)
                     Spacer(minLength: 8)
@@ -587,7 +615,7 @@ private struct PlacesDetail: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 68)
+        .frame(height: 80)
     }
 
     private func headline(_ b: PlacedBranch, _ cell: EnvironmentCell, _ column: EnvironmentColumn) -> String {
@@ -702,7 +730,7 @@ private struct EnvironmentRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             TextField("Name", text: $draft.name, prompt: Text("Test pool")).frame(width: 150)
-            TextField("App", text: $draft.app, prompt: Text("All apps")).frame(width: 100)
+            TextField("App", text: $draft.app, prompt: Text("All apps")).frame(width: 120)
             Picker("Kind", selection: $draft.isBranch) {
                 Text("Branch").tag(true)
                 Text("Release tags").tag(false)
@@ -733,6 +761,7 @@ private struct EnvironmentRow: View {
         }
         .textFieldStyle(.roundedBorder)
         .padding(.vertical, 4)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 } // not from the first text, which is in the middle of the row
         .task(id: draft.isBranch ? nil : draft.pattern) {
             guard !draft.isBranch, let repo = model.repo else { return }
             let pattern = draft.pattern.trimmed

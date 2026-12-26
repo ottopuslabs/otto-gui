@@ -8780,7 +8780,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ (muhtemelen)"
+            "value": "%@, olası"
           }
         }
       }
@@ -8937,6 +8937,24 @@
     },
     "Partly in %@: %lld commits are missing": {
       "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partly in %1$@: %2$lld commit is missing"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Partly in %1$@: %2$lld commits are missing"
+                }
+              }
+            }
+          }
+        },
         "tr": {
           "stringUnit": {
             "state": "translated",
@@ -9187,6 +9205,24 @@
     },
     "%lld releases, newest %@": {
       "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld release: %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld releases, newest %2$@"
+                }
+              }
+            }
+          }
+        },
         "tr": {
           "stringUnit": {
             "state": "translated",
