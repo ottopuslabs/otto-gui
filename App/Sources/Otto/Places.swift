@@ -210,11 +210,12 @@ extension BranchPlaces {
         let tags = releases.flatMap { column in
             [column.at].compactMap { $0 } + column.releases.prefix(5).filter { $0 != column.at }
         }
-        let main = ["main", "master", "trunk", "develop"].lazy.compactMap { name in
+        let main = ["main", "master", "trunk", "develop"].compactMap { name in
             self.model.branches.first { $0.remote && $0.name == "\($0.remoteName ?? "")/\(name)" } ?? self.model.branches.first { !$0.remote && $0.name == name }
         }.first
         var bases: [String] = []
-        for base in tags.map({ "refs/tags/\($0)" }) + [main].compactMap({ $0.map { ViewedRef($0).ref } }) where !bases.contains(base) { bases.append(base) }
+        for tag in tags where !bases.contains("refs/tags/\(tag)") { bases.append("refs/tags/\(tag)") }
+        if let main { bases.append(ViewedRef(main).ref) }
         guard !bases.isEmpty else { model.alert = String(localized: "There is no release or main branch to start from."); return }
         model.rebuild = PoolRebuild(model: model, pool: pool, bases: bases)
     }

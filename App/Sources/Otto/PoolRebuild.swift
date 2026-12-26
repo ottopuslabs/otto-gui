@@ -17,7 +17,7 @@ import SwiftUI
     let pool: AppEnvironment
     /// What it can start from: the newest releases, then the main branch. Full names.
     let bases: [String]
-    var base: String { didSet { if base != oldValue { read() } } }
+    var base = "" { didSet { if base != oldValue { read() } } }
 
     private(set) var stage = Stage.choosing
     private(set) var plan: PoolPlan?
@@ -45,7 +45,10 @@ import SwiftUI
     private var stop = StopSignal()
 
     init(model: RepoModel, pool: AppEnvironment, bases: [String]) {
-        (self.model, self.pool, self.bases, base) = (model, pool, bases, bases.first ?? "")
+        self.model = model
+        self.pool = pool
+        self.bases = bases
+        base = bases.first ?? ""
         read()
     }
 
@@ -60,8 +63,8 @@ import SwiftUI
     }
 
     private func read() {
-        guard let repo = model.repo, case let .branch(pool) = pool.source, !base.isEmpty else { return }
-        stop.stop()
+        guard let repo = model.repo, case let .branch(pool) = self.pool.source, !self.base.isEmpty else { return }
+        self.stop.stop()
         let (stop, base) = (StopSignal(), base)
         (self.stop, plan, problem, advice, asking) = (stop, nil, nil, [:], false)
         Task {
@@ -69,7 +72,7 @@ import SwiftUI
             guard !stop.stopped() else { return }
             switch result {
             case let .success(read):
-                carried = read.items.map(Self.start)
+                carried = read.items.map(Self.initially)
                 (newest, plan) = ([], read)
             case let .failure(e): problem = e.message
             }
@@ -77,7 +80,7 @@ import SwiftUI
     }
 
     /// What is ticked before the user looks: work that rests for months waits to be asked for.
-    nonisolated static func start(_ item: PoolItem) -> Bool? {
+    nonisolated static func initially(_ item: PoolItem) -> Bool? {
         switch item.choice {
         case .carryOver: !item.stale
         case .leaveOut: false
@@ -109,7 +112,7 @@ import SwiftUI
 
     func start() {
         guard let repo = model.repo, let plan, undecided == 0, chosen > 0 else { return }
-        stop.stop() // the agent's answer comes too late now
+        self.stop.stop() // the agent's answer comes too late now
         let stop = StopSignal()
         self.stop = stop
         steps = plan.items.enumerated().filter { carried[$0.offset] == true }.map { Step(id: $0.offset, item: $0.element) }
