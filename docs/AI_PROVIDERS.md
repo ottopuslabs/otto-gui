@@ -42,6 +42,9 @@ user installed and signed in to. Claude subscription tokens (`sk-ant-oat…`) ar
 - One you made yourself: `ollama create <name> -f Modelfile`, or serve it with llama.cpp, vLLM or MLX and choose **Another server**.
 - Ollama gives a request little room unless told otherwise, and drops what doesn't fit without a word. Otto asks for enough
   room for the whole request, and for an error instead of a shortened one.
+- For a commit message Otto tells Ollama not to think, unless Reasoning is Medium or higher: `qwen3:4b` on an M2 took
+  7 minutes 39 seconds with thinking and 6.5 seconds without. Reviews keep it: in one try
+  the same model found a planted SQL injection with thinking, and nothing without.
 - Other servers have a fixed context, set when the model is loaded. Reviews send up to about 60,000 characters at a time:
   32,000 tokens is a good size.
 - A request to this Mac may take five times longer than others before Otto gives up.

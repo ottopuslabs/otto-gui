@@ -341,6 +341,19 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
     ask_program(agent, program, prompt, schema, timeout, stop)
 }
 
+/// `agent`, for a request that needs no long thought. A small model in Ollama can think for minutes about
+/// one line, and most take "low" as "think", so here it only thinks when asked for more than that.
+pub(crate) fn for_a_short_text(agent: &AgentKind) -> AgentKind {
+    let mut agent = agent.clone();
+    if let AgentKind::Server { server, setup } = &mut agent
+        && server.ollama
+        && matches!(setup.effort.as_str(), "" | "low")
+    {
+        setup.effort = "none".into();
+    }
+    agent
+}
+
 /// How many times longer than usual the agent may take: more reasoning needs more time, and so does a model on this Mac.
 fn patience(agent: &AgentKind) -> u32 {
     if matches!(agent, AgentKind::Server { server, .. } if server.local()) {

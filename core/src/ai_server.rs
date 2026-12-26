@@ -196,8 +196,10 @@ fn ollama_request(setup: &AgentSetup, prompt: &str, schema: &Value) -> Value {
         "truncate": false,
         "shift": false,
     });
-    if !setup.effort.is_empty() {
-        body["think"] = json!(setup.effort);
+    match setup.effort.as_str() {
+        "" => {}
+        "none" => body["think"] = json!(false),
+        level => body["think"] = json!(level),
     }
     body
 }
@@ -307,6 +309,16 @@ mod tests {
         assert!(body["options"]["num_ctx"].as_u64().unwrap() >= 28_000, "{}", body["options"]);
         assert_eq!((&body["truncate"], &body["think"], &body["format"]["title"]), (&json!(false), &json!("high"), &json!("t1")));
         assert_eq!(asked.recv().unwrap().2["think"], json!(true), "a model without levels still thinks");
+    }
+
+    #[test]
+    fn ollama_only_thinks_about_a_short_text_when_asked_to() {
+        let think = |ollama: bool, effort: &str| {
+            let AgentKind::Server { setup, .. } = crate::ai::for_a_short_text(&agent("x", ollama, "m", effort, "")) else { unreachable!() };
+            (ollama_request(&setup, "p", &json!({}))["think"].clone(), setup.effort)
+        };
+        assert_eq!((think(true, "").0, think(true, "low").0, think(true, "high").0), (json!(false), json!(false), json!("high")));
+        assert_eq!((think(false, "").1, think(false, "low").1), (String::new(), "low".into()), "other servers are asked as set");
     }
 
     #[test]
