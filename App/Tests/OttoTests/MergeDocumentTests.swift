@@ -219,6 +219,29 @@ import Testing
         #expect(edited(NSRange(location: 12, length: 6), 1).ranges == [NSRange(location: 10, length: 3), NSRange(location: 13, length: 2)])
     }
 
+    /// The actions are above a conflict's first line, also where nothing is above that.
+    @Test(arguments: ["", "b\n", (1...200).map { "line \($0)\n" }.joined()], ["o1\no2\n", ""])
+    func aConflictOnTheFirstLineHasRoomForItsActions(rest: String, ours: String) throws {
+        let (d, c) = Self.editor(ConflictFile(source: "", texts: ["", rest], regions: [Self.region(ours, "t1\n")]))
+        func check(_ note: Comment) throws {
+            c.outer.layoutSubtreeIfNeeded()
+            for pane in [c.ours, c.theirs, c.result] {
+                let block = try #require(pane.blocks.first)
+                #expect(block.minY == pane.code.textContainerInset.height, note)
+                #expect(block.height >= CodePane.actionHeight, note)
+                let layout = try #require(pane.code.layoutManager), container = try #require(pane.code.textContainer)
+                layout.ensureLayout(for: container)
+                // The text itself is where the band says, and its end can be scrolled to.
+                if pane.ranges[0].length > 0 { #expect(pane.rect(ofLine: 0).minY == block.minY + CodePane.actionHeight, note) }
+                #expect(pane.code.frame.height >= pane.code.textContainerOrigin.y + layout.usedRect(for: container).maxY, note)
+            }
+            #expect(c.ours.blocks.map(\.height) == c.theirs.blocks.map(\.height), note)
+        }
+        try check("open")
+        step(d) { d.accept(0, "t1\n") }
+        try check("decided")
+    }
+
     @Test func theSidesStayLevelAndPanesReachTheirEndsTogether() {
         let (_, c) = Self.editor()
         #expect(c.ours.blocks.map(\.minY) == c.theirs.blocks.map(\.minY))

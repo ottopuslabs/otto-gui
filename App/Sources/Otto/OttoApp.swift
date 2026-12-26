@@ -97,6 +97,7 @@ final class RepoModel {
     var history: HistorySelection = .uncommitted {
         didSet {
             guard history != oldValue else { return }
+            showingPlaces = false
             ActivityLog.shared.add("shows \(history.kind)")
             loadCommit()
             unfold(for: history)
@@ -172,6 +173,7 @@ final class RepoModel {
 
     /// Shows the history of a branch or tag, by its full name, from its newest commit `tip`.
     func view(_ ref: ViewedRef, tip: String) {
+        showingPlaces = false
         reveal(tip)
         viewed = ref
     }
@@ -191,7 +193,7 @@ final class RepoModel {
         didSet {
             guard query != oldValue else { return }
             reading = false
-            if query.isEmpty { searchesAll = false }
+            if query.isEmpty { searchesAll = false } else { showingPlaces = false } // results show in the history
             search()
         }
     }
@@ -215,6 +217,12 @@ final class RepoModel {
     private var searchTask: Task<Void, Never>?
     /// The Add Repository sheet (the repository menu, ⌘O).
     var picking = false
+    /// Commits the user wants to tidy up, in a sheet.
+    var tidying: TidyRequest?
+    /// Commits that look as if they were one; see `offer`.
+    var tidyHint: TidyHint?
+    /// The sheet is open in which the uncommitted changes are sorted into commits.
+    var splitting = false
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
     /// The sheet with all worktrees is open, those with these paths selected.
@@ -236,7 +244,9 @@ final class RepoModel {
     /// The operation that just finished, shown briefly in the toolbar.
     var notice: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
-    var agents: [AgentKind] = []
+    var installedAgents: [AgentKind] = []
+    /// Those and the servers that are set up in Settings.
+    var agents: [AgentKind] { installedAgents + AgentServers.shared.agents }
     /// Merge / rebase / cherry-pick / revert in progress.
     var operation: OperationState?
     var worktrees: [WorktreeRow] = []
@@ -280,17 +290,34 @@ final class RepoModel {
     /// The thread the reader went to from the window with all of them.
     var revealedThread: String?
     var openingPullRequest = false
+    /// The page with every branch's place among the environments is shown instead of the history.
+    var showingPlaces = false { didSet { if showingPlaces != oldValue { ActivityLog.shared.add(showingPlaces ? "environments page" : "environments page closed") } } }
+    /// The test pool being rebuilt; shown on that page.
+    var rebuild: PoolRebuild?
+    /// What ⌥⌘Z is about, and its name. While a pool's conflicts are on screen: the files resolved for the
+    /// one shown, not what came before it and not the user's own work, which isn't in sight.
+    var undoable: (RepoModel, String?) {
+        guard showingPlaces, rebuild?.conflict != nil, let build = rebuild?.build else { return (self, undoLabel) }
+        return (build, build.mergeFiles.count > build.unresolved.count ? build.undoLabel : nil)
+    }
+    /// What Continue does instead, in a pool being built.
+    @ObservationIgnored var continuing: (@MainActor () -> Void)?
     var preferredAgentName: String {
         get { UserDefaults.standard.string(forKey: "preferredAgent") ?? "Claude" }
         set { UserDefaults.standard.set(newValue, forKey: "preferredAgent") }
     }
 
-    var preferredAgent: AgentKind? { agents.first { $0.name == preferredAgentName } ?? agents.first }
+    /// The one chosen in Settings. Another one only while none was chosen: code must not go where the user didn't send it.
+    var preferredAgent: AgentKind? {
+        let chosen = agents.first { $0.name == preferredAgentName }
+        return chosen ?? (UserDefaults.standard.string(forKey: "preferredAgent") == nil ? agents.first : nil)
+    }
 
     /// Why AI buttons are disabled, or nil when they work.
     var aiBlocker: String? {
         if !aiEnabled { return String(localized: "AI is off for this repository (Repository ▸ Allow AI in This Repository)") }
-        if agents.isEmpty { return String(localized: "Install Claude Code or the Codex CLI to use AI") }
+        if agents.isEmpty { return String(localized: "Choose an AI agent or a model in Settings to use AI") }
+        if preferredAgent == nil { return String(localized: "\(AgentProvider.named(preferredAgentName).title) isn't ready. Install it or finish setting it up in Settings.") }
         return nil
     }
     /// Repository can't be read at all: replaces the content.
@@ -331,10 +358,11 @@ final class RepoModel {
             if UserDefaults.standard.object(forKey: "maintenance") as? Bool ?? true {
                 Task.detached(priority: .background) { _ = try? repo.maintain() }
             }
-            if agents.isEmpty {
+            Task.detached(priority: .background) { repo.sweepPools() }
+            if installedAgents.isEmpty {
                 Task.detached {
                     let found = availableAgents()
-                    await MainActor.run { self.agents = found }
+                    await MainActor.run { self.installedAgents = found }
                 }
             }
             return nil
@@ -348,6 +376,8 @@ final class RepoModel {
     /// `isOpen` false and drops its answer.
     private func close() {
         repo?.cancelSearch()
+        rebuild?.discard()
+        rebuild = nil
         repo = nil
         (history, selected, commitFile) = (.uncommitted, nil, nil)
         (marked, lostTests) = ([], [])
@@ -355,10 +385,11 @@ final class RepoModel {
         (undoLabel, checkpoints, operation, worktrees, elsewhere, managingWorktrees) = (nil, [], nil, [], nil, nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
+        (tidyHint, tidying, splitting) = (nil, nil, false)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
-        (reviews, revealed, openingPullRequest) = ([:], nil, false)
+        (reviews, revealed, openingPullRequest, showingPlaces) = ([:], nil, false, false)
         (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
         (discussionRead, revealedThread) = (nil, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
@@ -468,10 +499,12 @@ final class RepoModel {
         async let history = moved ? Result { try repo.log(skip: 0, limit: limit, scope: scope) } : nil
         async let tagList = moved ? try? repo.tags() : nil
         async let checkpointList = moved ? try? repo.checkpoints() : nil
+        async let tidy = moved ? (try? repo.tidyHint()) ?? nil : nil
 
         let (branch, found, log) = await (name, status, history)
         let (operation, undoLabel, stashes, branches) = await (state, undo, stashList, branchList)
         let (worktrees, aiEnabled, tags, checkpoints) = await (worktreeList, ai, tagList, checkpointList)
+        let hint = await tidy
         guard isOpen(repo) else { return }
         // Nothing waits from here on, so it all appears together.
         self.aiEnabled = aiEnabled
@@ -482,6 +515,7 @@ final class RepoModel {
         if busy == nil { switching = nil }
         self.stashes = stashes
         if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
+        if moved { offer(hint) }
         // Applied with its removal, deleted, or taken by another tool: back to the changes.
         if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
         if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
@@ -669,6 +703,7 @@ final class RepoModel {
 
     /// Finishes the operation, or goes on to the next conflicts of a rebase.
     func continueMerge() {
+        if let continuing { continuing(); return }
         perform({ try $0.continueOperation() }) { self.mergeFiles = [] }
     }
 
@@ -1031,8 +1066,8 @@ struct RepoView: View {
         .foregroundStyle(Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor))
         .task { Updater.shared.start() } // idempotent: the first window starts the daily check
         .background { // ⌘1 uncommitted changes, ⌘2 HEAD commit, ⌥⌘↩ focus, ⇧⌘N new branch
-            Button("") { model.history = .uncommitted }.keyboardShortcut("1").hidden()
-            Button("") { if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
+            Button("") { model.showingPlaces = false; model.history = .uncommitted }.keyboardShortcut("1").hidden()
+            Button("") { model.showingPlaces = false; if let head = model.log.first(where: \.isHead) { model.history = .commit(head.id) } }
                 .keyboardShortcut("2").hidden()
             Button("") { withAnimation(.snappy) { focusDetail.toggle() } }
                 .keyboardShortcut(.return, modifiers: [.command, .option]).hidden()
@@ -1079,6 +1114,8 @@ struct RepoView: View {
         }
         .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
         .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
+        .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
+        .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
             model.afterWorktrees?()
@@ -1087,6 +1124,10 @@ struct RepoView: View {
         .modifier(DeleteBranchDialog(model: model))
         .modifier(ElsewhereDialog(model: model))
         .focusedSceneValue(\.repoModel, model)
+        .onDisappear { // the window was closed: nobody can finish a pool that is being built in it
+            model.rebuild?.discard()
+            model.rebuild = nil
+        }
     }
 
     private var panes: some View {
@@ -1102,7 +1143,13 @@ struct RepoView: View {
                     .navigationTitle(Repositories.name(model.path))
                     .toolbar { MergeControls(model: model, fullScreen: fullScreen) }
             } else {
-                Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
+                Group {
+                    if model.showingPlaces, model.repo != nil, model.error == nil {
+                        PlacesPage(model: model).id(model.path)
+                    } else {
+                        Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
+                    }
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8) // clear of the toolbar
@@ -1110,7 +1157,7 @@ struct RepoView: View {
                     .toolbar {
                         Controls(model: model, newBranch: { newBranchStart = .some(nil) },
                                  addWorktree: { addingWorktree = true }, fullScreen: fullScreen,
-                                 back: focusDetail ? { withAnimation(.snappy) { focusDetail = false } } : nil,
+                                 back: focusDetail && !model.showingPlaces ? { withAnimation(.snappy) { focusDetail = false } } : nil,
                                  sidebarHidden: sidebar == .detailOnly)
                     }
                     .modifier(Search(model: model, searching: $searching))
@@ -1147,6 +1194,7 @@ private struct Workspace: View {
             model.history = .commit(id)
             withAnimation(.snappy) { focusDetail = true }
         case let .cherryPick(ids): model.cherryPick(ids)
+        case let .tidy(ids): model.tidy(ids)
         case let .reset(id, .hard): hardReset = id
         case let .reset(id, mode): model.perform { try $0.reset(id: id, mode: mode) }
         case let .newBranch(id): newBranchStart = .some(id)
@@ -1174,7 +1222,7 @@ private struct Workspace: View {
         let compact = autoHistory && model.reading
         return GeometryReader { geo in
             let rows = CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32
-                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0)
+                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
                 if !focusDetail {
@@ -1214,6 +1262,7 @@ private struct Workspace: View {
         // The scope's menu sits in the header's empty graph cell; two-line rows have no header, so a strip of its own.
         VStack(alignment: .leading, spacing: 0) {
             HistoryStrip(model: model)
+            if !compact { TidyStrip(model: model) }
             if twoLine { ScopeMenu(model: model).frame(height: 24).padding(.top, 4) }
             log(compact: compact, twoLine: twoLine)
                 .overlay(alignment: .topLeading) { if !twoLine { ScopeMenu(model: model).frame(height: 28) } }
@@ -1413,6 +1462,10 @@ extension AgentKind {
         switch self {
         case .claude: "Claude"
         case .codex: "Codex"
+        case .openCode: "OpenCode"
+        case .copilot: "Copilot"
+        case .grok: "Grok"
+        case let .server(server, _): server.name
         case let .custom(command): URL(fileURLWithPath: command).lastPathComponent
         }
     }

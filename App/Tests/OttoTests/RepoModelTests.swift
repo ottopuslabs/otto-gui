@@ -755,7 +755,7 @@ import Testing
         a.write("two.txt")
         a.git("add", "two.txt")
         let model = RepoModel()
-        model.agents = [agent(folder, #"cat >/dev/null; echo '{"subject":"Add two","body":"Because."}'"#)] // before open: it would look for real ones
+        model.installedAgents = [agent(folder, #"cat >/dev/null; echo '{"subject":"Add two","body":"Because."}'"#)] // before open: it would look for real ones
         model.open(a.path, remember: false)
         #expect(await until { model.rows.contains { $0.staged } })
         model.suggestMessage()
@@ -781,7 +781,7 @@ import Testing
         a.write("two.txt")
         a.git("add", "two.txt")
         let model = RepoModel()
-        model.agents = [agent(folder, "cat >/dev/null; echo 'not signed in' >&2; exit 3")]
+        model.installedAgents = [agent(folder, "cat >/dev/null; echo 'not signed in' >&2; exit 3")]
         model.open(a.path, remember: false)
         #expect(await until { model.rows.contains { $0.staged } })
         model.aiEnabled = false

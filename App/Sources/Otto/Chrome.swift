@@ -61,10 +61,11 @@ struct Controls: ToolbarContent {
         ToolbarItem(placement: .primaryAction) { ReviewMenu(model: model).menuIndicator(.hidden).disabled(model.repo == nil) }
         if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
         ToolbarItemGroup(placement: .primaryAction) {
-            Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
+            let (undoing, label) = model.undoable
+            Button("Undo", systemImage: "arrow.uturn.backward") { undoing.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])
-                .help(model.undoLabel.map { String(localized: "Undo \($0) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
-                .disabled(model.undoLabel == nil)
+                .help(label.map { String(localized: "Undo \($0) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
+                .disabled(label == nil)
             Button("Stash", systemImage: "tray.and.arrow.down") { model.stashing = [] }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .help("Set all changes aside for later (⇧⌘S)")
@@ -136,6 +137,7 @@ struct Sidebar: View {
                 // The history's scope is in the View menu and over the history's graph (ScopeMenu).
                 RepoMenu(model: model).padding(.bottom, 6)
                     .padding(8) // in line with the panels beside it
+                PlacesButton(model: model).padding(.horizontal, 8).padding(.bottom, 8)
             }
             BranchList(model: model, newBranch: newBranch)
                 .mask { fade(above: profileHeight) } // names fade out before they reach the profile button
@@ -494,6 +496,27 @@ extension Color {
     static func ink(on fill: Color) -> Color { Color(nsColor: .ink(on: NSColor(fill))) }
 }
 
+extension View {
+    /// For the rows of a list that can be chosen. Around it a stack: the outermost view of a row isn't told
+    /// that the row is chosen.
+    func readableWhenChosen() -> some View { HStack(spacing: 0) { modifier(ChosenInk()) } }
+}
+
+/// Light text on a chosen row, whose fill is dark in light mode too. Lists do this only for text without
+/// colours of its own, and the window sets them (see RepoView).
+private struct ChosenInk: ViewModifier {
+    @Environment(\.backgroundProminence) private var prominence
+
+    func body(content: Content) -> some View {
+        let chosen = prominence == .increased
+        content
+            .foregroundStyle(chosen ? .white : Color.ottoText,
+                             chosen ? .white.opacity(0.8) : Color(nsColor: .secondaryLabelColor),
+                             chosen ? .white.opacity(0.6) : Color(nsColor: .tertiaryLabelColor))
+            .tint(chosen ? Color.white : Color.ottoAccent) // the button under the pointer
+    }
+}
+
 /// The one filled button style: ink fill, paper text, in both appearances.
 struct OttoProminentStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
@@ -512,7 +535,7 @@ struct OttoProminentStyle: ButtonStyle {
                 .padding(.vertical, large ? 7 : 3)
                 .background(Color.ottoAccent.opacity(configuration.isPressed ? 0.7 : 1),
                             in: RoundedRectangle(cornerRadius: large ? 9 : 6, style: .continuous))
-                .opacity(enabled ? 1 : 0.3)
+                .opacity(enabled ? 1 : 0.45)
         }
     }
 }

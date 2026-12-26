@@ -2,11 +2,27 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
-## Unreleased
+## 0.7.0
+
+### New
+
+- More AI to choose from in Settings: OpenCode, GitHub Copilot and Grok through their own sign-in, models running on your Mac with Ollama or LM Studio, Gemini, Hugging Face and OpenRouter with an API key, and any other server with an OpenAI-compatible API by its address. Each has its own model and reasoning, and works for commit messages, conflicts, reviews, summaries and pull request texts ([#97](https://github.com/ottopuslabs/otto-gui/issues/97))
+- Releases & Environments (Environments in the sidebar, ⇧⌘E): every branch against your test pool, release candidates and each app's releases, and since when it is there. Otto suggests the environments from the repository's branches and tags. It says when a branch went on after its merge, was reverted, or is there under other commits because it was squashed or rebased. List what is in test but not released, or what is new in a release ([#95](https://github.com/ottopuslabs/otto-gui/issues/95))
+- Rebuild a test pool after a release: Otto starts a new one from the release and brings back only the branches that are still being tested. It lists what goes in and what was released, and an agent can advise where git isn't sure. The new pool is built beside your work; when a branch conflicts, Otto offers the resolution the old pool had. You see how the files differ before it replaces the old pool, which is kept as a backup, and pushing is a step of its own ([#96](https://github.com/ottopuslabs/otto-gui/issues/96))
+- Copy code from a diff: select lines by dragging or with ⇧- and ⌘-click, then press ⌘C or choose Copy from the right-click menu. Unchanged lines can be selected too, and so can the lines of commits and stashes ([#102](https://github.com/ottopuslabs/otto-gui/issues/102))
+- Tidy up `fix`, `fix2`, `wip`: Otto notices such commits in a row and offers to join them, or select commits in the history and choose Tidy Up from the right-click menu. An agent proposes which ones are really one and writes a message for the result; you can split, join and reword before confirming. Or keep all commits and have only the last message rewritten. Commits already on the remote are pointed out and need a second yes, files stay untouched, and ⌥⌘Z brings the old commits back ([#46](https://github.com/ottopuslabs/otto-gui/issues/46))
+- Split into Commits… sorts everything uncommitted into a series of commits: an agent proposes which changes belong together, down to parts of a file, and writes the messages. You move changes between commits, reorder, merge or drop them before anything is committed, and ⌥⌘Z takes the whole series back. Files kept from AI are left out and stay uncommitted ([#42](https://github.com/ottopuslabs/otto-gui/issues/42))
+
+### Changed
+
+- If the AI you chose in Settings isn't available, Otto says so instead of sending the request to another one
 
 ### Fixed
 
+- Turkish: shorter texts, so that buttons are no longer cut off or push others out of the row. In a narrow window the review bar keeps Keep All and Open Pull Request in a menu ([#107](https://github.com/ottopuslabs/otto-gui/issues/107))
+- The chosen file can be read again in light mode: its name, folder and line counts are light on the dark fill, also in the lists of worktrees and checkpoints ([#108](https://github.com/ottopuslabs/otto-gui/issues/108))
 - The history can be dragged taller than its commits, as far down as the window allows, and the handle beside or under it no longer sticks after being dragged past its limit ([#91](https://github.com/ottopuslabs/otto-gui/issues/91))
+- A conflict on a file's first line has its Accept buttons in the merge page, as every other conflict does ([#111](https://github.com/ottopuslabs/otto-gui/issues/111))
 
 ## 0.6.0
 

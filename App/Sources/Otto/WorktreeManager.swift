@@ -390,6 +390,7 @@ private struct WorktreeLine: View {
         .opacity(closed ? 0.6 : 1)
         .help(worktree.path)
         .accessibilityElement(children: .combine)
+        .readableWhenChosen()
     }
 }
 
