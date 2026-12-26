@@ -114,6 +114,9 @@ struct RepositoryCommands: Commands {
                 .disabled(model?.repo == nil)
             Button("Open Pull Request…") { model?.openingPullRequest = true }
                 .disabled(model?.repo == nil || model?.operation != nil)
+            Button("Releases & Environments") { model?.showingPlaces = true }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(model?.repo == nil)
             Divider()
             Toggle("Allow AI in This Repository", isOn: Binding(
                 get: { model?.aiEnabled ?? false },
