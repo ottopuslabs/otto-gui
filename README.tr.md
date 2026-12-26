@@ -17,7 +17,7 @@ Agent'lar kısa sürede çok kod yazar. Otto o koda baktığın, iyisini tutup g
   remote'un GitHub, GitLab ya da başka bir yerde olabilir.
 - **Hep güncel.** Agent repoda çalışırken pencere onu izler.
 - **Zaten kullandığın AI.** Review, özet, commit mesajı ve conflict önerileri kurulu `claude` ya da `codex` CLI'ı ve onun
-  oturumu üzerinden çalışır. Girilecek bir API anahtarı yok.
+  oturumu üzerinden çalışır. API anahtarı gerekmez; istersen girebilirsin. Modeli ve ne kadar düşüneceğini sen seçersin.
 
 ### Conflict'ler için ayrı bir editör
 
@@ -56,7 +56,7 @@ Gereksinimler: macOS 14 veya üstü, git. AI özellikleri için oturum açılmı
 ## AI ve gizlilik
 
 Otto kurulu **Claude Code** (`claude`) ya da **Codex** (`codex`) CLI'ını arka planda çalıştırır,
-yani zaten oturum açtığın hesabı kullanır. API anahtarı yok, uygulama hiçbir token okumaz.
+yani zaten oturum açtığın hesabı kullanır. Ayarlar’dan modeli, ne kadar düşüneceğini ve istersen bu hesap yerine bir API anahtarı seçebilirsin. Anahtar macOS Keychain’de saklanır.
 İstekler boş bir dizinde çalışır ve yalnızca özelliğin ihtiyaç duyduğunu alır: staged diff, bağlamıyla
 birlikte conflict bölgeleri ya da review edilecek veya özetlenecek değişiklikler. Claude Code araçsız çalışır, yani hiçbir dosyayı açamaz;
 Codex salt okunur sandbox'ında çalışır, dosya değiştiremez ama okuyabilir. Senin onayın olmadan

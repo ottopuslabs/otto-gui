@@ -24,14 +24,16 @@ struct Controls: ToolbarContent {
                     .help("Back to the history (Esc)")
             }
         }
+        // No padding around a button or menu here: the glass grows with it, the highlight under the pointer
+        // doesn't, and a second edge shows.
         if model.repo != nil {
-            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact.padding(.trailing, 6) } }
+            if sidebarHidden { ToolbarItem(placement: .navigation) { RepoMenu(model: model).compact } }
             if #available(macOS 26, *), sidebarHidden { ToolbarSpacer(.fixed, placement: .navigation) }
-            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).equatable().padding(.trailing, 6) }
+            ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).equatable() }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
         if model.busy != nil || model.notice != nil || Updater.shared.offer != nil {
-            ToolbarItem(placement: .principal) { status.padding(.horizontal, 10) }
+            ToolbarItem(placement: .principal) { status }
         }
         if #available(macOS 26, *) { ToolbarSpacer(.flexible) } // the rest goes to the right edge
         ToolbarItemGroup(placement: .primaryAction) {
@@ -46,7 +48,7 @@ struct Controls: ToolbarContent {
             Menu {
                 Button("Force Push (with lease)") { model.sync("Pushing…", done: "Pushed") { try $0.push(force: true) } }
             } label: {
-                Label("Push", systemImage: "arrow.up")
+                Label("Push", systemImage: "arrow.up").softMenuIcon()
             } primaryAction: {
                 model.sync("Pushing…", done: "Pushed") { try $0.push(force: false) }
             }
@@ -67,13 +69,15 @@ struct Controls: ToolbarContent {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .help("Set all changes aside for later (⇧⌘S)")
                 .disabled(model.rows.isEmpty || model.operation != nil)
-            Menu("Checkpoints", systemImage: "camera.metering.center.weighted") {
+            Menu {
                 Button("Create Checkpoint") {
                     let label = String(localized: "Checkpoint \(Date().formatted(date: .omitted, time: .shortened))")
                     model.perform { _ = try $0.createCheckpoint(label: label) }
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
                 CheckpointItems(model: model)
+            } label: {
+                Label("Checkpoints", systemImage: "camera.metering.center.weighted").softMenuIcon()
             }
             .menuIndicator(.hidden)
             .help("Snapshot the working tree before letting an agent loose (⇧⌘K)")
@@ -90,6 +94,7 @@ struct Controls: ToolbarContent {
                 ProgressView().controlSize(.small)
                 Text(busy).foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 10)
         } else if let notice = model.notice {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -99,6 +104,7 @@ struct Controls: ToolbarContent {
                 }
             }
             .font(.callout)
+            .padding(.horizontal, 10)
         } else if let release = Updater.shared.offer {
             // Quiet: below a busy state or a notice, and only a menu.
             Menu {
@@ -339,26 +345,30 @@ struct ProfileSheet: View {
 }
 
 /// Otto's mark (the one on the app icon, packaging/icon.swift), in ink: a one-eyed octopus, part agent,
-/// whose arms leave the head as branches leave a commit in the graph.
+/// diving, its arms trailing from the head as branches leave a commit in the graph.
 struct OttoMark: View {
     var body: some View {
-        Canvas { ctx, size in
-            let s = min(size.width, size.height) / 24
-            let ink = GraphicsContext.Shading.color(.ottoAccent)
-            ctx.scaleBy(x: s, y: s)
-            var arms = Path()
-            for m: CGFloat in [1, -1] {
-                func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 12 + x * m, y: y) }
-                arms.move(to: p(2.45, 11.85))
-                arms.addLine(to: p(2.45, 20.4))
-                arms.move(to: p(0, 11.85))
-                arms.addArc(tangent1End: p(7.35, 11.85), tangent2End: p(7.35, 17.6), radius: 3.2)
-                arms.addLine(to: p(7.35, 17.6))
+        Mark().fill(Color.ottoAccent, style: FillStyle(eoFill: true)) // the eye is open: what is behind shows through
+    }
+
+    private struct Mark: Shape {
+        /// Drawn upright around the head's centre, then turned and fitted into 24 units.
+        func path(in rect: CGRect) -> Path {
+            var mark = Path()
+            mark.move(to: CGPoint(x: -24, y: 24.5))
+            mark.addLine(to: CGPoint(x: -24, y: 0))
+            mark.addArc(center: .zero, radius: 24, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+            mark.addLine(to: CGPoint(x: 24, y: 24.5))
+            for (i, length) in ([70, 92, 92, 70] as [CGFloat]).enumerated() { // the arms, 12 wide, from the right
+                let x = 12 - 12 * CGFloat(i), tip = CGPoint(x: x + 9 - 2 * CGFloat(i), y: length), bend = 24.5 + (length - 24.5) * 0.34
+                mark.addQuadCurve(to: tip, control: CGPoint(x: x + 12, y: bend))
+                mark.addQuadCurve(to: CGPoint(x: x, y: 24.5), control: CGPoint(x: x, y: bend))
             }
-            ctx.stroke(arms, with: ink, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-            ctx.fill(Path(ellipseIn: CGRect(x: 6.2, y: 2.8, width: 11.6, height: 11.6)), with: ink)
-            ctx.blendMode = .clear // the eye is open: what is behind shows through
-            ctx.fill(Path(ellipseIn: CGRect(x: 9.8, y: 6.4, width: 4.4, height: 4.4)), with: ink)
+            mark.closeSubpath()
+            mark.addEllipse(in: CGRect(x: -8.5, y: -8.5, width: 17, height: 17))
+            let s = min(rect.width, rect.height) / 24
+            return mark.applying(CGAffineTransform(translationX: rect.midX - 12 * s, y: rect.midY - 12 * s).scaledBy(x: s, y: s)
+                .translatedBy(x: 16.65, y: 6.66).scaledBy(x: 0.2176, y: 0.2176).rotated(by: 42 * .pi / 180))
         }
     }
 }
@@ -387,18 +397,28 @@ struct RefGlyph: View {
     }
 }
 
+extension View {
+    /// For the label of a menu in the toolbar, whose icon is pure white otherwise.
+    func softMenuIcon() -> some View { symbolRenderingMode(.palette).foregroundStyle(Color.ottoText) }
+}
+
 extension NSColor {
-    /// Brand: monochrome. Ink is the text colour (black in light mode, white in dark); text drawn on
-    /// an ink fill uses the paper colour. Hue is left to meaning: the diff's green and red, the graph's
-    /// lanes and the refs on them.
-    static let ottoAccent = NSColor.labelColor
-    static let ottoOnAccent = NSColor.textBackgroundColor
+    /// Brand: monochrome, without glare: no large surface is pure white. Ink fills buttons and marks (dark
+    /// grey in light mode, a soft grey in dark); text drawn on an ink fill uses the paper colour. Hue is left to
+    /// meaning: the diff's green and red, the graph's lanes and the refs on them.
+    static let ottoAccent = ink(light: 0.3, dark: 0.74)
+    static let ottoOnAccent = ottoPaper
+    /// Text: a step softer than the system's label colour.
+    static let ottoText = ink(light: 0.2, dark: 0.8)
+    /// The history's column titles: their vibrant header lightens this to ottoText in dark mode.
+    static let ottoHeader = ink(light: 0.2, dark: 0.68)
 
     /// Surfaces, far enough apart to read at a glance: the window is nearly black (pale grey in light
     /// mode), panels stand out on it, and the code sits on the darkest (whitest) sheet.
-    static let ottoCanvas = surface(light: .init(white: 0.88, alpha: 0.75), dark: .init(white: 0, alpha: 0.84))
-    static let ottoPanel = surface(light: .init(white: 1, alpha: 0.8), dark: .init(white: 0.115, alpha: 0.92))
-    static let ottoPaper = surface(light: .white, dark: .init(white: 0.065, alpha: 1))
+    static let ottoCanvas = surface(light: .init(white: 0.84, alpha: 0.8), dark: .init(white: 0, alpha: 0.84))
+    static let ottoPanel = surface(light: .init(white: panelWhite.light, alpha: 0.85), dark: .init(white: panelWhite.dark, alpha: 0.92))
+    static let ottoPaper = surface(light: .init(white: 0.965, alpha: 1), dark: .init(white: 0.065, alpha: 1))
+    static let panelWhite = (light: 0.94, dark: 0.115)
 
     /// Fills that carry text. Fixed and deep enough for white (3.5:1 and up) in light and dark mode: the
     /// system's colours are lighter, and lighter still over glass.
@@ -436,7 +456,7 @@ extension NSColor {
             var light = 0.0
             appearance.performAsCurrentDrawingAppearance {
                 guard let c = fill.usingColorSpace(.sRGB) else { return }
-                let panel = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.115 : 1.0
+                let panel = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? panelWhite.dark : panelWhite.light
                 // Relative luminance (WCAG).
                 func linear(_ v: CGFloat) -> Double {
                     let v = Double(v * c.alphaComponent) + panel * Double(1 - c.alphaComponent)
@@ -448,6 +468,18 @@ extension NSColor {
         }
     }
 
+    /// The given greys; plain black and white when the user asks for more contrast.
+    private static func ink(light: CGFloat, dark: CGFloat) -> NSColor {
+        NSColor(name: nil) {
+            switch $0.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+            case .darkAqua: .init(white: dark, alpha: 1)
+            case .accessibilityHighContrastDarkAqua: .white
+            case .accessibilityHighContrastAqua: .black
+            default: .init(white: light, alpha: 1)
+            }
+        }
+    }
+
     private static func surface(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
@@ -456,6 +488,7 @@ extension NSColor {
 extension Color {
     static let ottoAccent = Color(nsColor: .ottoAccent)
     static let ottoOnAccent = Color(nsColor: .ottoOnAccent)
+    static let ottoText = Color(nsColor: .ottoText)
 
     /// See NSColor.ink(on:).
     static func ink(on fill: Color) -> Color { Color(nsColor: .ink(on: NSColor(fill))) }

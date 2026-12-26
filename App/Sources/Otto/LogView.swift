@@ -59,6 +59,11 @@ struct LogView: NSViewRepresentable {
         for (id, title, width) in columns {
             let col = NSTableColumn(identifier: .init(id))
             col.title = String(localized: title)
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            col.headerCell.attributedStringValue = .init(string: col.title, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.ottoHeader, .paragraphStyle: style,
+            ])
             col.width = width
             col.resizingMask = id == "summary" ? [.autoresizingMask, .userResizingMask] : .userResizingMask // only the summary stretches
             col.isHidden = twoLine && id != "graph" && id != "summary"
@@ -316,7 +321,14 @@ struct LogView: NSViewRepresentable {
             }
         }
 
-        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { MonoRowView() }
+        /// Used again: the table keeps every row view it is given for as long as it lives.
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let id = NSUserInterfaceItemIdentifier("row")
+            if let view = tableView.makeView(withIdentifier: id, owner: nil) as? MonoRowView { return view }
+            let view = MonoRowView()
+            view.identifier = id
+            return view
+        }
 
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
             if row == 0 { return workingTree(tableView, column) }
@@ -390,7 +402,7 @@ struct LogView: NSViewRepresentable {
             }
             return NSMutableAttributedString(string: title, attributes: [
                 .font: NSFont.systemFont(ofSize: 0, weight: changes == 0 ? .regular : .semibold),
-                .foregroundColor: changes == 0 ? NSColor.secondaryLabelColor : NSColor.labelColor,
+                .foregroundColor: changes == 0 ? NSColor.secondaryLabelColor : NSColor.ottoText,
             ])
         }
 
@@ -440,6 +452,7 @@ struct LogView: NSViewRepresentable {
                 // A bare text field as the cell would draw its text at the row's top, off the graph's dots.
                 let (cell, f) = (NSTableCellView(), RowLabel(labelWithString: ""))
                 cell.identifier = id
+                f.textColor = .ottoText
                 f.lineBreakMode = .byTruncatingTail
                 f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 f.translatesAutoresizingMaskIntoConstraints = false

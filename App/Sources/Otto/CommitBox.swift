@@ -46,7 +46,7 @@ struct CommitBox: View {
                     .scrollContentBackground(.hidden)
                     .font(.body)
                 if details.isEmpty {
-                    Text("Description").foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false)
+                    Text("Description").foregroundStyle(.secondary).padding(.leading, 5).allowsHitTesting(false)
                 }
             }
             .frame(minHeight: 52, maxHeight: 140)

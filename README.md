@@ -17,7 +17,7 @@ Agents write a lot of code quickly. Otto is where you look at it, keep what is g
   request with them, on GitHub, GitLab or wherever your remote is.
 - **Stay current.** The window follows the repository while an agent works in it.
 - **Use the AI you already have.** Reviews, summaries, commit messages and conflict proposals run through your installed
-  `claude` or `codex` and its login. There is no API key to enter.
+  `claude` or `codex` and its login. No API key is needed; you can enter one if you prefer. Pick the model and how much it reasons.
 
 ### Conflicts in an editor of their own
 
@@ -72,7 +72,7 @@ Requirements: macOS 14 or later, git. AI features need Claude Code or the Codex 
 ## AI and privacy
 
 Otto runs your installed **Claude Code** (`claude`) or **Codex** (`codex`) CLI headless, so it
-uses the account you are already signed in with. No API key, and the app never reads a token.
+uses the account you are already signed in with. You can choose the model, how much it reasons, and an API key instead of that account (Settings). A key is kept in the macOS Keychain.
 Requests run in an empty directory and get only what the feature needs: the staged diff, the
 conflict regions with their context, or the changes to review or summarize. Claude Code runs without tools, so it can't open any file;
 Codex runs in its read-only sandbox, which can't change files but may still read them.

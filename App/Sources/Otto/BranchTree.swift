@@ -140,20 +140,49 @@ struct BranchTree {
     private static func path(_ name: String) -> [String] { name.split(separator: "/").map(String.init) }
 }
 
-/// The folders closed in each repository; all others are open.
+/// The tree for the last input: a view is drawn again for much else (a drag, a highlight, a fetch).
+final class BranchTreeCache {
+    private var last = (input: BranchTree.Input(), tree: BranchTree(.init()))
+
+    func tree(_ input: BranchTree.Input) -> BranchTree {
+        if input != last.input { last = (input, BranchTree(input)) }
+        return last.tree
+    }
+}
+
+/// The toolbar's branch menu: the sidebar's branches, without its worktrees and tags, and moving through them with the keyboard.
+extension BranchTree {
+    var switchable: [RefRow<BranchRow>] { pinned + local + remote }
+
+    /// The row `by` steps from the one with `id`, stopping at the ends; the first or last without one.
+    static func step(from id: String?, by: Int, in rows: [RefRow<BranchRow>]) -> String? {
+        guard let at = rows.firstIndex(where: { $0.id == id }) else { return by < 0 ? rows.last?.id : rows.first?.id }
+        return rows[min(max(at + by, 0), rows.count - 1)].id
+    }
+
+    /// What Return takes before an arrow key is pressed: the first result that can be switched to, or,
+    /// without a search, the checked-out branch.
+    static func start(in rows: [RefRow<BranchRow>], searching: Bool) -> String? {
+        let head = rows.first { $0.ref?.isHead == true }
+        return searching ? (rows.first { $0.ref?.isHead == false } ?? head)?.id : head?.id
+    }
+}
+
+/// The folders closed in each repository; all others are open. The sidebar and the toolbar's branch menu each have their own.
 enum ClosedFolders {
-    private static let key = "closedFolders"
+    enum Place: String { case sidebar = "closedFolders", menu = "closedFoldersInBranchMenu" }
+
     /// A repository seen for the first time: its own branches in sight, the long lists of a remote's and the tags not.
     static let initial: Set<String> = ["remotes//", "tags//"]
 
-    static func load(_ repo: String, from defaults: UserDefaults = .standard) -> Set<String> {
-        (defaults.dictionary(forKey: key)?[repo] as? [String]).map(Set.init) ?? initial
+    static func load(_ repo: String, _ place: Place = .sidebar, from defaults: UserDefaults = .standard) -> Set<String> {
+        (defaults.dictionary(forKey: place.rawValue)?[repo] as? [String]).map(Set.init) ?? initial
     }
 
-    static func save(_ closed: Set<String>, for repo: String, in defaults: UserDefaults = .standard) {
-        var all = defaults.dictionary(forKey: key) ?? [:]
+    static func save(_ closed: Set<String>, for repo: String, _ place: Place = .sidebar, in defaults: UserDefaults = .standard) {
+        var all = defaults.dictionary(forKey: place.rawValue) ?? [:]
         all[repo] = closed.sorted() // even when empty: everything open isn't the first time's state
-        defaults.set(all, forKey: key)
+        defaults.set(all, forKey: place.rawValue)
     }
 }
 
