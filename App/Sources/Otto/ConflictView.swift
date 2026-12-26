@@ -136,9 +136,12 @@ struct ConflictView: View {
         }
     }
 
-    /// The AI's answers, if they are for the conflicts shown.
+    /// The AI's answers, if they are for the conflicts shown. Compared by the two sides only: git names them
+    /// differently in a conflict that was resolved and brought back.
     private var proposals: [Proposal]? {
-        model.proposals[path].flatMap { $0.regions == regions && $0.answers.count == regions.count ? $0.answers : nil }
+        guard let p = model.proposals[path], p.answers.count == regions.count,
+              p.regions.elementsEqual(regions, by: { $0.ours == $1.ours && $0.theirs == $1.theirs }) else { return nil }
+        return p.answers
     }
 
     /// Reads the file, or goes on with the result begun earlier when the file is still the same.
