@@ -272,6 +272,12 @@ struct ReviewBar: View {
                             .disabled(!review.items.contains { $0.state == .open })
                             .help("Keep every suggestion for the pull request")
                         Button("Open Pull Request…") { model.openingPullRequest = true }.fixedSize().disabled(model.operation != nil)
+                    } else {
+                        Menu("More", systemImage: "ellipsis") {
+                            Button("Keep All") { model.keepAll() }.disabled(!review.items.contains { $0.state == .open })
+                            Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
+                        }
+                        .labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize().help("Keep every suggestion, or open a pull request")
                     }
                 }
                 Button("Review Again", systemImage: "arrow.clockwise") { model.review() }
