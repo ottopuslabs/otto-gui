@@ -1134,8 +1134,8 @@ private struct Workspace: View {
     @Binding var focusDetail: Bool
     @Binding var newBranchStart: String??
     @Binding var hardReset: String?
-    /// History list height above the detail pane; dragged with the handle between them.
-    @AppStorage("historyHeight") private var historyHeight = 260.0
+    /// History list height above the detail pane; dragged with the handle between them, nil until then.
+    @AppStorage("historyHeight") private var historyHeight: Double?
     @AppStorage("historyWidth") private var historyWidth = 360.0
     @AppStorage("windowLayout") private var layout = WindowLayout.stacked
     /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
@@ -1173,17 +1173,16 @@ private struct Workspace: View {
     private var stacked: some View {
         let compact = autoHistory && model.reading
         return GeometryReader { geo in
+            let rows = CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32
+                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0)
+            let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
                 if !focusDetail {
                     history(compact: compact)
-                        // Never taller than its rows (a young repo leaves no blank panel), and always
-                        // leaving the files, commit box and diff at least 340 points.
-                        .frame(height: max(120, min(compact ? 150 : historyHeight,
-                                                    CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32
-                                                        + (HistoryStrip.shows(model) ? HistoryStrip.height : 0),
-                                                    geo.size.height - 340)))
+                        .frame(height: compact ? min(150, height) : height)
                         .glassPanel()
-                    SplitHandle(value: $historyHeight, axis: .vertical, range: 120...900) { model.reading = false }
+                    // From the height on screen, and no further than it can go: the handle never runs ahead of the panel.
+                    SplitHandle(value: Binding(get: { height }, set: { historyHeight = $0 }), axis: .vertical, range: 120...limit) { model.reading = false }
                 }
                 banner
                 DetailPane(model: model)
@@ -1195,12 +1194,13 @@ private struct Workspace: View {
     /// History in a column of two-line rows, files and diff beside it.
     private var columns: some View {
         GeometryReader { geo in
+            let limit = max(260, min(620, geo.size.width - 520)) // room for the diff
             HStack(spacing: 0) {
                 if !focusDetail {
                     history(twoLine: true)
-                        .frame(width: max(220, min(historyWidth, geo.size.width - 520))) // room for the diff
+                        .frame(width: max(220, min(historyWidth, geo.size.width - 520)))
                         .glassPanel()
-                    SplitHandle(value: $historyWidth, axis: .horizontal, range: 260...620)
+                    SplitHandle(value: Binding(get: { min(historyWidth, limit) }, set: { historyWidth = $0 }), axis: .horizontal, range: 260...limit)
                 }
                 VStack(spacing: 0) {
                     banner
@@ -1260,6 +1260,13 @@ struct ViewedRef: Equatable {
         branches.contains { ViewedRef($0) == self } || tags.contains { ViewedRef($0) == self }
             || worktrees.contains { $0.branch == nil && ViewedRef(detached: $0) == self }
     }
+}
+
+/// The height of the history above the files, and the most it can be dragged to. Until it is dragged it is no taller
+/// than its rows (a young repo leaves no blank panel); files, commit box and diff always keep 340 points.
+func historySize(dragged: Double?, rows: Double, window: Double) -> (height: Double, limit: Double) {
+    let limit = max(120, window - 340)
+    return (max(120, min(dragged ?? min(260, rows), limit)), limit)
 }
 
 /// Above the history when it isn't the usual one: whose commits these are, and the way back. While

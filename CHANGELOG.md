@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### Fixed
+
+- The history can be dragged taller than its commits, as far down as the window allows, and the handle beside or under it no longer sticks after being dragged past its limit ([#91](https://github.com/ottopuslabs/otto-gui/issues/91))
+
 ## 0.6.0
 
 ### New
