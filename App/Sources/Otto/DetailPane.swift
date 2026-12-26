@@ -299,7 +299,9 @@ struct FileRow: View {
     var action: (String, String, () -> Void)? // title is already localized
     @State private var hovering = false
 
-    var body: some View {
+    var body: some View { row.readableWhenChosen() }
+
+    @ViewBuilder private var row: some View {
         let url = URL(fileURLWithPath: path)
         let folder = url.deletingLastPathComponent().relativePath
         HStack(spacing: 8) {
@@ -347,12 +349,14 @@ struct FileRow: View {
 struct LineCounts: View {
     let added: Int
     let removed: Int
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
+        let chosen = prominence == .increased
         if added + removed > 0 {
             HStack(spacing: 4) {
-                if added > 0 { Text("+\(added)").foregroundStyle(.green) }
-                if removed > 0 { Text("−\(removed)").foregroundStyle(.red) }
+                if added > 0 { Text("+\(added)").foregroundStyle(chosen ? .white : .green) }
+                if removed > 0 { Text("−\(removed)").foregroundStyle(chosen ? .white : .red) }
             }
             .monospacedDigit()
         }
