@@ -6,7 +6,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### New
 
-- Releases & Environments, above the branches in the sidebar (⇧⌘E): every branch against your test pool, release candidates and each app's releases, and since when it is there. Otto suggests the environments from the repository's branches and tags. It says when a branch went on after its merge, was reverted, or is there under other commits because it was squashed or rebased. List what is in test but not released, or what is new in a release ([#95](https://github.com/ottopuslabs/otto-gui/issues/95))
+- Releases & Environments (Environments in the sidebar, ⇧⌘E): every branch against your test pool, release candidates and each app's releases, and since when it is there. Otto suggests the environments from the repository's branches and tags. It says when a branch went on after its merge, was reverted, or is there under other commits because it was squashed or rebased. List what is in test but not released, or what is new in a release ([#95](https://github.com/ottopuslabs/otto-gui/issues/95))
 
 ### Fixed
 

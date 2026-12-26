@@ -185,7 +185,7 @@ struct PlacesButton: View {
 
     var body: some View {
         Button { model.showingPlaces.toggle() } label: {
-            Label("Releases & Environments", systemImage: "square.stack.3d.up")
+            Label("Environments", systemImage: "square.stack.3d.up") // the page's whole name doesn't fit a narrow sidebar
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
