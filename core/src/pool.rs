@@ -728,23 +728,33 @@ impl RepoHandle {
         let Some(oldest) = old.all.iter().map(|c| c.authored).min() else { return Ok(vec![false; groups.len()]) };
         let base_commits = commits(dir, &["--no-merges", "-n", COMPARED, &format!("--since={oldest}"), base], stop)?;
         let picked: HashSet<String> = base_commits.iter().flat_map(|c| ids_after(&c.message, "(cherry picked from commit ")).map(|id| id.to_string()).collect();
-        let tree = |rev: &str| git(dir, &["rev-parse", "--verify", "-q", &format!("{rev}^{{tree}}")], &[1]).map(|t| t.trim().to_string());
-        let mut asked: Vec<String> = base_commits.iter().map(|c| c.id.clone()).collect();
-        let mut wants = Vec::new();
-        for group in groups {
+        let tree = |id: &str| {
+            let id = gix::ObjectId::from_hex(id.as_bytes()).map_err(CoreError::git)?;
+            let tree = self.repo.to_thread_local().find_commit(id).map_err(CoreError::git)?.tree_id().map_err(CoreError::git)?.to_string();
+            Ok::<_, CoreError>(tree)
+        };
+        let want = |group: &Vec<&Piece>| {
             stop.check()?;
             let tip = &group[group.len() - 1].tip;
+            if !old.is_merge(group[0].line) {
+                return Ok((vec![tip.clone()], None));
+            }
             let work: Vec<String> = old.under(tip).into_iter().filter(|&n| !old.is_merge(n)).map(|n| old.all[n].id.clone()).collect();
             // The branch as one change; a commit is one already.
-            let mut whole = None;
-            if !work.is_empty() && old.is_merge(group[0].line) {
-                let fork = git(dir, &["merge-base", base, tip], &[1])?;
-                whole = (!fork.trim().is_empty()).then(|| Ok::<_, CoreError>(format!("{} {}", tree(fork.trim())?, tree(tip)?))).transpose()?;
-            }
-            let work = if old.is_merge(group[0].line) { work } else { vec![tip.clone()] };
-            asked.extend(work.iter().cloned().chain(whole.clone()));
-            wants.push((work, whole));
-        }
+            let fork = if work.is_empty() { String::new() } else { git(dir, &["merge-base", base, tip], &[1])? };
+            let whole = if fork.trim().is_empty() { None } else { Some(format!("{} {}", tree(fork.trim())?, tree(tip)?)) };
+            Ok::<_, CoreError>((work, whole))
+        };
+        // Git is started for each branch, so several at a time.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let parts = std::thread::scope(|s| {
+            let part = |groups: &[Vec<&Piece>]| groups.iter().map(want).collect::<Result<Vec<_>, _>>();
+            let jobs: Vec<_> = groups.chunks(groups.len().div_ceil(threads).max(1)).map(|g| s.spawn(move || part(g))).collect();
+            jobs.into_iter().map(|j| j.join().expect("a thread reading the pool's branches panicked")).collect::<Result<Vec<_>, _>>()
+        })?;
+        let wants: Vec<(Vec<String>, Option<String>)> = parts.into_iter().flatten().collect();
+        let mut asked: Vec<String> = base_commits.iter().map(|c| c.id.clone()).collect();
+        asked.extend(wants.iter().flat_map(|(work, whole)| work.iter().chain(whole)).cloned());
         asked.sort();
         asked.dedup();
         let mut kept = self.places.lock().unwrap_or_else(|e| e.into_inner());
