@@ -4,6 +4,10 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## Unreleased
 
+### New
+
+- Split into Commits… sorts everything uncommitted into a series of commits: an agent proposes which changes belong together, down to parts of a file, and writes the messages. You move changes between commits, reorder, merge or drop them before anything is committed, and ⌥⌘Z takes the whole series back. Files kept from AI are left out and stay uncommitted ([#42](https://github.com/ottopuslabs/otto-gui/issues/42))
+
 ### Fixed
 
 - The history can be dragged taller than its commits, as far down as the window allows, and the handle beside or under it no longer sticks after being dragged past its limit ([#91](https://github.com/ottopuslabs/otto-gui/issues/91))
