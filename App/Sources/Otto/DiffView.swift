@@ -489,6 +489,9 @@ struct DiffTable: NSViewRepresentable {
             return lines.isEmpty ? nil : lines.joined(separator: "\n")
         }
 
+        /// While dragging, which otherwise shows nothing until the button is up.
+        func tableViewSelectionIsChanging(_ notification: Notification) { tableViewSelectionDidChange(notification) }
+
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard let table, let diff else { return }
             picked = [:]
@@ -913,8 +916,19 @@ final class FocusTable: NSTableView {
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
-        if ok { onFocus?() }
+        if ok, !dragging { onFocus?() }
         return ok
+    }
+
+    private var dragging = false
+
+    /// Overridden, a table takes focus on a press also on macOS 27, where it otherwise doesn't and ⌘C goes elsewhere.
+    /// `super` returns when the button is up. Only then may the layout follow, or the lines move under the pointer mid-drag.
+    override func mouseDown(with event: NSEvent) {
+        dragging = true
+        super.mouseDown(with: event)
+        dragging = false
+        if window?.firstResponder === self { onFocus?() }
     }
 
     /// What the rows say, for copying; nil when there is nothing to copy.
