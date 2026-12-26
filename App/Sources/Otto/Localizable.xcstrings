@@ -8774,7 +8774,7 @@
         }
       }
     },
-    "core.split_unusable": {
+    "core.proposal_unusable": {
       "extractionState": "manual",
       "localizations": {
         "en": {

@@ -29,6 +29,7 @@ mod summary;
 mod sync;
 mod tests_lost;
 mod text;
+mod tidy;
 mod watch;
 mod worktrees;
 mod write;
@@ -53,6 +54,7 @@ pub use rewrite::{ForeignCommit, Identity, PickOptions, RemoteRow, ResetMode};
 pub use repo::{ChangeKind, ChangeRow, Edge, EdgeKind, LogRow, LogScope, RepoHandle};
 pub use summary::{ChangeSummary, PullRequestText, SummaryPoint};
 pub use tests_lost::{ChangeScope, LostTest, TestLoss, may_lose_tests};
+pub use tidy::{TidyCommit, TidyGroup, TidyHint, TidyMode, TidyPlan};
 pub use watch::{ChangeEvent, RepoObserver};
 pub use worktrees::{WorktreePlan, WorktreeRow, WorktreeState};
 

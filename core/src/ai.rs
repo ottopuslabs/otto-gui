@@ -235,6 +235,17 @@ pub(crate) fn ask_with_timeout(agent: &AgentKind, prompt: &str, schema: &Value, 
     ask_program(agent, program, prompt, schema, timeout * patience(agent), stop)
 }
 
+/// Asks until `check` can use the answer, twice at most: told what is wrong with it, an agent usually gets
+/// a long list of numbers right.
+pub(crate) fn ask_checked<T>(agent: &AgentKind, request: &str, schema: &Value, timeout: Duration, stop: &StopSignal, check: impl Fn(&Value) -> Result<T, String>) -> Result<T, CoreError> {
+    let answer = ask_with_timeout(agent, request, schema, timeout, stop)?;
+    check(&answer).or_else(|wrong| {
+        let again = format!("{request}\n\nYour last answer can't be used: {wrong}. Answer again, complete.\nYour last answer:\n{answer}");
+        let answer = ask_with_timeout(agent, &again, schema, timeout, stop)?;
+        check(&answer).map_err(|e| CoreError::coded("proposal_unusable", &[&e], format!("The agent's proposal can't be used: {e}. Try again.")))
+    })
+}
+
 /// How many times longer than usual the agent may take: more reasoning needs more time.
 fn patience(agent: &AgentKind) -> u32 {
     match agent.setup().map(|s| s.effort.as_str()) {
