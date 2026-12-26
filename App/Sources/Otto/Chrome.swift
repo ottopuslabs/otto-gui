@@ -136,6 +136,7 @@ struct Sidebar: View {
                 // The history's scope is in the View menu and over the history's graph (ScopeMenu).
                 RepoMenu(model: model).padding(.bottom, 6)
                     .padding(8) // in line with the panels beside it
+                PlacesButton(model: model).padding(.horizontal, 8).padding(.bottom, 8)
             }
             BranchList(model: model, newBranch: newBranch)
                 .mask { fade(above: profileHeight) } // names fade out before they reach the profile button
