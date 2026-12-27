@@ -93,11 +93,9 @@ struct DiffView: View {
             // In a narrow window the folder gives way first, then the name.
             HStack(spacing: 6) {
                 Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                if folder != "." {
-                    Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                        .frame(idealWidth: 0, alignment: .leading) // may be cut before anything gets shorter
-                }
+                if folder != "." { FolderName(folder: folder) }
             }
+            .layoutPriority(1)
             .help(path)
             HStack(spacing: 4) {
                 Text("+\(counts.added)").foregroundStyle(.green)
@@ -106,7 +104,7 @@ struct DiffView: View {
             .font(.callout.monospacedDigit())
             .fixedSize()
             if diff.truncated {
-                Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(counts.lines) lines are shown")
+                Text("truncated").font(.caption).foregroundStyle(.secondary).fixedSize().help("Only the first \(counts.lines) lines are shown")
             }
             Spacer()
             ControlGroup {
@@ -138,6 +136,21 @@ struct DiffView: View {
                     .help("Open in your editor (Settings ▸ Editor, or per repository in your profile)")
             }
         }
+    }
+}
+
+/// A file's folder beside its name: whole, without its start, or not at all where only a letter would fit.
+struct FolderName: View {
+    let folder: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(folder)
+            Text(folder).truncationMode(.head).frame(idealWidth: 60, alignment: .leading)
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .foregroundStyle(.secondary).lineLimit(1)
+        .frame(idealWidth: 0, alignment: .leading) // asks for no room of its own
     }
 }
 

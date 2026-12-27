@@ -57,8 +57,9 @@ struct ConflictView: View {
             // In a narrow window the folder gives way first, then the name.
             HStack(spacing: 6) {
                 Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                if folder != "." { Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                if folder != "." { FolderName(folder: folder) }
             }
+            .layoutPriority(1)
             .help(path)
             Text(left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left"))
                 .font(.callout.monospacedDigit())
@@ -120,6 +121,7 @@ struct ConflictView: View {
                 ProgressView().controlSize(.small)
                 Text("Asking \(model.preferredAgent?.name ?? "AI")…").foregroundStyle(.secondary)
             }
+            .fixedSize()
         } else {
             Menu {
                 ForEach(model.agents, id: \.name) { a in

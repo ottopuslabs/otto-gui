@@ -172,6 +172,7 @@ struct LogView: NSViewRepresentable {
         private var fittedLanes = 0
         private var visibleLanes = 1
         private var widened: CGFloat?
+        private var dragged = false
         /// Room per lane: narrower than GraphCell.laneWidth when the lanes on screen don't fit.
         private var spacing = GraphCell.laneWidth
 
@@ -193,7 +194,7 @@ struct LogView: NSViewRepresentable {
             if visibleLanes > fittedLanes || visibleLanes < fittedLanes - 1 {
                 fittedLanes = visibleLanes
                 column.width = max(Self.graphWidth(lanes: visibleLanes), widened ?? 0)
-                if twoLine { fit() }
+                if twoLine { fit() } else { makeRoom() }
             }
             squeeze()
         }
@@ -212,7 +213,7 @@ struct LogView: NSViewRepresentable {
         }
 
         @objc func resized() {
-            if twoLine { fit() }
+            if twoLine { fit() } else { makeRoom() }
             fitGraph()
         }
 
@@ -316,8 +317,18 @@ struct LogView: NSViewRepresentable {
             table.tableColumn(withIdentifier: .init("summary"))?.width = max(80, clip.bounds.width - (table.tableColumns.first?.width ?? 0))
         }
 
+        /// In a narrow window the summary gives way, so that the date and the id stay in sight. Columns the
+        /// user has dragged stay as they are.
+        private func makeRoom() {
+            guard !dragged, let table, let clip = table.enclosingScrollView?.contentView, clip.bounds.width > 0,
+                  let summary = table.tableColumn(withIdentifier: .init("summary")) else { return }
+            let over = table.rect(ofColumn: table.numberOfColumns - 1).maxX - clip.bounds.width
+            if over > 0, summary.width > 160 { summary.width = max(160, summary.width - over) }
+        }
+
         /// How many chips fit depends on the width.
         func tableViewColumnDidResize(_ notification: Notification) {
+            if let table, (table.headerView?.resizedColumn ?? -1) >= 0 { dragged = true }
             if let table, table.headerView?.resizedColumn == 0, let column = table.tableColumns.first {
                 // Dragged by hand: wider than the lanes need stays so; the lanes squeeze into narrower.
                 widened = column.width > Self.graphWidth(lanes: fittedLanes) ? column.width : nil
