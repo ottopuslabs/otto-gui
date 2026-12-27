@@ -76,13 +76,27 @@ struct DiffView: View {
     }
 
     private func header(split: Bool, _ counts: Counts) -> some View {
+        ViewThatFits(in: .horizontal) {
+            header(split: split, counts, short: false)
+            header(split: split, counts, short: true)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+    }
+
+    /// `short`: the layouts as icons, which leaves the file's name more room.
+    private func header(split: Bool, _ counts: Counts, short: Bool) -> some View {
         let url = URL(fileURLWithPath: path)
         let folder = url.deletingLastPathComponent().relativePath
         return HStack(spacing: 10) {
             // In a narrow window the folder gives way first, then the name.
             HStack(spacing: 6) {
                 Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                if folder != "." { Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                if folder != "." {
+                    Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                        .frame(idealWidth: 0, alignment: .leading) // may be cut before anything gets shorter
+                }
             }
             .help(path)
             HStack(spacing: 4) {
@@ -103,8 +117,13 @@ struct DiffView: View {
             .fixedSize()
             // Shows the layout in use, also while it is chosen automatically (Settings ▸ Layout).
             Picker("Layout", selection: Binding(get: { split }, set: { layout = $0 ? "split" : "unified" })) {
-                Text("Unified").tag(false)
-                Text("Split").tag(true)
+                if short {
+                    Image(systemName: "rectangle").accessibilityLabel("Unified").tag(false)
+                    Image(systemName: "rectangle.split.2x1").accessibilityLabel("Split").tag(true)
+                } else {
+                    Text("Unified").tag(false)
+                    Text("Split").tag(true)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -119,9 +138,6 @@ struct DiffView: View {
                     .help("Open in your editor (Settings ▸ Editor, or per repository in your profile)")
             }
         }
-        .controlSize(.small)
-        .padding(.horizontal, 10)
-        .frame(height: 34)
     }
 }
 

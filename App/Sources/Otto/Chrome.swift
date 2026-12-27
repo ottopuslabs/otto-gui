@@ -64,7 +64,7 @@ struct Controls: ToolbarContent {
             let (undoing, label) = model.undoable
             Button("Undo", systemImage: "arrow.uturn.backward") { undoing.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])
-                .help(label.map { String(localized: "Undo \($0) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
+                .help(label.map { String(localized: "Undo \(CoreMessages.operation($0)) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
                 .disabled(label == nil)
             Button("Stash", systemImage: "tray.and.arrow.down") { model.stashing = [] }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
@@ -99,7 +99,7 @@ struct Controls: ToolbarContent {
         } else if let notice = model.notice {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(notice).lineLimit(1)
+                Text(verbatim: model.undoLabel == notice ? CoreMessages.operation(notice) : notice).lineLimit(1)
                 if model.undoLabel == notice {
                     Text("⌥⌘Z undoes").foregroundStyle(.tertiary)
                 }

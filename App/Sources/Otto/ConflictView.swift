@@ -54,14 +54,17 @@ struct ConflictView: View {
         let ours = labels.ours.isEmpty ? String(localized: "ours") : labels.ours
         let theirs = labels.theirs.isEmpty ? String(localized: "theirs") : labels.theirs
         return HStack(spacing: 10) {
-            (Text(url.lastPathComponent).fontWeight(.semibold)
-                + Text(folder == "." ? "" : "  \(folder)").foregroundStyle(.secondary))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            // In a narrow window the folder gives way first, then the name.
+            HStack(spacing: 6) {
+                Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                if folder != "." { Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+            }
+            .help(path)
             Text(left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left"))
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(left == 0 ? Color.green : .secondary)
                 .lineLimit(1)
+                .fixedSize()
                 .opacity(document == nil ? 0 : 1)
             Spacer(minLength: 0)
             ControlGroup {

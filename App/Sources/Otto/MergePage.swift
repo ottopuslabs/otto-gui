@@ -138,7 +138,7 @@ struct MergeControls: ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button("Undo", systemImage: "arrow.uturn.backward") { model.perform { _ = try $0.undo() } }
                 .keyboardShortcut("z", modifiers: [.command, .option])
-                .help(model.undoLabel.map { String(localized: "Undo \($0) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
+                .help(model.undoLabel.map { String(localized: "Undo \(CoreMessages.operation($0)) (⌥⌘Z)") } ?? String(localized: "Nothing to undo"))
                 .disabled(model.undoLabel == nil)
         }
         if model.operation != nil {

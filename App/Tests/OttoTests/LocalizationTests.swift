@@ -86,9 +86,18 @@ struct LocalizationTests {
         // Plural: Turkish text, number filled in.
         let commit = tr.localizedString(forKey: "Commit %lld Files", value: nil, table: nil)
         #expect(String(format: commit, locale: Locale(identifier: "tr"), 3) == "3 dosyayı commit’le")
+        // What undo takes back: translated where the name is fixed, as the core says it otherwise.
+        #expect(CoreMessages.operation("Replace Pool", bundle: tr) == "Pool'u Değiştir")
+        #expect(CoreMessages.operation("Checkout main", bundle: tr) == "Checkout main")
         // Core errors: code + arguments, English fallback for an unknown code.
         #expect(CoreMessages.text(code: "agent_missing", args: ["claude"], fallback: "x", bundle: tr) == "`claude` bulunamadı. Kur ve giriş yap, sonra tekrar dene.")
         #expect(CoreMessages.text(code: "not_a_code", args: [], fallback: "English text", bundle: tr) == "English text")
+    }
+
+    @Test func oneConflictIsNotPlural() throws {
+        let left = try compiled("en").localizedString(forKey: "%lld of %lld conflicts left", value: nil, table: nil)
+        #expect(String(format: left, locale: Locale(identifier: "en"), 1, 1) == "1 of 1 conflict left")
+        #expect(String(format: left, locale: Locale(identifier: "en"), 1, 3) == "1 of 3 conflicts left")
     }
 
     /// Every text with arguments, formatted the way the app does it, in both languages. A plural

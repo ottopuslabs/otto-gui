@@ -782,6 +782,7 @@ private struct PoolMoved: View {
                 Button("Not Now") { rebuild.discard(); rebuild.model.rebuild = nil }
                 Button("Fetch and Plan Again") { rebuild.planAgain() }.buttonStyle(.ottoProminent)
             }
+            .fixedSize() // the view around it is narrower than the buttons in some languages
             .disabled(rebuild.model.busy != nil)
         }
     }
@@ -814,6 +815,7 @@ private struct PoolDone: View {
                             Button("Push Under This Name") { rebuild.push(as: other) }.buttonStyle(.ottoProminent)
                                 .disabled(rebuild.working || other.isEmpty || other == plan.branch)
                         }
+                        .fixedSize()
                         .onAppear { if other.isEmpty { other = "\(plan.branch)-\(Date().formatted(.iso8601.year().month().day()))" } }
                     }
                     HStack {
@@ -825,11 +827,13 @@ private struct PoolDone: View {
                             Button("Push…") { confirming = true }.buttonStyle(.ottoProminent).disabled(rebuild.working)
                         }
                     }
+                    .fixedSize()
                 } else if let pushed = rebuild.pushed, pushed != there {
                     HStack {
                         close("Leave It")
                         Button("Follow the New One") { rebuild.followPushed() }.buttonStyle(.ottoProminent)
                     }
+                    .fixedSize()
                 } else {
                     close("Done")
                 }

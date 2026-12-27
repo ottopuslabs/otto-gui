@@ -38,6 +38,16 @@ struct LogView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    /// Room for a date in any month: they are longer in some languages than in others.
+    private static let dateWidth: Double = {
+        let widths = (1...12).compactMap { month in
+            Calendar.current.date(from: DateComponents(year: 2028, month: month, day: 28, hour: 20, minute: 48)).map {
+                Double(NSAttributedString(string: $0.formatted(date: .abbreviated, time: .shortened), attributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).size().width)
+            }
+        }
+        return max(150, ceil(widths.max() ?? 0) + 12)
+    }()
+
     func makeNSView(context: Context) -> NSScrollView {
         let table = FocusTable()
         table.style = .fullWidth
@@ -55,7 +65,7 @@ struct LogView: NSViewRepresentable {
         menu.delegate = context.coordinator
         table.menu = menu
         let columns: [(String, LocalizedStringResource, Double)] = [("graph", "", 40), ("summary", "Description", 420), ("author", "Author", 140),
-                                                                    ("date", "Date", 150), ("sha", "Commit", 80)]
+                                                                    ("date", "Date", Self.dateWidth), ("sha", "Commit", 80)]
         for (id, title, width) in columns {
             let col = NSTableColumn(identifier: .init(id))
             col.title = String(localized: title)
