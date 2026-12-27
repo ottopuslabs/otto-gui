@@ -313,7 +313,7 @@ struct FileRow: View {
             HStack(spacing: 6) { // the name stays whole; a long folder loses its start
                 Text(url.lastPathComponent).lineLimit(1).layoutPriority(1)
                 if folder != "." {
-                    Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                    Text(folder).foregroundStyle(QuietInk()).lineLimit(1).truncationMode(.head)
                 }
             }
             .help(oldPath.map { "\($0) → \(path)" } ?? path)

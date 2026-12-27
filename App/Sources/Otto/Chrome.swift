@@ -508,10 +508,16 @@ private struct ChosenInk: ViewModifier {
     func body(content: Content) -> some View {
         let chosen = prominence == .increased
         content
-            .foregroundStyle(chosen ? .white : Color.ottoText,
-                             chosen ? .white.opacity(0.8) : Color(nsColor: .secondaryLabelColor),
-                             chosen ? .white.opacity(0.6) : Color(nsColor: .tertiaryLabelColor))
+            .foregroundStyle(chosen ? .white : Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor))
             .tint(chosen ? Color.white : Color.ottoAccent) // the button under the pointer
+    }
+}
+
+/// Secondary text in such a row. On a chosen one the system replaces `.secondary`, whatever it was set to,
+/// with a white too faint for small text.
+struct QuietInk: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.backgroundProminence == .increased ? .white.opacity(0.8) : Color(nsColor: .secondaryLabelColor)
     }
 }
 
