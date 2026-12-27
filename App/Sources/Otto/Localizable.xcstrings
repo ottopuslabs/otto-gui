@@ -10772,7 +10772,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önceki Commit’le Birleştir"
+            "value": "Öncekiyle Birleştir"
           }
         }
       }
@@ -10782,7 +10782,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Değişikliklerini Commit’leme"
+            "value": "Bunları Dışarıda Bırak"
           }
         }
       }
