@@ -76,14 +76,26 @@ struct DiffView: View {
     }
 
     private func header(split: Bool, _ counts: Counts) -> some View {
+        ViewThatFits(in: .horizontal) {
+            header(split: split, counts, short: false)
+            header(split: split, counts, short: true)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+    }
+
+    /// `short`: the layouts as icons, which leaves the file's name more room.
+    private func header(split: Bool, _ counts: Counts, short: Bool) -> some View {
         let url = URL(fileURLWithPath: path)
         let folder = url.deletingLastPathComponent().relativePath
         return HStack(spacing: 10) {
             // In a narrow window the folder gives way first, then the name.
             HStack(spacing: 6) {
                 Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                if folder != "." { Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                if folder != "." { FolderName(folder: folder) }
             }
+            .layoutPriority(1)
             .help(path)
             HStack(spacing: 4) {
                 Text("+\(counts.added)").foregroundStyle(.green)
@@ -92,7 +104,7 @@ struct DiffView: View {
             .font(.callout.monospacedDigit())
             .fixedSize()
             if diff.truncated {
-                Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(counts.lines) lines are shown")
+                Text("truncated").font(.caption).foregroundStyle(.secondary).fixedSize().help("Only the first \(counts.lines) lines are shown")
             }
             Spacer()
             ControlGroup {
@@ -103,8 +115,13 @@ struct DiffView: View {
             .fixedSize()
             // Shows the layout in use, also while it is chosen automatically (Settings ▸ Layout).
             Picker("Layout", selection: Binding(get: { split }, set: { layout = $0 ? "split" : "unified" })) {
-                Text("Unified").tag(false)
-                Text("Split").tag(true)
+                if short {
+                    Image(systemName: "rectangle").accessibilityLabel("Unified").tag(false)
+                    Image(systemName: "rectangle.split.2x1").accessibilityLabel("Split").tag(true)
+                } else {
+                    Text("Unified").tag(false)
+                    Text("Split").tag(true)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -119,9 +136,21 @@ struct DiffView: View {
                     .help("Open in your editor (Settings ▸ Editor, or per repository in your profile)")
             }
         }
-        .controlSize(.small)
-        .padding(.horizontal, 10)
-        .frame(height: 34)
+    }
+}
+
+/// A file's folder beside its name: whole, without its start, or not at all where only a letter would fit.
+struct FolderName: View {
+    let folder: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(folder)
+            Text(folder).truncationMode(.head).frame(idealWidth: 60, alignment: .leading)
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .foregroundStyle(QuietInk()).lineLimit(1)
+        .frame(idealWidth: 0, alignment: .leading) // asks for no room of its own
     }
 }
 

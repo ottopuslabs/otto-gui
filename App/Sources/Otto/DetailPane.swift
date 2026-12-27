@@ -311,10 +311,8 @@ struct FileRow: View {
                 .frame(width: 16, height: 16)
                 .background(kind.tint, in: RoundedRectangle(cornerRadius: 4))
             HStack(spacing: 6) { // the name stays whole; a long folder loses its start
-                Text(url.lastPathComponent).lineLimit(1).layoutPriority(1)
-                if folder != "." {
-                    Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                }
+                Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle).layoutPriority(1) // keeps the extension
+                if folder != "." { FolderName(folder: folder) }
             }
             .help(oldPath.map { "\($0) → \(path)" } ?? path)
             Spacer(minLength: 4)

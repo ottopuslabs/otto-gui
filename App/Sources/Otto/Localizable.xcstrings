@@ -351,10 +351,60 @@
     },
     "%lld of %lld conflicts left": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$#@n@ left"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg conflict"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg conflicts"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Açık: %1$lld / %2$lld conflict"
+            "value": "Açık: %1$lld / %2$#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg conflict"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg conflict"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -993,7 +1043,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hepsi çözüldü"
+            "value": "Çözüldü"
           }
         }
       }
@@ -9659,6 +9709,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Önerilerin hepsini sakla ya da pull request aç"
+          }
+        }
+      }
+    },
+    "Pop Stash": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’i Pop Et"
+          }
+        }
+      }
+    },
+    "Apply Stash": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’i Uygula"
+          }
+        }
+      }
+    },
+    "Delete Stash": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’i Sil"
+          }
+        }
+      }
+    },
+    "Amend Commit": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’i Düzelt"
+          }
+        }
+      }
+    },
+    "Delete Checkpoint": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint’i Sil"
+          }
+        }
+      }
+    },
+    "Delete Checkpoints": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint’leri Sil"
+          }
+        }
+      }
+    },
+    "Push for Pull Request": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull Request için Push"
+          }
+        }
+      }
+    },
+    "Restore Checkpoint": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkpoint’i Geri Yükle"
+          }
+        }
+      }
+    },
+    "Delete Pushed Branch": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push’lanan Branch’i Sil"
+          }
+        }
+      }
+    },
+    "Discard Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri At"
           }
         }
       }

@@ -76,7 +76,12 @@ struct CommitBox: View {
                     (summary, details, amend) = ("", "", false)
                 }
             } label: {
-                Text(title).lineLimit(1).frame(maxWidth: .infinity)
+                // A long branch name is left out rather than cut; the toolbar and the tooltip have it.
+                ViewThatFits(in: .horizontal) {
+                    Text(title)
+                    Text(amend ? title : String(localized: "Commit \(staged) Files"))
+                }
+                .lineLimit(1).frame(maxWidth: .infinity)
             }
             .keyboardShortcut(.return, modifiers: .command)
             .buttonStyle(.ottoProminent)
