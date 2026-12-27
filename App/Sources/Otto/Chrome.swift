@@ -516,8 +516,8 @@ private struct ChosenInk: ViewModifier {
 /// Secondary text in such a row. On a chosen one the system replaces `.secondary`, whatever it was set to,
 /// with a white too faint for small text.
 struct QuietInk: ShapeStyle {
-    func resolve(in environment: EnvironmentValues) -> Color {
-        environment.backgroundProminence == .increased ? .white.opacity(0.8) : Color(nsColor: .secondaryLabelColor)
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        environment.backgroundProminence == .increased ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary)
     }
 }
 
