@@ -317,13 +317,13 @@ struct LogView: NSViewRepresentable {
             table.tableColumn(withIdentifier: .init("summary"))?.width = max(80, clip.bounds.width - (table.tableColumns.first?.width ?? 0))
         }
 
-        /// In a narrow window the summary gives way, so that the date and the id stay in sight. Columns the
-        /// user has dragged stay as they are. (When the graph column widens, the table does this by itself.)
+        /// The summary takes exactly what the other columns leave, so that in a narrow window the date and
+        /// the id stay in sight. Columns the user has dragged stay as they are.
         private func makeRoom() {
             guard !dragged, let table, let clip = table.enclosingScrollView?.contentView, clip.bounds.width > 0,
                   let summary = table.tableColumn(withIdentifier: .init("summary")) else { return }
-            let over = table.rect(ofColumn: table.numberOfColumns - 1).maxX - clip.bounds.width
-            if over > 0, summary.width > 160 { summary.width = max(160, summary.width - over) }
+            let left = max(160, summary.width + clip.bounds.width - table.rect(ofColumn: table.numberOfColumns - 1).maxX)
+            if abs(left - summary.width) > 0.5 { summary.width = left }
         }
 
         /// How many chips fit depends on the width.
