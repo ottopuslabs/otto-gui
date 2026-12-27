@@ -55,7 +55,7 @@ pub(crate) fn suggest(dir: &Path, sides: &[&str], files: &[&str], agent: &AgentK
     ai::guard(dir, &paths)?;
     let recent = git(dir, &["log", "-20", "--format=%s"], &[128]).unwrap_or_default();
     let p = prompt(&diff(&["--stat"])?, &diff(&[])?, &recent);
-    let answer = ai::ask_with_timeout(agent, &p, &schema(), ai::TIMEOUT, stop)?;
+    let answer = ai::ask_with_timeout(&ai::for_a_short_text(agent), &p, &schema(), ai::TIMEOUT, stop)?;
     let subject = answer["subject"].as_str().unwrap_or("").lines().next().unwrap_or("").trim().to_string();
     if subject.is_empty() {
         return Err(CoreError::coded("empty_subject", &[], "The agent returned an empty subject"));

@@ -218,5 +218,6 @@ Kurallar:
 - **Çok sekmeli repo desteği:** her repo veya worktree kendi penceresinde açılıyor (`WindowGroup(for: String.self)`). Sekmeleri macOS'un kendi pencere sekmeleri sağlıyor.
 - **Undo kayıtları:** uygulanamayan bir kayıt (ör. merge bittikten sonra bir "Resolve" adımı) açıklamayla birlikte geçmişten düşürülüyor. Conflict çözümlerinin undo'su, işlemin hâlâ sürdüğünü bir guard komutuyla kontrol ediyor.
 - **AI agent'ları:** komut satırı aracı Finder'dan açılan uygulamanın PATH'inde olmayabiliyor. Bu yüzden PATH bir kez login shell'den okunuyor. Testlerde gerçek agent yerine `AgentKind::Custom` ile bir betik kullanılıyor.
+- **AI sağlayıcıları:** §4.5'teki iki CLI'dan fazlası var artık; CLI'sız sunucular da. Güncel liste ve her birinin izin verdikleri: `docs/AI_PROVIDERS.md`.
 - **Codex desteği** belgelenen `codex exec` bayraklarına göre yazıldı ama henüz gerçek bir kurulumla denenmedi.
 - **Bellek:** ölçülen değer 117 MB, 100 MB hedefinin üstünde. Hedefe inmek için Instruments ile profil gerekiyor.

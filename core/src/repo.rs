@@ -16,6 +16,7 @@ use crate::{
     diff::{self, FileDiff},
     ops::git,
     order::History,
+    presence::Places,
     text::Text,
     watch::{self, RepoObserver},
 };
@@ -106,6 +107,8 @@ pub struct RepoHandle {
     folds: Mutex<(bool, HashSet<ObjectId>)>,
     /// Bumped by every search and by `cancel_search`; a running search that sees a newer value stops.
     pub(crate) search_generation: AtomicU64,
+    /// What `branch_places` last read (see presence.rs).
+    pub(crate) places: Mutex<Places>,
 }
 
 #[uniffi::export]
@@ -115,7 +118,7 @@ impl RepoHandle {
         let repo = gix::ThreadSafeRepository::discover(&path).map_err(CoreError::git)?;
         let (history, search_generation) = (Mutex::new(Vec::new()), AtomicU64::new(0));
         let folds = Mutex::new((false, HashSet::new()));
-        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), history, folds, search_generation }))
+        Ok(Arc::new(Self { repo, watcher: Mutex::new(None), write_lock: Mutex::new(()), history, folds, search_generation, places: Mutex::default() }))
     }
 
     pub fn workdir(&self) -> String {
@@ -363,7 +366,7 @@ fn detached_heads(r: &gix::Repository) -> Vec<ObjectId> {
 }
 
 /// Full name, short name and commit of every ref the history shows.
-fn ref_commits(r: &gix::Repository) -> Result<Vec<(String, String, ObjectId)>, CoreError> {
+pub(crate) fn ref_commits(r: &gix::Repository) -> Result<Vec<(String, String, ObjectId)>, CoreError> {
     let mut commits = Vec::new();
     for mut reference in r.references().map_err(CoreError::git)?.all().map_err(CoreError::git)?.flatten() {
         let full = reference.name().as_bstr().to_string();

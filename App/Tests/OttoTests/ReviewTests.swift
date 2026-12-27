@@ -25,7 +25,7 @@ import Testing
         let a = folder.repo("a", file: "one.txt")
         a.write("b.txt"); a.write("c.txt")
         let model = RepoModel()
-        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
+        model.installedAgents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
         model.open(a.path, remember: false)
         #expect(await base.until { model.rows.count == 2 })
         model.review(with: agent(folder, answer([("b.txt", 1, "first"), ("c.txt", 1, "second")])))
@@ -60,7 +60,7 @@ import Testing
         let a = folder.repo("a", file: "one.txt")
         a.write("b.txt")
         let model = RepoModel()
-        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
+        model.installedAgents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
         model.open(a.path, remember: false)
         #expect(await base.until { model.rows.count == 1 })
         model.review(with: agent(folder, answer([("b.txt", 1, "first")])))
@@ -82,7 +82,7 @@ import Testing
         let a = folder.repo("a", file: "one.txt")
         a.write("b.txt"); a.write("c.txt"); a.write("d.txt")
         let model = RepoModel()
-        model.agents = [agent(folder, "exit 1")]
+        model.installedAgents = [agent(folder, "exit 1")]
         model.open(a.path, remember: false)
         #expect(await base.until { model.rows.count == 3 })
         let set = model.bySeverity
@@ -104,7 +104,7 @@ import Testing
         let a = folder.repo("a", file: "one.txt")
         let model = RepoModel()
         let fake = agent(folder, #"echo '{"title":"New files","text":"","points":[{"text":"Both","files":["b.txt","c.txt"]}]}'"#)
-        model.agents = [fake]
+        model.installedAgents = [fake]
         model.open(a.path, remember: false)
         #expect(await base.until { model.repo != nil })
         let id = try #require(try model.repo?.createCheckpoint(label: "before")).id
@@ -140,7 +140,7 @@ import Testing
         let a = folder.repo("a", file: "one.txt")
         a.write("b.txt"); a.git("add", "b.txt")
         let model = RepoModel()
-        model.agents = [agent(folder, "exit 1")]
+        model.installedAgents = [agent(folder, "exit 1")]
         model.open(a.path, remember: false)
         #expect(await base.until { model.rows.count == 1 })
         model.suggestMessage(with: agent(folder, "sleep 5"))
@@ -158,7 +158,7 @@ import Testing
         a.git("switch", "-q", "-c", "work")
         a.commit("two.txt")
         let model = RepoModel()
-        model.agents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
+        model.installedAgents = [agent(folder, "exit 1")] // before open: it would look for real ones, and CI has none
         model.open(a.path, remember: false)
         #expect(await base.until { model.branch == "work" })
         model.showBranchChanges()
@@ -202,7 +202,7 @@ import Testing
         a.git("switch", "-q", "-c", "work")
         a.write("b.txt"); a.git("add", "."); a.git("commit", "-q", "-m", "b")
         let model = RepoModel()
-        model.agents = [agent(folder, "exit 1")]
+        model.installedAgents = [agent(folder, "exit 1")]
         model.open(a.path, remember: false)
         #expect(await base.until { model.branch == "work" })
         let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "")

@@ -35,27 +35,26 @@ struct AgentChoice {
 }
 
 extension AgentKind {
-    static func named(_ name: String) -> AgentKind {
-        let setup = AgentSetup(model: "", effort: "", apiKey: "")
-        return name == "Codex" ? .codex(setup: setup) : .claude(setup: setup)
-    }
-
     /// The agent as the user set it up, for a request about to start. Call it off the main thread:
     /// macOS may ask whether Otto can read the key, and waits for the answer.
     func ready(store: UserDefaults = .standard, key: (String) throws -> String? = AgentKey.read) throws -> AgentKind {
+        if case .custom = self { return self }
         let choice = AgentChoice(agent: name, store: store)
         var setup = AgentSetup(model: choice.model, effort: choice.effort, apiKey: "")
-        switch self {
-        case .custom: return self
-        case .claude, .codex:
-            if choice.usesKey {
-                // Never the signed-in account instead: that is another bill.
-                guard let saved = try key(name) else { throw AgentKey.Problem.missing(name) }
-                setup.apiKey = saved
-            }
+        if AgentProvider.named(name).usesKey(in: store) {
+            // Never the signed-in account instead: that is another bill.
+            guard let saved = try key(name) else { throw AgentKey.Problem.missing(name) }
+            setup.apiKey = saved
         }
-        if case .codex = self { return .codex(setup: setup) }
-        return .claude(setup: setup)
+        switch self {
+        case .claude: return .claude(setup: setup)
+        case .codex: return .codex(setup: setup)
+        case .openCode: return .openCode(setup: setup)
+        case .copilot: return .copilot(setup: setup)
+        case .grok: return .grok(setup: setup)
+        case let .server(server, _): return .server(server: server, setup: setup)
+        case .custom: return self
+        }
     }
 }
 
@@ -66,7 +65,10 @@ enum AgentKey {
 
         var errorDescription: String? {
             switch self {
-            case let .missing(agent): String(localized: "No API key is saved for \(agent). Add it in Settings, or choose the CLI's sign-in there.")
+            case let .missing(agent):
+                AgentProvider.named(agent).key == .required
+                    ? String(localized: "No API key is saved for \(agent). Add it in Settings.")
+                    : String(localized: "No API key is saved for \(agent). Add it in Settings, or choose the CLI's sign-in there.")
             case let .keychain(status): String(localized: "The Keychain didn't give access to the API key: \(SecCopyErrorMessageString(status, nil) as String? ?? String(status))")
             }
         }
@@ -102,15 +104,27 @@ enum AgentKey {
     }
 }
 
-/// The models each agent offers, looked up once: Codex takes a moment to list them.
+/// The models each agent offers. The CLIs are asked once, since that takes a moment. A server is asked
+/// whenever its settings are shown: it can be started, stopped or given another model meanwhile.
 @MainActor @Observable final class AgentModels {
     static let shared = AgentModels()
     private(set) var lists: [String: [AgentModel]] = [:]
+    /// Why a server didn't say.
+    private(set) var problems: [String: String] = [:]
     @ObservationIgnored private var asked: Set<String> = []
 
     func load(_ agent: AgentKind) async {
+        if case .server = agent {
+            let answer = await Task.detached { Result { try agentModels(agent: agent.ready()) } }.value
+            guard !Task.isCancelled else { return } // asked again, with another address or key
+            switch answer {
+            case let .success(list): (lists[agent.name], problems[agent.name]) = (list, nil)
+            case let .failure(error): (lists[agent.name], problems[agent.name]) = ([], error.message)
+            }
+            return
+        }
         guard asked.insert(agent.name).inserted else { return }
-        let list = await Task.detached { agentModels(agent: agent) }.value
+        let list = await Task.detached { (try? agentModels(agent: agent)) ?? [] }.value
         lists[agent.name] = list
         if list.isEmpty { asked.remove(agent.name) } // may be installed by the next time
     }
@@ -134,9 +148,12 @@ struct AgentPickers: View {
     private static let otherTag = "\u{0}other"
     private var models: [AgentModel] { AgentModels.shared.lists[agent.name] ?? [] }
 
+    /// A server has no default.
+    private var mustChoose: Bool { if case .server = agent { true } else { false } }
+
     var body: some View {
         Picker("Model", selection: chosenModel) {
-            Text("Default").tag("")
+            Text(mustChoose ? "Choose…" : "Default").tag("")
             ForEach(models, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
             if !model.isEmpty, !models.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }
             Divider()
@@ -168,6 +185,7 @@ struct AgentPickers: View {
     private func choose(_ new: String) {
         (model, other) = (new, false)
         if !AgentChoice.efforts(for: new, in: models).contains(effort) { effort = "" }
+        AgentServers.shared.refresh()
     }
 
     private func useTyped() {
@@ -180,24 +198,37 @@ struct AgentPickers: View {
 
 /// Settings of one agent: model, reasoning and what it connects with. Give it the agent as its id.
 struct AgentSettings: View {
-    let agent: AgentKind
-    @AppStorage private var usesKey: Bool
+    let provider: AgentProvider
+    @AppStorage private var choseKey: Bool
+    @AppStorage private var ownAddress: String
     @State private var typedKey = ""
     @State private var saved: Bool
     @State private var problem: String?
 
-    init(agent: AgentKind) {
-        self.agent = agent
-        _usesKey = AppStorage(wrappedValue: false, AgentChoice.usesKeyKey(agent.name))
-        _saved = State(initialValue: AgentKey.exists(agent.name))
+    init(provider: AgentProvider) {
+        self.provider = provider
+        _choseKey = AppStorage(wrappedValue: false, AgentChoice.usesKeyKey(provider.name))
+        _ownAddress = AppStorage(wrappedValue: "", AgentProvider.addressKey(provider.name))
+        _saved = State(initialValue: AgentKey.exists(provider.name))
     }
 
+    private var agent: AgentKind { provider.agent() }
+    private var usesKey: Bool { provider.key == .required || provider.key == .optional && choseKey }
+    /// Asking a server without the address or the key it needs would only bring an error.
+    private var canAsk: Bool { provider.place == .cli || !provider.address(in: .standard).isEmpty && (!usesKey || saved) }
+
     var body: some View {
+        if provider.isMovable { AgentAddress(provider: provider) }
         AgentPickers(agent: agent)
-            .task { await AgentModels.shared.load(agent) }
-        Picker("Connect with", selection: $usesKey) {
-            Text("The CLI's sign-in").tag(false)
-            Text("API key").tag(true)
+            .task(id: [ownAddress, String(usesKey), String(saved)]) { if canAsk { await AgentModels.shared.load(agent) } }
+        if canAsk, let problem = AgentModels.shared.problems[provider.name] {
+            Text(problem).font(.caption).foregroundStyle(.orange)
+        }
+        if provider.key == .optional {
+            Picker("Connect with", selection: $choseKey) {
+                Text(provider.place == .cli ? "The CLI's sign-in" : "No key").tag(false)
+                Text("API key").tag(true)
+            }
         }
         if usesKey {
             if saved {
@@ -209,7 +240,7 @@ struct AgentSettings: View {
                 }
             } else {
                 HStack {
-                    SecureField("API key", text: $typedKey, prompt: Text(verbatim: "sk-…")).textFieldStyle(.roundedBorder).onSubmit(saveKey)
+                    SecureField("API key", text: $typedKey, prompt: Text(verbatim: provider.keyHint)).textFieldStyle(.roundedBorder).onSubmit(saveKey)
                     Button("Save", action: saveKey).disabled(typedKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

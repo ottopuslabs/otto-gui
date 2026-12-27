@@ -122,7 +122,7 @@ fn first_lines(t: &str) -> String {
     t.split_inclusive('\n').take(CONTEXT).collect()
 }
 
-fn file(text: &str) -> Result<ConflictFile, CoreError> {
+pub(crate) fn file(text: &str) -> Result<ConflictFile, CoreError> {
     let mut file = ConflictFile { source: text.into(), texts: Vec::new(), regions: Vec::new() };
     for s in parse(text)? {
         match s {

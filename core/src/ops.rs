@@ -87,7 +87,9 @@ fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str,
     if code == 0 || ok.contains(&code) {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        let said = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        // Never an empty message: it would be an empty alert. The status also names a signal that ended git.
+        Err(if said.is_empty() { format!("git {} failed without a message ({})", args.first().unwrap_or(&""), out.status) } else { said })
     }
 }
 
@@ -121,6 +123,10 @@ mod tests {
         fs::write(&lock, "").unwrap();
         assert!(matches!(git_write(&dir, &["add", "a"], None), Err(CoreError::Locked { .. })));
         assert!(lock.exists());
+
+        // git can fail without a word.
+        let silent = git(&dir, &["rev-parse", "-q", "--verify", "nothing"], &[]).unwrap_err().to_string();
+        assert!(silent.contains("git rev-parse") && silent.contains('1'), "{silent}");
 
         // stdin reaches git.
         fs::remove_file(&lock).unwrap();

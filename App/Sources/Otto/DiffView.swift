@@ -76,14 +76,26 @@ struct DiffView: View {
     }
 
     private func header(split: Bool, _ counts: Counts) -> some View {
+        ViewThatFits(in: .horizontal) {
+            header(split: split, counts, short: false)
+            header(split: split, counts, short: true)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+    }
+
+    /// `short`: the layouts as icons, which leaves the file's name more room.
+    private func header(split: Bool, _ counts: Counts, short: Bool) -> some View {
         let url = URL(fileURLWithPath: path)
         let folder = url.deletingLastPathComponent().relativePath
         return HStack(spacing: 10) {
             // In a narrow window the folder gives way first, then the name.
             HStack(spacing: 6) {
                 Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                if folder != "." { Text(folder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                if folder != "." { FolderName(folder: folder) }
             }
+            .layoutPriority(1)
             .help(path)
             HStack(spacing: 4) {
                 Text("+\(counts.added)").foregroundStyle(.green)
@@ -92,7 +104,7 @@ struct DiffView: View {
             .font(.callout.monospacedDigit())
             .fixedSize()
             if diff.truncated {
-                Text("truncated").font(.caption).foregroundStyle(.secondary).help("Only the first \(counts.lines) lines are shown")
+                Text("truncated").font(.caption).foregroundStyle(.secondary).fixedSize().help("Only the first \(counts.lines) lines are shown")
             }
             Spacer()
             ControlGroup {
@@ -103,8 +115,13 @@ struct DiffView: View {
             .fixedSize()
             // Shows the layout in use, also while it is chosen automatically (Settings ▸ Layout).
             Picker("Layout", selection: Binding(get: { split }, set: { layout = $0 ? "split" : "unified" })) {
-                Text("Unified").tag(false)
-                Text("Split").tag(true)
+                if short {
+                    Image(systemName: "rectangle").accessibilityLabel("Unified").tag(false)
+                    Image(systemName: "rectangle.split.2x1").accessibilityLabel("Split").tag(true)
+                } else {
+                    Text("Unified").tag(false)
+                    Text("Split").tag(true)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -119,9 +136,21 @@ struct DiffView: View {
                     .help("Open in your editor (Settings ▸ Editor, or per repository in your profile)")
             }
         }
-        .controlSize(.small)
-        .padding(.horizontal, 10)
-        .frame(height: 34)
+    }
+}
+
+/// A file's folder beside its name: whole, without its start, or not at all where only a letter would fit.
+struct FolderName: View {
+    let folder: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(folder)
+            Text(folder).truncationMode(.head).frame(idealWidth: 60, alignment: .leading)
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .foregroundStyle(QuietInk()).lineLimit(1)
+        .frame(idealWidth: 0, alignment: .leading) // asks for no room of its own
     }
 }
 
@@ -166,7 +195,7 @@ struct StepKeys: NSViewRepresentable {
 }
 
 /// NSTableView with fixed-height (or computed, when wrapping) rows: smooth with 20 000 lines,
-/// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines.
+/// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines, ⌘C to copy them.
 struct DiffTable: NSViewRepresentable {
     let diff: FileDiff
     let id: String
@@ -217,6 +246,7 @@ struct DiffTable: NSViewRepresentable {
         c.onSuggestion = suggestions.act
         c.onReply = suggestions.reply
         c.onComment = suggestions.comment
+        (c.table as? FocusTable)?.copyText = { [weak c] in c?.text(rows: $0) }
         (c.table as? FocusTable)?.commentPlace = suggestions.comment == nil ? nil : { [weak c] in c?.commentPlace(row: $0, x: $1) }
         steps.table = c
         defer { c.reveal(suggestions.revealed) }
@@ -283,8 +313,8 @@ struct DiffTable: NSViewRepresentable {
         private var textWidth: CGFloat = 0
         /// How far the code is scrolled sideways.
         var offset: CGFloat = 0
-        /// Selected line indices per hunk.
-        private var picked: [Int: Set<UInt32>] = [:]
+        /// Selected changed lines per hunk: what the buttons act on.
+        private(set) var picked: [Int: Set<UInt32>] = [:]
 
         func rebuild() {
             guard let diff else { return }
@@ -467,15 +497,36 @@ struct DiffTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-            !actions.isEmpty && isChange(items[row])
+            switch items[row] {
+            case .line, .pair: true
+            default: false
+            }
         }
+
+        /// The code of the lines in these rows, without numbers and signs. A pair gives its new side, or the old one when
+        /// there is no other. Nil when no row is a line.
+        func text(rows: IndexSet) -> String? {
+            guard let diff else { return nil }
+            let lines = rows.compactMap { row -> String? in
+                guard items.indices.contains(row) else { return nil }
+                switch items[row] {
+                case let .line(h, i): return diff.hunks[h].lines[i].text
+                case let .pair(h, r): return (r.right ?? r.left).map { diff.hunks[h].lines[Int($0)].text }
+                default: return nil
+                }
+            }
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
+
+        /// While dragging, which otherwise shows nothing until the button is up.
+        func tableViewSelectionIsChanging(_ notification: Notification) { tableViewSelectionDidChange(notification) }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard let table, let diff else { return }
             picked = [:]
             for row in table.selectedRowIndexes {
                 switch items[row] {
-                case let .line(h, i): picked[h, default: []].insert(UInt32(i))
+                case let .line(h, i) where diff.hunks[h].lines[i].kind != .context: picked[h, default: []].insert(UInt32(i))
                 case let .pair(h, r):
                     for i in [r.left, r.right].compactMap({ $0 }) where diff.hunks[h].lines[Int(i)].kind != .context {
                         picked[h, default: []].insert(i)
@@ -748,7 +799,7 @@ final class DiffLineView: NSView {
         case .removed: .systemRed
         case .context: nil
         }
-        if selected, line.kind != .context {
+        if selected {
             NSColor.ottoAccent.withAlphaComponent(0.3).setFill()
             rect.fill()
         } else if let tint {
@@ -876,7 +927,8 @@ final class ClosureButton: NSButton {
     @objc private func fire() { run() }
 }
 
-/// A table that reports when it takes keyboard focus, so the layout can follow what is being read.
+/// A table that reports when it takes keyboard focus, so the layout can follow what is being read,
+/// and copies its selected rows when it is told what they say.
 final class FocusTable: NSTableView {
     var onFocus: (() -> Void)?
     /// ↑ and ↓ without modifiers, when set.
@@ -893,8 +945,33 @@ final class FocusTable: NSTableView {
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
-        if ok { onFocus?() }
+        if ok, !dragging { onFocus?() }
         return ok
+    }
+
+    private var dragging = false
+
+    /// Overridden, a table takes focus on a press also on macOS 27, where it otherwise doesn't and ⌘C goes elsewhere.
+    /// `super` returns when the button is up. Only then may the layout follow, or the lines move under the pointer mid-drag.
+    override func mouseDown(with event: NSEvent) {
+        dragging = true
+        super.mouseDown(with: event)
+        dragging = false
+        if window?.firstResponder === self { onFocus?() }
+    }
+
+    /// What the rows say, for copying; nil when there is nothing to copy.
+    var copyText: ((IndexSet) -> String?)?
+
+    @objc func copy(_ sender: Any?) {
+        guard let text = (sender as? NSMenuItem)?.representedObject as? String ?? copyText?(selectedRowIndexes) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard item.action == #selector(copy(_:)) else { return super.validateUserInterfaceItem(item) }
+        return (item as? NSMenuItem)?.representedObject is String || copyText?(selectedRowIndexes) != nil
     }
 
     /// Where a comment on the line at a row and x goes; nil when lines take none.
@@ -950,10 +1027,19 @@ final class FocusTable: NSTableView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard point(at: convert(event.locationInWindow, from: nil)) else { return super.menu(for: event) }
+        let spot = convert(event.locationInWindow, from: nil)
         let menu = NSMenu()
-        menu.addItem(withTitle: String(localized: "Comment on This Line…"), action: #selector(writeComment), keyEquivalent: "").target = self
-        return menu
+        // The selection when the click is in it, else the line under the pointer.
+        let row = row(at: spot)
+        if row >= 0, let text = copyText?(selectedRowIndexes.contains(row) ? selectedRowIndexes : IndexSet(integer: row)) {
+            let item = menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = text
+        }
+        if point(at: spot) {
+            menu.addItem(withTitle: String(localized: "Comment on This Line…"), action: #selector(writeComment), keyEquivalent: "").target = self
+        }
+        return menu.items.isEmpty ? super.menu(for: event) : menu
     }
 }
 

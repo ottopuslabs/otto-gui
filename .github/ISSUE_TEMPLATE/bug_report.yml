@@ -26,7 +26,7 @@ body:
   - type: input
     id: git
     attributes:
-      label: git --version, claude --version / codex --version (if AI related / AI ile ilgiliyse)
+      label: git --version, and the AI agent or model with its version (if AI related) / AI ile ilgiliyse agent ya da model ve sürümü
   - type: textarea
     id: logs
     attributes:

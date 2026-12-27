@@ -67,8 +67,9 @@ struct CheckpointsSheet: View {
             HStack {
                 Text(cp.label).lineLimit(1)
                 Spacer()
-                Text(cp.moment).foregroundStyle(.secondary).monospacedDigit()
+                Text(cp.moment).foregroundStyle(QuietInk()).monospacedDigit()
             }
+            .readableWhenChosen()
         }
     }
 

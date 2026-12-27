@@ -525,6 +525,18 @@ final class CodeView: NSTextView {
         textContainerInset = NSSize(width: 0, height: 6)
     }
 
+    // Where the first line has a conflict, the text begins below its actions. AppKit takes that room for
+    // empty: it moves the text up by as much, and leaves it out of the height.
+    override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: textContainerInset.height) }
+
+    override func setFrameSize(_ size: NSSize) {
+        var size = size
+        if let layoutManager, let textContainer {
+            size.height = max(size.height, layoutManager.usedRect(for: textContainer).maxY + 2 * textContainerInset.height)
+        }
+        super.setFrameSize(size)
+    }
+
     override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
         guard super.shouldChangeText(in: range, replacementString: text) else { return false }
         if let text { pane?.willEdit(range, length: (text as NSString).length) }
@@ -740,7 +752,14 @@ private struct ResultActions: View {
     }
 
     @ViewBuilder private func ai(_ p: Proposal) -> some View {
-        if let error = p.error {
+        if p.error == PoolRebuild.notInOldPool {
+            Text(PoolRebuild.notInOldPool).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 6)
+        } else if p.explanation == PoolRebuild.fromOldPool {
+            if p.resolution != nil, !proposalTaken {
+                Button(action: propose) { Label("Use Old Resolution", systemImage: "clock.arrow.circlepath") }
+            }
+            Text(p.explanation).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).padding(.horizontal, 6).help(p.explanation)
+        } else if let error = p.error {
             Label("AI couldn't resolve this one: \(error)", systemImage: "exclamationmark.triangle")
                 .font(.caption).foregroundStyle(.orange).lineLimit(1).help(error)
         } else {

@@ -54,14 +54,21 @@ struct CommitBox: View {
             .padding(.vertical, 6)
             .background(field)
 
-            Toggle("Amend last commit", isOn: $amend)
-                .toggleStyle(.checkbox)
-                .help("Replace the last commit; its message is filled in")
-                .onChange(of: amend) { _, on in
-                    guard let repo = model.repo, let head = try? repo.headMessage() else { return }
-                    if on, summary.isEmpty, details.isEmpty { (summary, details) = splitMessage(head) }
-                    if !on, message == head.trimmingCharacters(in: .whitespacesAndNewlines) { (summary, details) = ("", "") }
-                }
+            HStack {
+                Toggle("Amend last commit", isOn: $amend)
+                    .toggleStyle(.checkbox)
+                    .help("Replace the last commit; its message is filled in")
+                    .onChange(of: amend) { _, on in
+                        guard let repo = model.repo, let head = try? repo.headMessage() else { return }
+                        if on, summary.isEmpty, details.isEmpty { (summary, details) = splitMessage(head) }
+                        if !on, message == head.trimmingCharacters(in: .whitespacesAndNewlines) { (summary, details) = ("", "") }
+                    }
+                Spacer(minLength: 8)
+                Button("Split into Commits…") { model.splitting = true }
+                    .buttonStyle(.borderless)
+                    .disabled(!model.canSplit)
+                    .help(model.aiBlocker ?? String(localized: "Have an agent sort all uncommitted changes into several commits, for you to confirm"))
+            }
 
             Button {
                 let (msg, isAmend) = (message, amend)
@@ -69,13 +76,18 @@ struct CommitBox: View {
                     (summary, details, amend) = ("", "", false)
                 }
             } label: {
-                Text(title).lineLimit(1).frame(maxWidth: .infinity)
+                // A long branch name is left out rather than cut; the toolbar and the tooltip have it.
+                ViewThatFits(in: .horizontal) {
+                    Text(title)
+                    Text(amend ? title : String(localized: "Commit \(staged) Files"))
+                }
+                .lineLimit(1).frame(maxWidth: .infinity)
             }
             .keyboardShortcut(.return, modifiers: .command)
             .buttonStyle(.ottoProminent)
             .controlSize(.large)
             .disabled(!canCommit)
-            .help("⌘↩")
+            .help(Text(verbatim: "\(title) ⌘↩"))
         }
         .padding(10)
         .onChange(of: editing) { _, on in if on { model.reading = true } }

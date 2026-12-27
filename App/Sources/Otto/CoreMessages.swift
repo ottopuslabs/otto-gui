@@ -10,4 +10,7 @@ enum CoreMessages {
         guard format != key else { return fallback }
         return String(format: format, arguments: args)
     }
+
+    /// What ⌥⌘Z takes back, as the core names it. Names with a branch or a file in them stay as they are.
+    static func operation(_ name: String, bundle: Bundle = .main) -> String { bundle.localizedString(forKey: name, value: name, table: nil) }
 }

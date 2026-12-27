@@ -8,6 +8,8 @@ extension LogRow: Identifiable {}
 enum CommitAction {
     case open(String)
     case cherryPick([String])
+    /// Has an agent join these commits.
+    case tidy([String])
     case reset(String, ResetMode)
     case newBranch(String)
     /// Folds (true) or unfolds a merged branch, named by its first commit.
@@ -38,6 +40,16 @@ struct LogView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    /// Room for a date in any month: they are longer in some languages than in others.
+    private static let dateWidth: Double = {
+        let widths = (1...12).compactMap { month in
+            Calendar.current.date(from: DateComponents(year: 2028, month: month, day: 28, hour: 20, minute: 48)).map {
+                Double(NSAttributedString(string: $0.formatted(date: .abbreviated, time: .shortened), attributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).size().width)
+            }
+        }
+        return max(150, ceil(widths.max() ?? 0) + 12)
+    }()
+
     func makeNSView(context: Context) -> NSScrollView {
         let table = FocusTable()
         table.style = .fullWidth
@@ -55,7 +67,7 @@ struct LogView: NSViewRepresentable {
         menu.delegate = context.coordinator
         table.menu = menu
         let columns: [(String, LocalizedStringResource, Double)] = [("graph", "", 40), ("summary", "Description", 420), ("author", "Author", 140),
-                                                                    ("date", "Date", 150), ("sha", "Commit", 80)]
+                                                                    ("date", "Date", Self.dateWidth), ("sha", "Commit", 80)]
         for (id, title, width) in columns {
             let col = NSTableColumn(identifier: .init(id))
             col.title = String(localized: title)
@@ -162,6 +174,7 @@ struct LogView: NSViewRepresentable {
         private var fittedLanes = 0
         private var visibleLanes = 1
         private var widened: CGFloat?
+        private var dragged = false
         /// Room per lane: narrower than GraphCell.laneWidth when the lanes on screen don't fit.
         private var spacing = GraphCell.laneWidth
 
@@ -202,7 +215,7 @@ struct LogView: NSViewRepresentable {
         }
 
         @objc func resized() {
-            if twoLine { fit() }
+            if twoLine { fit() } else { makeRoom() }
             fitGraph()
         }
 
@@ -265,6 +278,7 @@ struct LogView: NSViewRepresentable {
                                 ? (branch.isEmpty ? String(localized: "Cherry-pick Commit") : String(localized: "Cherry-pick Commit onto \(branch)"))
                                 : (branch.isEmpty ? String(localized: "Cherry-pick \(picked.count) Commits") : String(localized: "Cherry-pick \(picked.count) Commits onto \(branch)")),
                               .cherryPick(picked)))
+            if picked.count > 1 { menu.addItem(item(String(localized: "Tidy Up \(picked.count) Commits…"), .tidy(picked))) }
             if picked.count == 1 {
                 let reset = NSMenuItem(title: branch.isEmpty ? String(localized: "Reset to Here") : String(localized: "Reset \(branch) to Here"), action: nil, keyEquivalent: "")
                 let sub = NSMenu()
@@ -306,8 +320,18 @@ struct LogView: NSViewRepresentable {
             table.tableColumn(withIdentifier: .init("summary"))?.width = max(80, clip.bounds.width - (table.tableColumns.first?.width ?? 0))
         }
 
+        /// The summary takes exactly what the other columns leave, so that in a narrow window the date and
+        /// the id stay in sight. Columns the user has dragged stay as they are.
+        private func makeRoom() {
+            guard !dragged, let table, let clip = table.enclosingScrollView?.contentView, clip.bounds.width > 0,
+                  let summary = table.tableColumn(withIdentifier: .init("summary")) else { return }
+            let left = max(160, summary.width + clip.bounds.width - table.rect(ofColumn: table.numberOfColumns - 1).maxX)
+            if abs(left - summary.width) > 0.5 { summary.width = left }
+        }
+
         /// How many chips fit depends on the width.
         func tableViewColumnDidResize(_ notification: Notification) {
+            if let table, (table.headerView?.resizedColumn ?? -1) >= 0 { dragged = true }
             if let table, table.headerView?.resizedColumn == 0, let column = table.tableColumns.first {
                 // Dragged by hand: wider than the lanes need stays so; the lanes squeeze into narrower.
                 widened = column.width > Self.graphWidth(lanes: fittedLanes) ? column.width : nil

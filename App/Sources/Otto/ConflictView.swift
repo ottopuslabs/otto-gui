@@ -54,14 +54,18 @@ struct ConflictView: View {
         let ours = labels.ours.isEmpty ? String(localized: "ours") : labels.ours
         let theirs = labels.theirs.isEmpty ? String(localized: "theirs") : labels.theirs
         return HStack(spacing: 10) {
-            (Text(url.lastPathComponent).fontWeight(.semibold)
-                + Text(folder == "." ? "" : "  \(folder)").foregroundStyle(.secondary))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            // In a narrow window the folder gives way first, then the name.
+            HStack(spacing: 6) {
+                Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                if folder != "." { FolderName(folder: folder) }
+            }
+            .layoutPriority(1)
+            .help(path)
             Text(left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left"))
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(left == 0 ? Color.green : .secondary)
                 .lineLimit(1)
+                .fixedSize()
                 .opacity(document == nil ? 0 : 1)
             Spacer(minLength: 0)
             ControlGroup {
@@ -117,6 +121,7 @@ struct ConflictView: View {
                 ProgressView().controlSize(.small)
                 Text("Asking \(model.preferredAgent?.name ?? "AI")…").foregroundStyle(.secondary)
             }
+            .fixedSize()
         } else {
             Menu {
                 ForEach(model.agents, id: \.name) { a in
@@ -136,9 +141,12 @@ struct ConflictView: View {
         }
     }
 
-    /// The AI's answers, if they are for the conflicts shown.
+    /// The AI's answers, if they are for the conflicts shown. Compared by the two sides only: git names them
+    /// differently in a conflict that was resolved and brought back.
     private var proposals: [Proposal]? {
-        model.proposals[path].flatMap { $0.regions == regions && $0.answers.count == regions.count ? $0.answers : nil }
+        guard let p = model.proposals[path], p.answers.count == regions.count,
+              p.regions.elementsEqual(regions, by: { $0.ours == $1.ours && $0.theirs == $1.theirs }) else { return nil }
+        return p.answers
     }
 
     /// Reads the file, or goes on with the result begun earlier when the file is still the same.

@@ -4,7 +4,7 @@
 
 use std::{fs, path::Path, process::Command, time::Instant};
 
-use otto_core::{LogScope, RepoHandle};
+use otto_core::{AppEnvironment, EnvironmentSource, EnvironmentPick, LogScope, RepoHandle};
 
 const RUNS: usize = 5;
 const SCOPE: LogScope = LogScope::All; // the app's default
@@ -93,6 +93,18 @@ fn main() {
     // The app asks for 1000 results.
     rows.push(("search_commits, common word (\"fix\")".into(), time(RUNS, || repo.search_commits("fix".into(), SCOPE, 1000).unwrap())));
     rows.push(("search_commits, no match".into(), time(RUNS, || repo.search_commits("qzxjkvw".into(), SCOPE, 1000).unwrap())));
+
+    // Releases & Environments: the newest release, candidate and an older line, and a branch.
+    let branch = repo.branches().unwrap().first().map(|b| format!("refs/heads/{}", b.name)).unwrap_or("refs/heads/none".into());
+    let tags = |pattern: &str| EnvironmentSource::Tags { pattern: pattern.into() };
+    let views: Vec<EnvironmentPick> = [tags("v*"), tags("v*-rc*"), tags("v2.4*"), EnvironmentSource::Branch { name: branch }]
+        .map(|source| EnvironmentPick { environment: AppEnvironment { app: String::new(), name: String::new(), source }, release: None })
+        .into();
+    let places = |repo: &RepoHandle, compare: bool| repo.branch_places(views.clone(), 200, compare.then(Default::default)).unwrap();
+    rows.push(("branch_places, first time".into(), time(RUNS, || places(&new(), false))));
+    rows.push(("branch_places, again".into(), time(RUNS, || places(&repo, false))));
+    rows.push(("branch_places, changes compared, first time".into(), time(1, || places(&new(), true))));
+    rows.push(("branch_places, changes compared, again".into(), time(RUNS, || places(&repo, true))));
 
     // Replace the file by lines that share nothing with it: 20,000 changed lines (added + removed).
     let added = 20_000usize.saturating_sub(original.lines().count());
