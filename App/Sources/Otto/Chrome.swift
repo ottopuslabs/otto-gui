@@ -496,6 +496,33 @@ extension Color {
     static func ink(on fill: Color) -> Color { Color(nsColor: .ink(on: NSColor(fill))) }
 }
 
+extension View {
+    /// For the rows of a list that can be chosen. Around it a stack: the outermost view of a row isn't told
+    /// that the row is chosen.
+    func readableWhenChosen() -> some View { HStack(spacing: 0) { modifier(ChosenInk()) } }
+}
+
+/// Light text on a chosen row, whose fill is dark in light mode too. Lists do this only for text without
+/// colours of its own, and the window sets them (see RepoView).
+private struct ChosenInk: ViewModifier {
+    @Environment(\.backgroundProminence) private var prominence
+
+    func body(content: Content) -> some View {
+        let chosen = prominence == .increased
+        content
+            .foregroundStyle(chosen ? .white : Color.ottoText, Color(nsColor: .secondaryLabelColor), Color(nsColor: .tertiaryLabelColor))
+            .tint(chosen ? Color.white : Color.ottoAccent) // the button under the pointer
+    }
+}
+
+/// Secondary text in such a row. On a chosen one the system replaces `.secondary`, whatever it was set to,
+/// with a white too faint for small text.
+struct QuietInk: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        environment.backgroundProminence == .increased ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary)
+    }
+}
+
 /// The one filled button style: ink fill, paper text, in both appearances.
 struct OttoProminentStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }

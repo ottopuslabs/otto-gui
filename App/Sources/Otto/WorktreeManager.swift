@@ -354,7 +354,7 @@ private struct WorktreeLine: View {
         let state = desk.states[worktree.path], closed = desk.isClosed(worktree)
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Image(nsImage: WorktreeIcon.small).foregroundStyle(.secondary)
+                Image(nsImage: WorktreeIcon.small).foregroundStyle(QuietInk())
                 Text(verbatim: worktree.name).fontWeight(.medium).truncationMode(.middle)
                 Spacer(minLength: 4)
                 if desk.working?.path == worktree.path {
@@ -364,11 +364,11 @@ private struct WorktreeLine: View {
                 } else if desk.results[worktree.path] != nil {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Done")
                 }
-                if state?.lock != nil { Image(systemName: "lock.fill").foregroundStyle(.secondary).help("Locked").accessibilityLabel("Locked") }
+                if state?.lock != nil { Image(systemName: "lock.fill").foregroundStyle(QuietInk()).help("Locked").accessibilityLabel("Locked") }
             }
-            Text(verbatim: worktree.checkout).foregroundStyle(.secondary).truncationMode(.middle)
+            Text(verbatim: worktree.checkout).foregroundStyle(QuietInk()).truncationMode(.middle)
             if closed {
-                Text("Closed").foregroundStyle(.secondary)
+                Text("Closed").foregroundStyle(QuietInk())
             } else if worktree.prunable {
                 Text("folder is gone").foregroundStyle(.orange)
             } else if let state {
@@ -381,7 +381,7 @@ private struct WorktreeLine: View {
                         Text(Date(timeIntervalSince1970: TimeInterval(state.changed)).formatted(.relative(presentation: .numeric, unitsStyle: .narrow)))
                     }
                 }
-                .foregroundStyle(.secondary).monospacedDigit()
+                .foregroundStyle(QuietInk()).monospacedDigit()
             }
         }
         .font(.callout)
@@ -390,6 +390,7 @@ private struct WorktreeLine: View {
         .opacity(closed ? 0.6 : 1)
         .help(worktree.path)
         .accessibilityElement(children: .combine)
+        .readableWhenChosen()
     }
 }
 

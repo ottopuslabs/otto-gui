@@ -194,7 +194,7 @@ struct LogView: NSViewRepresentable {
             if visibleLanes > fittedLanes || visibleLanes < fittedLanes - 1 {
                 fittedLanes = visibleLanes
                 column.width = max(Self.graphWidth(lanes: visibleLanes), widened ?? 0)
-                if twoLine { fit() } else { makeRoom() }
+                if twoLine { fit() }
             }
             squeeze()
         }
@@ -318,7 +318,7 @@ struct LogView: NSViewRepresentable {
         }
 
         /// In a narrow window the summary gives way, so that the date and the id stay in sight. Columns the
-        /// user has dragged stay as they are.
+        /// user has dragged stay as they are. (When the graph column widens, the table does this by itself.)
         private func makeRoom() {
             guard !dragged, let table, let clip = table.enclosingScrollView?.contentView, clip.bounds.width > 0,
                   let summary = table.tableColumn(withIdentifier: .init("summary")) else { return }

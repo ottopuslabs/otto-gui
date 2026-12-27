@@ -149,7 +149,7 @@ struct FolderName: View {
             Text(folder).truncationMode(.head).frame(idealWidth: 60, alignment: .leading)
             Color.clear.frame(width: 0, height: 0)
         }
-        .foregroundStyle(.secondary).lineLimit(1)
+        .foregroundStyle(QuietInk()).lineLimit(1)
         .frame(idealWidth: 0, alignment: .leading) // asks for no room of its own
     }
 }
