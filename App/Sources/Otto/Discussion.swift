@@ -120,7 +120,19 @@ extension PullRequest {
     var about: String { [title, author].filter { !$0.isEmpty }.joined(separator: " · ") }
 }
 
-/// In the header of the branch's changes: its pull request, and whether there is more of it on the site.
+/// In the header of the branch's changes: that the pull request has more than is shown.
+struct NewerCommitsNote: View {
+    let model: RepoModel
+
+    var body: some View {
+        if model.shownDiscussion != nil, model.newerCommits > 0 {
+            Label("\(model.newerCommits) newer commits are not here yet. Pull to review them too.", systemImage: "arrow.down.circle")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// In the header of the branch's changes: its pull request.
 struct PullRequestInfo: View {
     let model: RepoModel
 
@@ -136,10 +148,6 @@ struct PullRequestInfo: View {
                 }
             }
             .font(.callout)
-            if model.newerCommits > 0 {
-                Label("\(model.newerCommits) newer commits are not here yet. Pull to review them too.", systemImage: "arrow.down.circle")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }

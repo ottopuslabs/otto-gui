@@ -232,8 +232,10 @@ struct BranchHeader: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Changes on \(model.branch)").font(.headline).textSelection(.enabled)
+                    .lineLimit(wide ? 2 : nil).truncationMode(.middle).help(model.branch)
                 if !wide { Text("Everything committed since it left the branch below.").font(.callout).foregroundStyle(.secondary) }
             }
+            NewerCommitsNote(model: model) // first, or it is out of sight where the words scroll
             Picker("Compared with", selection: Binding(get: { base }, set: { model.history = .branch(base: $0) })) {
                 ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
             }
