@@ -137,7 +137,7 @@ import Testing
     }
 
     /// A repository whose branches main and side both changed one.txt and two.txt.
-    private func conflicting(_ folder: Folder) -> Folder.Repo {
+    private func conflicting(_ folder: Folder) -> Repo {
         let a = folder.repo("a", file: "one.txt")
         a.commit("two.txt")
         func change(_ text: String) {
