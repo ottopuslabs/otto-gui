@@ -128,8 +128,13 @@ struct DiscussionRow: View {
         VStack(alignment: .leading, spacing: 8) {
             if let pr = model.shownDiscussion?.pullRequest {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Pull request #\(String(pr.number))").fontWeight(.medium)
-                    if !pr.about.isEmpty { Text(verbatim: pr.about).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled).help(pr.about) }
+                    HStack(spacing: 6) {
+                        Text("Pull request #\(String(pr.number))").fontWeight(.medium).fixedSize()
+                        Text(verbatim: pr.author).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(pr.author)
+                    }
+                    if !pr.title.isEmpty {
+                        Text(verbatim: pr.title).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).help(pr.title)
+                    }
                 }
                 .font(.callout)
                 if model.newerCommits > 0 {
@@ -137,25 +142,9 @@ struct DiscussionRow: View {
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 6) {
-                if let discussion = model.shownDiscussion {
-                    let count = discussion.threads.reduce(0) { $0 + $1.notes.count }
-                    Button { (model.revealedThread, model.showingDiscussion) = (nil, true) } label: {
-                        Label("\(count) comments", systemImage: "bubble.left.and.bubble.right")
-                    }
-                    .help("Read and answer the comments on pull request #\(String(discussion.pullRequest.number))")
-                    Button("Post Review…") { model.postingReview = discussion.pullRequest }
-                        .help("Write a message on the pull request and post the suggestions you kept. Nothing is pushed.")
-                }
-                if model.discussing {
-                    ProgressView().help("Reading the comments…")
-                } else if model.shownDiscussion != nil || model.discussionProblem != nil {
-                    Button("Read Comments Again", systemImage: "arrow.clockwise") { model.loadDiscussion() }
-                        .labelStyle(.iconOnly).help("Read the comments again")
-                }
-                if let problem = model.discussionProblem {
-                    Label("Comments not read", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary).help(problem)
-                }
+            ViewThatFits(in: .horizontal) {
+                actions(short: false)
+                actions(short: true)
             }
         }
         .controlSize(.small)
@@ -163,6 +152,32 @@ struct DiscussionRow: View {
         // Back from the browser there may be new ones.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if model.discussionRead.map({ Date.now.timeIntervalSince($0) > 60 }) == true { model.loadDiscussion() }
+        }
+    }
+
+    /// `short`: only the number of comments, for a narrow column.
+    private func actions(short: Bool) -> some View {
+        HStack(spacing: 6) {
+            if let discussion = model.shownDiscussion {
+                let count = discussion.threads.reduce(0) { $0 + $1.notes.count }
+                Button { (model.revealedThread, model.showingDiscussion) = (nil, true) } label: {
+                    Label { if short { Text(verbatim: "\(count)") } else { Text("\(count) comments") } } icon: { Image(systemName: "bubble.left.and.bubble.right") }
+                }
+                .fixedSize()
+                .accessibilityLabel(Text("\(count) comments"))
+                .help("Read and answer the comments on pull request #\(String(discussion.pullRequest.number))")
+                Button("Post Review…") { model.postingReview = discussion.pullRequest }.fixedSize()
+                    .help("Write a message on the pull request and post the suggestions you kept. Nothing is pushed.")
+            }
+            if model.discussing {
+                ProgressView().help("Reading the comments…")
+            } else if model.shownDiscussion != nil || model.discussionProblem != nil {
+                Button("Read Comments Again", systemImage: "arrow.clockwise") { model.loadDiscussion() }
+                    .labelStyle(.iconOnly).help("Read the comments again")
+            }
+            if let problem = model.discussionProblem {
+                Label("Comments not read", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary).help(problem)
+            }
         }
     }
 }
