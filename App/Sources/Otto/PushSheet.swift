@@ -132,15 +132,23 @@ struct PushSheet: View {
         } else {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    commits(seen)
+                    commits(seen).frame(maxHeight: height(seen)).layoutPriority(1)
                     Divider()
-                    fileList
+                    fileList.frame(minHeight: 110)
                 }
                 .frame(width: 330)
                 Divider()
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    /// What the commit list needs to show all its rows. The files get the rest: with an even split the commits a
+    /// force push removes were out of sight in a small window, above a file list with room to spare.
+    private func height(_ seen: Outgoing) -> CGFloat {
+        let commits = CGFloat(seen.commits.count + seen.missing.count) * 43
+        let lines = [seen.total > 1, Int(seen.total) > seen.commits.count, Int(seen.missingTotal) > seen.missing.count]
+        return 24 + commits + CGFloat(lines.count { $0 }) * 24 + (seen.missing.isEmpty ? 0 : 48)
     }
 
     private func commits(_ seen: Outgoing) -> some View {
