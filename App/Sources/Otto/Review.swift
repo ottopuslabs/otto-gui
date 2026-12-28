@@ -202,19 +202,19 @@ struct ReviewLanguagePicker: View {
     }
 }
 
-/// Above the files the branch changed.
+/// Above the files the branch changed, or beside them.
 struct BranchHeader: View {
     let model: RepoModel
     let base: String
+    /// Beside the file list, at its height: the words scroll then, the buttons stay in sight.
+    var wide = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Changes on \(model.branch)").font(.headline).textSelection(.enabled)
-                Text("Everything committed since it left the branch below.").font(.callout).foregroundStyle(.secondary)
-            }
-            Picker("Compared with", selection: Binding(get: { base }, set: { model.history = .branch(base: $0) })) {
-                ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
+            if wide {
+                ScrollView { words.frame(maxWidth: .infinity, alignment: .topLeading) }.scrollBounceBehavior(.basedOnSize)
+            } else {
+                words
             }
             HStack {
                 Button("Review with AI") { model.review() }
@@ -226,6 +226,19 @@ struct BranchHeader: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Changes on \(model.branch)").font(.headline).textSelection(.enabled)
+                if !wide { Text("Everything committed since it left the branch below.").font(.callout).foregroundStyle(.secondary) }
+            }
+            Picker("Compared with", selection: Binding(get: { base }, set: { model.history = .branch(base: $0) })) {
+                ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
+            }
+            PullRequestInfo(model: model)
+        }
     }
 
     private var names: [String] {

@@ -120,32 +120,41 @@ extension PullRequest {
     var about: String { [title, author].filter { !$0.isEmpty }.joined(separator: " · ") }
 }
 
-/// In the header above the branch's files: its pull request, the way to all that was written there, and to a review.
-struct DiscussionRow: View {
+/// In the header of the branch's changes: its pull request, and whether there is more of it on the site.
+struct PullRequestInfo: View {
     let model: RepoModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let pr = model.shownDiscussion?.pullRequest {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text("Pull request #\(String(pr.number))").fontWeight(.medium).fixedSize()
-                        Text(verbatim: pr.author).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(pr.author)
-                    }
-                    if !pr.title.isEmpty {
-                        Text(verbatim: pr.title).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).help(pr.title)
-                    }
+        if let pr = model.shownDiscussion?.pullRequest {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("Pull request #\(String(pr.number))").fontWeight(.medium).fixedSize()
+                    Text(verbatim: pr.author).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(pr.author)
                 }
-                .font(.callout)
-                if model.newerCommits > 0 {
-                    Label("\(model.newerCommits) newer commits are not here yet. Pull to review them too.", systemImage: "arrow.down.circle")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !pr.title.isEmpty {
+                    Text(verbatim: pr.title).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).help(pr.title)
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                actions(short: false)
-                actions(short: true)
+            .font(.callout)
+            if model.newerCommits > 0 {
+                Label("\(model.newerCommits) newer commits are not here yet. Pull to review them too.", systemImage: "arrow.down.circle")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+}
+
+/// Below it: the way to all that was written there, and to a review.
+struct DiscussionRow: View {
+    let model: RepoModel
+
+    private enum Room { case full, short, icons }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            actions(.full)
+            actions(.short)
+            actions(.icons)
         }
         .controlSize(.small)
         .task(id: model.branch) { model.loadDiscussion() }
@@ -155,19 +164,22 @@ struct DiscussionRow: View {
         }
     }
 
-    /// `short`: only the number of comments, for a narrow column.
-    private func actions(short: Bool) -> some View {
+    /// In a narrow column only the number of comments, then the review's button without its words too.
+    private func actions(_ room: Room) -> some View {
         HStack(spacing: 6) {
             if let discussion = model.shownDiscussion {
                 let count = discussion.threads.reduce(0) { $0 + $1.notes.count }
                 Button { (model.revealedThread, model.showingDiscussion) = (nil, true) } label: {
-                    Label { if short { Text(verbatim: "\(count)") } else { Text("\(count) comments") } } icon: { Image(systemName: "bubble.left.and.bubble.right") }
+                    Label { if room != .full { Text(verbatim: "\(count)") } else { Text("\(count) comments") } } icon: { Image(systemName: "bubble.left.and.bubble.right") }
                 }
                 .fixedSize()
                 .accessibilityLabel(Text("\(count) comments"))
                 .help("Read and answer the comments on pull request #\(String(discussion.pullRequest.number))")
-                Button("Post Review…") { model.postingReview = discussion.pullRequest }.fixedSize()
-                    .help("Write a message on the pull request and post the suggestions you kept. Nothing is pushed.")
+                Group {
+                    let post = Button("Post Review…", systemImage: "square.and.pencil") { model.postingReview = discussion.pullRequest }.fixedSize()
+                    if room == .icons { post.labelStyle(.iconOnly) } else { post.labelStyle(.titleOnly) }
+                }
+                .help("Write a message on the pull request and post the suggestions you kept. Nothing is pushed.")
             }
             if model.discussing {
                 ProgressView().help("Reading the comments…")
