@@ -85,6 +85,16 @@
       },
       "shouldTranslate": false
     },
+    "%@ already contains %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ zaten %1$@ içinde"
+          }
+        }
+      }
+    },
     "%@ and %lld more": {
       "localizations": {
         "tr": {
@@ -4004,6 +4014,16 @@
         }
       }
     },
+    "Merge": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        }
+      }
+    },
     "Merge %@ into %@": {
       "localizations": {
         "tr": {
@@ -4014,12 +4034,32 @@
         }
       }
     },
+    "Merge brings %@ into %@. Rebase puts the commits of %@ on top of %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge, %1$@ branch’ini %2$@ içine alır. Rebase, %3$@ commit’lerini %4$@ üzerine taşır."
+          }
+        }
+      }
+    },
     "Merge in progress": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Merge sürüyor"
+          }
+        }
+      }
+    },
+    "Merging…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge ediliyor…"
           }
         }
       }
@@ -5100,6 +5140,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Düşünme düzeyi"
+          }
+        }
+      }
+    },
+    "Rebase": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase"
           }
         }
       }
@@ -7715,6 +7765,16 @@
         }
       }
     },
+    "%@ is already based on %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ zaten %2$@ üzerinde"
+          }
+        }
+      }
+    },
     "%@ is checked out in another worktree": {
       "localizations": {
         "tr": {
@@ -9509,6 +9569,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eşleşen tag yok"
+          }
+        }
+      }
+    },
+    "Rebasing…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase ediliyor…"
           }
         }
       }

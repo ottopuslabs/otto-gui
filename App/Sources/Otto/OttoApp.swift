@@ -241,6 +241,8 @@ final class RepoModel {
     var writing: [String: StopSignal] = [:]
     /// Name of the running network operation, if any.
     var busy: String?
+    /// Merges and rebases asked for while something else runs: each has its turn after it.
+    private var queued: [@MainActor () -> Void] = []
     /// The operation that just finished, shown briefly in the toolbar.
     var notice: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
@@ -395,6 +397,7 @@ final class RepoModel {
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (viewed, searchesAll, searchProblem, reach, logged) = (nil, false, nil, 0, nil)
         switching = nil
+        queued = []
         (refreshing, waiting, shown) = (false, nil, nil)
     }
 
@@ -635,20 +638,71 @@ final class RepoModel {
     /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
     func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void,
               then success: (@MainActor () -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line) {
+        run(label, work, then: { _ in
+            success?()
+            self.announce(String(localized: done))
+        }, file: file, line: line)
+    }
+
+    /// Runs `work` off the main thread while the toolbar shows `label`, then hands over what it found.
+    private func run<Found: Sendable>(_ label: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Found,
+                                      then success: @escaping @MainActor (Found) -> Void, file: StaticString, line: UInt) {
         guard busy == nil, let repo else { return }
         ActivityLog.shared.add("sync from \(file):\(line)")
         busy = String(localized: label)
         Task.detached {
             let result = Result { try work(repo) }
             ActivityLog.shared.add("sync ended")
-            if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
-            let ok = (try? result.get()) != nil
             await MainActor.run {
-                if ok { success?(); self.announce(String(localized: done)) }
+                switch result {
+                case let .success(found): success(found)
+                case let .failure(error): self.alert = error.message
+                }
                 self.busy = nil
                 self.refresh()
+                while self.busy == nil, !self.queued.isEmpty { self.queued.removeFirst()() }
             }
         }
+    }
+
+    /// The two ways to bring branches together.
+    enum Joining { case merge, rebase }
+
+    /// Merges `source` into the local branch `target`, or rebases `target` onto it. Switches to `target`
+    /// first when it isn't checked out. The toolbar says that it runs and what came of it, also when
+    /// there was nothing to do; conflicts have their own banner.
+    func join(_ how: Joining, _ source: String, _ target: String, file: StaticString = #fileID, line: UInt = #line) {
+        guard let repo else { return }
+        if asksElsewhere(target) { return }
+        guard busy == nil else {
+            queued.append { [weak self] in self?.join(how, source, target, file: file, line: line) }
+            return
+        }
+        run(how == .merge ? "Merging…" : "Rebasing…", { repo -> (changed: Bool, undo: String?, stopped: Bool) in
+            // Asked now: `branch` is from the last refresh, and an earlier one in the queue may have switched.
+            if try repo.headName() != target { try repo.checkout(name: target, remote: false) }
+            let before = try repo.headCommit()
+            switch how {
+            case .merge: try repo.merge(branch: source)
+            case .rebase: try repo.rebase(onto: source)
+            }
+            let stopped = try repo.operationState() != nil
+            return (try stopped || repo.headCommit() != before, repo.undoLabel(), stopped)
+        }, then: { [self] end in
+            guard isOpen(repo) else { return }
+            wrote(undo: end.undo)
+            if end.stopped { return }
+            if end.changed { announce(end.undo) }
+            else if how == .merge { announce(String(localized: "\(target) already contains \(source)")) }
+            else { announce(String(localized: "\(target) is already based on \(source)")) }
+        }, file: file, line: line)
+    }
+
+    /// Asks what to do when another worktree has the local branch `name` checked out: it can't be here as well.
+    func asksElsewhere(_ name: String) -> Bool {
+        guard let b = branches.first(where: { !$0.remote && $0.name == name }), let worktree = holder(of: b) else { return false }
+        elsewhere = Elsewhere(branch: b, worktree: worktree)
+        return true
     }
 
     /// Switches to a branch: its row and the toolbar say so while it runs, and the toolbar once it is done.

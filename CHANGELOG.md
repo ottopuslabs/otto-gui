@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### Fixed
+
+- Merging by dragging a branch onto another: the toolbar shows that the merge or rebase is running and what came of it, also when there was nothing to merge. One asked for while something else runs waits for its turn. A branch that is open in another worktree is pointed out right after the drop, the question stays open when the list scrolls, and its buttons are just Merge and Rebase ([#121](https://github.com/ottopuslabs/otto-gui/issues/121))
+
 ## 0.7.0
 
 ### New
