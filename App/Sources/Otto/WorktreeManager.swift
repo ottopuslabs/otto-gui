@@ -691,7 +691,7 @@ private struct WorktreeOutcome: View {
             if let branch {
                 VStack { // side by side they are wider than the sheet
                     Button("Checkout") { next { model.checkout(branch) } }.disabled(branch.isHead)
-                    Button("Merge \(branch.name) into \(model.branch)") { next { model.perform { try $0.merge(branch: branch.name) } } }
+                    Button("Merge \(branch.name) into \(model.branch)") { next { model.join(.merge, branch.name, model.branch) } }
                         .disabled(branch.isHead || model.operation != nil)
                     Button("Open Pull Request…") {
                         next { if branch.isHead { model.openingPullRequest = true } else { model.checkout(branch) { model.openingPullRequest = true } } }

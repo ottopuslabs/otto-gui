@@ -249,6 +249,80 @@ import Testing
         #expect(model.mergeFiles.isEmpty)
     }
 
+    /// A repository whose branch "side" adds side.txt to main, which is checked out.
+    private func diverged(_ folder: Folder) -> Repo {
+        let a = folder.repo("a", file: "one.txt")
+        a.git("config", "user.name", "t")
+        a.git("config", "user.email", "t@example.com")
+        a.git("config", "commit.gpgsign", "false")
+        a.git("switch", "-qc", "side")
+        a.commit("side.txt")
+        a.git("switch", "-q", "main")
+        a.commit("two.txt")
+        return a
+    }
+
+    private func opened(_ repo: Repo) async -> RepoModel {
+        let model = RepoModel()
+        model.open(repo.path, remember: false)
+        #expect(await until { !model.branches.isEmpty && model.undoLabel == nil && model.branch == "main" })
+        return model
+    }
+
+    /// Without a sign that it runs, a slow merge looks like a press that was lost (#121).
+    @Test func aMergeSaysThatItRunsAndWhatCameOfIt() async {
+        let folder = Folder()
+        let model = await opened(diverged(folder))
+        model.join(.merge, "side", "main")
+        #expect(model.busy != nil)
+        #expect(await until { model.busy == nil })
+        #expect(model.notice == "Merge side" && model.undoLabel == "Merge side")
+        #expect(FileManager.default.fileExists(atPath: model.path + "/side.txt"))
+
+        model.join(.merge, "side", "main")
+        #expect(await until { model.busy == nil })
+        #expect(model.notice?.contains("side") == true && model.notice != "Merge side", "there was nothing to merge")
+    }
+
+    /// Nothing that is asked for while something else runs gets lost, and each acts on its own branch.
+    @Test func aMergeWaitsForWhatRuns() async {
+        let folder = Folder()
+        let a = diverged(folder)
+        a.git("branch", "other")
+        let model = await opened(a)
+        model.sync("Fetching…", done: "Fetched") { _ in Thread.sleep(forTimeInterval: 0.2) }
+        model.join(.merge, "side", "other")
+        model.join(.merge, "other", "main")
+        #expect(await until { model.branch == "main" && model.busy == nil && model.undoLabel == "Merge other" })
+        #expect(model.alert == nil)
+        #expect(FileManager.default.fileExists(atPath: model.path + "/side.txt"))
+    }
+
+    @Test func aBranchInAnotherWorktreeIsPointedOutInsteadOfMerged() async {
+        let folder = Folder()
+        let a = diverged(folder)
+        a.git("worktree", "add", "-q", folder.url.appending(path: "b").path, "side")
+        let model = await opened(a)
+        #expect(await until { model.worktrees.count == 2 })
+        model.join(.merge, "main", "side")
+        #expect(model.elsewhere?.branch.name == "side" && model.busy == nil)
+        #expect(!model.asksElsewhere("main"))
+    }
+
+    @Test func aMergeThatStopsAtConflictsDoesNotSayItIsDone() async {
+        let folder = Folder()
+        let a = diverged(folder)
+        a.git("switch", "-q", "side")
+        try! "theirs\n".write(toFile: a.path + "/two.txt", atomically: true, encoding: .utf8)
+        a.git("add", "two.txt")
+        a.git("commit", "-qm", "theirs")
+        a.git("switch", "-q", "main")
+        let model = await opened(a)
+        model.join(.merge, "side", "main")
+        #expect(await until { model.busy == nil && model.operation != nil })
+        #expect(model.notice == nil && model.alert == nil && model.unresolved == ["two.txt"])
+    }
+
     @Test func readsWhatIsInAStashNewFilesIncluded() async throws {
         let folder = Folder()
         let a = folder.repo("a", file: "one.txt")
