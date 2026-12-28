@@ -2138,12 +2138,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.": {
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
           }
         }
       }
@@ -2198,12 +2198,12 @@
         }
       }
     },
-    "Commits, authors, hashes": {
+    "Commits, authors, or ? to ask": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit, yazar, hash"
+            "value": "Commit, yazar ya da ? ile soru"
           }
         }
       }
@@ -5650,6 +5650,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yalnızca Bu Branch’te Ara"
+          }
+        }
+      }
+    },
+    "Ask": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sor"
+          }
+        }
+      }
+    },
+    "Ask AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI’a Sor"
+          }
+        }
+      }
+    },
+    "Have an agent find it by what you mean; or start with ? in the search field": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelimesine göre değil, ne demek istediğine göre bir ajan bulsun; arama alanına ? ile de başlayabilirsin"
+          }
+        }
+      }
+    },
+    "%lld of %lld commits read": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld commit’ten %1$lld tanesi okundu"
+          }
+        }
+      }
+    },
+    "Otto chose the ones that fit the question's words, files and dates best": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto sorudaki kelimelere, dosyalara ve tarihlere en çok uyanları seçti"
+          }
+        }
+      }
+    },
+    "Ask About This Branch Only": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Bu Branch’i Sor"
+          }
+        }
+      }
+    },
+    "Ask About All Branches": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Branch’leri Sor"
+          }
+        }
+      }
+    },
+    "%@ is reading the history of %@…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@ geçmişini okuyor…"
+          }
+        }
+      }
+    },
+    "No commits in %@ answer that": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde bunu yanıtlayan commit yok"
+          }
+        }
+      }
+    },
+    "Commits in %@ that answer it: %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ içinde bunu yanıtlayan commit’ler: %2$lld"
+          }
+        }
+      }
+    },
+    "Type a question, such as: when did we change the login?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir soru yaz, örneğin: girişi ne zaman değiştirdik?"
+          }
+        }
+      }
+    },
+    "Press Return to ask %@ about %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ile %2$@ geçmişini sormak için Return’e bas"
           }
         }
       }
@@ -10571,6 +10691,264 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commit’lere Böl…"
+          }
+        }
+      }
+    },
+    "Draft Release Notes…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürüm Notu Taslağı Yaz…"
+          }
+        }
+      }
+    },
+    "Draft Release Notes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürüm Notu Taslağı"
+          }
+        }
+      }
+    },
+    "Insert Release Notes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Release Notes"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürüm Notlarını Ekle"
+          }
+        }
+      }
+    },
+    "Since": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlangıç"
+          }
+        }
+      }
+    },
+    "Up to": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitiş"
+          }
+        }
+      }
+    },
+    "The Beginning": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İlk Commit"
+          }
+        }
+      }
+    },
+    "Write Draft": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taslağı Yaz"
+          }
+        }
+      }
+    },
+    "Write Again": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Yaz"
+          }
+        }
+      }
+    },
+    "Have an agent sort the commits between the two into notes; this draft is replaced": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkisi arasındaki commit’leri bir ajan notlara dönüştürsün; bu taslağın yerini alır"
+          }
+        }
+      }
+    },
+    "Release notes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürüm notları"
+          }
+        }
+      }
+    },
+    "No draft": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taslak yok"
+          }
+        }
+      }
+    },
+    "An agent reads the messages of the commits between the two and writes what users will notice. No file contents are sent, except the latest section of CHANGELOG.md as an example of its style.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir ajan ikisi arasındaki commit’lerin mesajlarını okuyup kullanıcıların fark edeceklerini yazar. Dosya içeriği gönderilmez; yalnızca CHANGELOG.md’nin son bölümü üslup örneği olarak gider."
+          }
+        }
+      }
+    },
+    "Not in the notes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notlarda olmayanlar"
+          }
+        }
+      }
+    },
+    "The oldest %lld commits didn't fit and were not read.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The oldest commit didn't fit and was not read (%lld)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The oldest %lld commits didn't fit and were not read."
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "En eski %lld commit sığmadığı için okunmadı."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "En eski %lld commit sığmadığı için okunmadı."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopyalandı"
+          }
+        }
+      }
+    },
+    "Insert into CHANGELOG.md": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CHANGELOG.md’ye Ekle"
+          }
+        }
+      }
+    },
+    "There is no CHANGELOG.md in this repository": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repoda CHANGELOG.md yok"
+          }
+        }
+      }
+    },
+    "core.notes_no_commits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no commits between these two"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu ikisi arasında commit yok"
+          }
+        }
+      }
+    },
+    "core.notes_no_changelog": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no CHANGELOG.md in this repository"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repoda CHANGELOG.md yok"
+          }
+        }
+      }
+    },
+    "core.notes_exist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CHANGELOG.md already has a section “%@”. Change the heading, or copy the text."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CHANGELOG.md’de “%@” bölümü zaten var. Başlığı değiştir ya da metni kopyala."
           }
         }
       }

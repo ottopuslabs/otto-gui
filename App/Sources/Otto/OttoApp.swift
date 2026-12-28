@@ -157,7 +157,7 @@ final class RepoModel {
     /// What the history shows.
     var logScope: LogScope { viewed.map { .ref(name: $0.ref) } ?? scope }
     /// Search looks through all branches: asked for each time, as it is about the branch in view otherwise.
-    var searchesAll = false { didSet { if searchesAll != oldValue { search() } } }
+    var searchesAll = false { didSet { if searchesAll != oldValue { if asked != nil { ask() } else { search() } } } }
     /// The branch a search looks through: the one in view, else the checked-out one, whatever `scope` is.
     var searchScope: LogScope { searchesAll ? .all : viewed.map { .ref(name: $0.ref) } ?? .current }
     var searchedName: String { searchesAll ? LogScope.all.title : viewed?.name ?? branch }
@@ -193,6 +193,7 @@ final class RepoModel {
         didSet {
             guard query != oldValue else { return }
             reading = false
+            endQuestion()
             if query.isEmpty { searchesAll = false } else { showingPlaces = false } // results show in the history
             search()
         }
@@ -202,6 +203,8 @@ final class RepoModel {
     var reading = false
     /// Matching commits while searching; nil shows the full history.
     var results: [LogRow]?
+    /// The question in the search field, once it was asked; `results` are then the commits of its answer.
+    var asked: HistoryQuestion?
     /// Why the last search failed; it then has no results.
     private(set) var searchProblem: String?
     /// The most a search lists.
@@ -223,6 +226,8 @@ final class RepoModel {
     var tidyHint: TidyHint?
     /// The sheet is open in which the uncommitted changes are sorted into commits.
     var splitting = false
+    /// Release notes to write, in a sheet.
+    var writingNotes: NotesRequest?
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
     /// The sheet with all worktrees is open, those with these paths selected.
@@ -376,6 +381,7 @@ final class RepoModel {
     /// `isOpen` false and drops its answer.
     private func close() {
         repo?.cancelSearch()
+        endQuestion()
         rebuild?.discard()
         rebuild = nil
         repo = nil
@@ -385,7 +391,7 @@ final class RepoModel {
         (undoLabel, checkpoints, operation, worktrees, elsewhere, managingWorktrees) = (nil, [], nil, [], nil, nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
-        (tidyHint, tidying, splitting) = (nil, nil, false)
+        (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
@@ -868,6 +874,10 @@ final class RepoModel {
     private func search() {
         searchTask?.cancel()
         repo?.cancelSearch() // a walk already running stops; it would only compete for the CPU
+        if question != nil { // waits for Return; an answer stays until the question changes
+            if asked == nil { (results, searchProblem) = (nil, nil) }
+            return
+        }
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, let repo else { (results, searchProblem) = (nil, nil); return }
         let (scope, before) = (searchScope, searchTask)
@@ -1116,6 +1126,7 @@ struct RepoView: View {
         .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
         .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
         .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
+        .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
             model.afterWorktrees?()
@@ -1221,8 +1232,8 @@ private struct Workspace: View {
     private var stacked: some View {
         let compact = autoHistory && model.reading
         return GeometryReader { geo in
-            let rows = CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32
-                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
+            let rows = CGFloat((model.results ?? model.log).count + 1) * (model.reasons.isEmpty ? LogView.Coordinator.rowHeight : LogView.Coordinator.tallRowHeight) + 32
+                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.asked?.result?.answer.isEmpty == false ? QuestionStrip.answerHeight : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
                 if !focusDetail {
@@ -1275,7 +1286,7 @@ private struct Workspace: View {
                 onFocus: { model.reading = false }, branch: model.branch,
                 detached: !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote },
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
-                act: act) { model.history = $0 }
+                reasons: model.reasons, act: act) { model.history = $0 }
     }
 
     @ViewBuilder private var banner: some View {
@@ -1290,7 +1301,8 @@ private struct Search: ViewModifier {
     @Binding var searching: Bool
 
     func body(content: Content) -> some View {
-        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, authors, hashes")
+        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, authors, or ? to ask")
+            .onSubmit(of: .search) { model.ask() } // only what begins with ?; a search follows the typing
     }
 }
 
@@ -1324,10 +1336,12 @@ struct HistoryStrip: View {
     static let height: CGFloat = 30
     let model: RepoModel
 
-    static func shows(_ model: RepoModel) -> Bool { model.results != nil || model.viewed != nil }
+    static func shows(_ model: RepoModel) -> Bool { model.results != nil || model.viewed != nil || model.question != nil }
 
     var body: some View {
-        if Self.shows(model) {
+        if model.question != nil {
+            QuestionStrip(model: model)
+        } else if Self.shows(model) {
             HStack(spacing: 8) {
                 Image(systemName: icon).foregroundStyle(.secondary)
                 Text(title).lineLimit(1).truncationMode(.middle).help(title).layoutPriority(1)
@@ -1335,6 +1349,9 @@ struct HistoryStrip: View {
                 if let checkedOut { ViewThatFits(in: .horizontal) { Text(checkedOut).foregroundStyle(.secondary).lineLimit(1); Color.clear.frame(width: 0, height: 0) } }
                 Spacer(minLength: 8)
                 if model.results != nil {
+                    if model.aiBlocker == nil {
+                        Button("Ask AI") { model.askInstead() }.fixedSize().help("Have an agent find it by what you mean; or start with ? in the search field")
+                    }
                     Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }.fixedSize()
                 } else {
                     if let branch = model.branches.first(where: { ViewedRef($0) == model.viewed }), !branch.isHead {
