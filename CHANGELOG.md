@@ -2,6 +2,13 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- A review now marks tests that are still there but check less than before, such as a removed assertion or an expected value changed to fit. Their files come first, together with those that lost tests ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- ⇧⌘R reviews with AI what the window shows: the uncommitted changes, a commit, or the branch ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+
 ## 0.7.0
 
 ### New

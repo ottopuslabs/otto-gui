@@ -523,7 +523,7 @@ esac
 
     fn comment(path: &str, line: u32, code: &str) -> ReviewComment {
         ReviewComment {
-            path: path.into(), line, removed: false, code: code.into(), severity: Severity::High, title: "Ask @ada".into(),
+            path: path.into(), line, removed: false, code: code.into(), severity: Severity::High, loosens_test: false, title: "Ask @ada".into(),
             body: "Use `@Test`".into(), suggestion: None, original: None,
         }
     }

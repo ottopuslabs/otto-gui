@@ -118,6 +118,7 @@ struct RepositoryCommands: Commands {
             Button("Add Repository…") { model?.picking = true }
             Divider()
             Button("Review with AI") { model?.review() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(model?.canReview != true)
             Button("Split into Commits…") { model?.splitting = true }
                 .disabled(model?.canSplit != true)
