@@ -196,7 +196,7 @@ import SwiftUI
             build.proposals[file] = (regions, old.map {
                 $0 == nil ? Proposal(resolution: nil, explanation: "", confidence: .low, error: Self.notInOldPool)
                     : Proposal(resolution: $0, explanation: Self.fromOldPool, confidence: .high, error: nil)
-            })
+            }, UUID())
         }
         build.merging = files.first
         build.refresh()

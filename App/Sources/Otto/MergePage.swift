@@ -166,17 +166,15 @@ struct ConflictedFile: View {
     }
 }
 
-/// Asks the agent for proposals for every conflicted file that has none yet.
+/// Asks the agent for proposals for every conflicted file that has none yet, and shows them on the merge page.
 struct ResolveAllButton: View {
     let model: RepoModel
 
     var body: some View {
         if !model.unresolved.isEmpty, model.aiBlocker == nil, let agent = model.preferredAgent {
-            let pending = model.unresolved.filter { model.proposals[$0] == nil }
             HStack {
-                Button("Resolve All with \(agent.name)", systemImage: "sparkles") { model.propose(pending, with: agent) }
+                Button("Resolve All with \(agent.name)", systemImage: "sparkles") { withAnimation(.snappy) { model.proposeAll(with: agent) } }
                     .help("Prepare AI proposals for every conflicted file; review each file, then Resolve File")
-                    .disabled(pending.isEmpty || !model.proposing.isEmpty)
                 if !model.proposing.isEmpty {
                     ProgressView().controlSize(.small)
                     Text("\(model.proposing.count) left").foregroundStyle(.secondary)

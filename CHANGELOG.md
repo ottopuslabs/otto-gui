@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.8.0
+
+### Fixed
+
+- Resolve All with AI no longer seems to do nothing: it opens the conflicts, where you see the agent work and its proposals arrive in the results. Asking again in a file fills reopened conflicts every time, and when proposals can't be written in, Otto says why ([#119](https://github.com/ottopuslabs/otto-gui/issues/119))
+
 ## 0.7.0
 
 ### New

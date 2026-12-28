@@ -136,8 +136,8 @@ import Testing
         var body: some View { if let path = model.merging { MergePage(model: model, path: path) } }
     }
 
-    @Test func theMergePageFollowsTheConflicts() async throws {
-        let folder = Folder()
+    /// A repository whose branches main and side both changed one.txt and two.txt.
+    private func conflicting(_ folder: Folder) -> Folder.Repo {
         let a = folder.repo("a", file: "one.txt")
         a.commit("two.txt")
         func change(_ text: String) {
@@ -151,6 +151,55 @@ import Testing
         change("theirs\n")
         a.git("switch", "-q", "main")
         change("ours\n")
+        return a
+    }
+
+    /// "Resolve All" was silent: the answers were kept, and nothing in the window showed them.
+    @Test func resolvingAllWithAIShowsTheProposals() async throws {
+        let folder = Folder()
+        let a = conflicting(folder)
+        let model = RepoModel()
+        let ai = agent(folder, #"cat >/dev/null; echo '{"resolutions":[{"id":0,"resolution":"ai","explanation":"","confidence":"high"}]}'"#)
+        model.installedAgents = [ai]
+        model.open(a.path, remember: false)
+        model.perform { try $0.merge(branch: "side") }
+        #expect(await until { model.unresolved == ["one.txt", "two.txt"] && model.operation != nil })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Shown(model: model))
+
+        model.proposeAll(with: ai)
+        #expect(model.merging == "one.txt" && model.proposing == ["one.txt", "two.txt"])
+        #expect(await until { model.merges["one.txt"]?.text == "ai\n" && model.proposing.isEmpty })
+        #expect(model.alert == nil && model.unresolved.count == 2, "nothing is resolved before it was looked at")
+        model.merging = "two.txt"
+        #expect(await until { model.merges["two.txt"]?.text == "ai\n" })
+
+        // Opened again and asked again: the same answer is written in again.
+        let one = try #require(model.merges["one.txt"])
+        model.merging = "one.txt"
+        #expect(await until { one.view?.window != nil })
+        one.reopen(0)
+        #expect(one.state.left == 1)
+        model.propose(["one.txt"], with: ai)
+        #expect(await until { one.text == "ai\n" && one.state.left == 0 })
+        #expect(model.alert == nil)
+
+        // Nothing left to fill, or other conflicts by now: it says so.
+        model.propose(["one.txt"], with: ai)
+        #expect(await until { model.alert != nil })
+        #expect(model.alert?.contains("already has a result") == true)
+        model.alert = nil
+        try "<<<<<<< HEAD\nnew\n=======\ntheirs\n>>>>>>> side\n".write(toFile: a.path + "/one.txt", atomically: true, encoding: .utf8)
+        model.propose(["one.txt"], with: ai)
+        #expect(await until { model.alert != nil })
+        #expect(model.alert?.contains("changed on disk") == true && one.text == "ai\n")
+        window.contentView = nil
+    }
+
+    @Test func theMergePageFollowsTheConflicts() async throws {
+        let folder = Folder()
+        let a = conflicting(folder)
         let model = RepoModel()
         model.open(a.path, remember: false)
         model.perform { try $0.merge(branch: "side") }

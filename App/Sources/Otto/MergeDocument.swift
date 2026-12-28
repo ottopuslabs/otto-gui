@@ -68,7 +68,7 @@ struct MergeState: Equatable {
     /// The view the result is edited in: changes go through it, so that ⌘Z knows them.
     @ObservationIgnored weak var view: NSTextView?
     /// The proposals that were filled in already; a conflict opened again afterwards stays open.
-    @ObservationIgnored private var filled: [Proposal]?
+    @ObservationIgnored private var filled: UUID?
     @ObservationIgnored private var replacing: (index: Int, open: Bool)?
     /// The state that belonged to each text so far. Undo and redo only ever lead back to one of them.
     /// ponytail: hashes the whole text per keystroke; a few ms for a file of a megabyte.
@@ -133,11 +133,17 @@ struct MergeState: Equatable {
         view.breakUndoCoalescing()
     }
 
-    /// Fills each open conflict with the AI's proposal, once. ⌘Z takes them out again.
-    func fill(_ proposals: [Proposal]?) {
-        guard let proposals, proposals != filled, view != nil else { return }
-        filled = proposals
-        for (i, p) in proposals.enumerated() where state.open[i] {
+    /// Whether these are the conflicts of this file. Compared by the two sides only: git names them
+    /// differently in a conflict that was resolved and brought back.
+    func fits(_ regions: [ConflictRegion]) -> Bool {
+        file.regions.elementsEqual(regions) { $0.ours == $1.ours && $0.theirs == $1.theirs }
+    }
+
+    /// Fills each open conflict with the AI's proposal, once for each time it answered. ⌘Z takes them out again.
+    func fill(_ proposals: (answers: [Proposal], id: UUID)?) {
+        guard let proposals, proposals.id != filled, view != nil else { return }
+        filled = proposals.id
+        for (i, p) in proposals.answers.enumerated() where state.open[i] {
             if let text = p.resolution { accept(i, text) }
         }
     }
