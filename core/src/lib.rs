@@ -19,6 +19,7 @@ mod history;
 mod oplog;
 mod ops;
 mod order;
+mod outgoing;
 mod pool;
 mod presence;
 mod process;
@@ -53,6 +54,7 @@ pub use discussion::{Discussion, PullRequestNote, PullRequestThread, ThreadLine,
 pub use environments::{AppEnvironment, EnvironmentSource, EnvironmentPick};
 pub use forge::Forge;
 pub use history::{CommitDetail, FileChange};
+pub use outgoing::Outgoing;
 pub use pool::{PoolAdvice, PoolChoice, PoolItem, PoolItemKind, PoolPlan, PoolReason, PoolReplaced, PoolStep};
 pub use presence::{BranchPlaces, EnvironmentCell, EnvironmentColumn, PlacedBranch, Presence, PresenceReason};
 pub use process::StopSignal;

@@ -228,6 +228,9 @@ final class RepoModel {
     var splitting = false
     /// Release notes to write, in a sheet.
     var writingNotes: NotesRequest?
+    /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
+    var pushing: PushRequest?
+    @ObservationIgnored var confirmedPush: (seen: Outgoing, force: Bool)?
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
     /// The sheet with all worktrees is open, those with these paths selected.
@@ -396,6 +399,7 @@ final class RepoModel {
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
+        (pushing, confirmedPush) = (nil, nil)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
@@ -1108,6 +1112,7 @@ struct RepoView: View {
         .task(id: [model.path, model.branch]) { if !model.branch.isEmpty { model.loadDiscussion() } } // for PullRequestStrip
         .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
         .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
+        .sheet(item: Bindable(model).pushing, onDismiss: model.pushConfirmed) { PushSheet(model: model, request: $0) }
         .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {

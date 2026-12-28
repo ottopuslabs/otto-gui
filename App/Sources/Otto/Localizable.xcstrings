@@ -3611,16 +3611,6 @@
         }
       }
     },
-    "Force Push (with lease)": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Force Push (lease ile)"
-          }
-        }
-      }
-    },
     "From": {
       "localizations": {
         "tr": {
@@ -5210,16 +5200,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Push’la ve Sayfayı Aç"
-          }
-        }
-      }
-    },
-    "Push the current branch (⇧⌘P)": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mevcut branch’i push’la (⇧⌘P)"
           }
         }
       }
@@ -11900,6 +11880,247 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu commit’lerin bir kısmı zaten remote’ta"
+          }
+        }
+      }
+    },
+    "Force Push (with lease)…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force Push (lease ile)…"
+          }
+        }
+      }
+    },
+    "See what will go, then push the current branch (⇧⌘P)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gidecekleri gör, sonra mevcut branch’i push’la (⇧⌘P)"
+          }
+        }
+      }
+    },
+    "Nothing to push": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push’lanacak bir şey yok"
+          }
+        }
+      }
+    },
+    "New Branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni Branch"
+          }
+        }
+      }
+    },
+    "to": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hedef"
+          }
+        }
+      }
+    },
+    "The remote doesn't have this branch yet. The push makes it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch remote’ta henüz yok. Push onu oluşturur."
+          }
+        }
+      }
+    },
+    "The force push takes the commits listed under %@ off the remote. It goes through only if nobody pushed since your last fetch, and ⌥⌘Z can’t undo it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force push, %@ altında listelenen commit’leri remote’tan kaldırır. Yalnızca son fetch’inden beri kimse push etmediyse geçer ve ⌥⌘Z bunu geri alamaz."
+          }
+        }
+      }
+    },
+    "%@ has commits that aren't here. Pull them first, or force the push and take them off the remote.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde sende olmayan commit’ler var. Önce pull yap ya da force push ile onları remote’tan kaldır."
+          }
+        }
+      }
+    },
+    "No new commits": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni commit yok"
+          }
+        }
+      }
+    },
+    "The remote has all commits of this branch. The push only makes the branch there.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch’in bütün commit’leri remote’ta var. Push yalnızca orada branch’i oluşturur."
+          }
+        }
+      }
+    },
+    "%@ has every commit of this branch, as of the last fetch.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son fetch’e göre bu branch’in bütün commit’leri %@ üzerinde var."
+          }
+        }
+      }
+    },
+    "All Changes Together": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bütün Değişiklikler Birlikte"
+          }
+        }
+      }
+    },
+    "Only on %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca %@ üzerinde"
+          }
+        }
+      }
+    },
+    "and %lld older ones": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ve %lld eski commit daha"
+          }
+        }
+      }
+    },
+    "Commits": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’ler"
+          }
+        }
+      }
+    },
+    "Files": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalar"
+          }
+        }
+      }
+    },
+    "Force push (with lease)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force push (lease ile)"
+          }
+        }
+      }
+    },
+    "Force Push": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force Push"
+          }
+        }
+      }
+    },
+    "What the remote has is shown as of the last fetch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote’takiler son fetch’teki haliyle gösterilir"
+          }
+        }
+      }
+    },
+    "core.push_detached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No branch is checked out. Check one out to push it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkout’ta bir branch yok. Push’lamak için birine geç."
+          }
+        }
+      }
+    },
+    "core.push_unborn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no commits yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde henüz commit yok"
+          }
+        }
+      }
+    },
+    "core.push_moved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed since its commits were listed. Nothing was pushed; look at them again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, commit’leri listelendikten sonra değişti. Hiçbir şey push’lanmadı, listeye yeniden bak."
           }
         }
       }

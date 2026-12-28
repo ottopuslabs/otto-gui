@@ -6,6 +6,7 @@ use std::path::Path;
 use crate::{
     CoreError, RepoHandle,
     ops::{git, git_write},
+    outgoing::default_remote,
     write::argv,
 };
 
@@ -44,12 +45,7 @@ impl RepoHandle {
                 args.push("--force-with-lease");
             }
             let has_upstream = git(dir, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], &[]).is_ok();
-            let remotes = git(dir, &["remote"], &[])?;
-            let remote = match remotes.lines().collect::<Vec<_>>()[..] {
-                [] => return Err(CoreError::coded("no_remote", &[], "This repository has no remote to push to")),
-                [only] => only.to_string(),
-                _ => "origin".to_string(),
-            };
+            let remote = default_remote(dir)?;
             if !has_upstream {
                 args.extend(["-u", &remote, "HEAD"]);
             }
