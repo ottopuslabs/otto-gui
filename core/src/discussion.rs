@@ -318,35 +318,75 @@ pub(crate) fn answer(site: &Site, number: u32, thread: Option<&str>, body: &str)
     site.api("POST", &path, Some(json!({ "body": body.trim() }))).map(drop)
 }
 
-/// Comments on a line of what is on the site, which may be behind or ahead of the branch here. `at` is a line
-/// of the checked-out branch's changes since `base`.
+/// A pull request as it is on the site, beside the checked-out branch's changes since a base: the site may be
+/// behind or ahead of the branch here.
+pub(crate) struct OnSite<'a> {
+    dir: &'a Path,
+    lines: Lines<'a>,
+    here: String,
+    /// The commit the branch here started from, and its files.
+    was: String,
+    files: Vec<FileChange>,
+    /// The last commit on the site.
+    pub head: String,
+    from: String,
+    files_there: Vec<FileChange>,
+}
+
+impl<'a> OnSite<'a> {
+    pub fn read(dir: &'a Path, site: &Site, pr: &PullRequest, base: &str, stop: &StopSignal) -> Result<Self, CoreError> {
+        for branch in [&pr.base, &pr.branch] {
+            fetch(dir, &site.remote, branch, stop)?;
+        }
+        let here = head(dir)?;
+        let head = git(dir, &["rev-parse", &site.tracking(&pr.branch)], &[])?.trim().to_string();
+        let from = git(dir, &["merge-base", &site.tracking(&pr.base), &head], &[])?.trim().to_string();
+        let was = merge_base(dir, base)?;
+        let files = changes_between(dir, &was, &here)?;
+        let files_there = changes_between(dir, &from, &head)?;
+        Ok(Self { dir, lines: Lines::new(dir), here, was, files, head, from, files_there })
+    }
+
+    /// The file on the site and its diff there, when line `n` of `path` here is in it, and where.
+    fn find(&mut self, path: &str, removed: bool, n: u32) -> Result<Option<(FileChange, FileDiff, CommentPlace)>, CoreError> {
+        let Some(file) = self.files_there.iter().find(|f| f.path == path).cloned() else { return Ok(None) };
+        // Many lines have the same text: only the commits tell which one this is there.
+        let n = if removed {
+            let old = |f: &FileChange| f.old_path.clone().unwrap_or_else(|| f.path.clone());
+            let Some(name) = self.files.iter().find(|f| f.path == path).map(old).filter(|name| *name == old(&file)) else { return Ok(None) };
+            self.lines.follow(&self.was, &self.from, &name, n)
+        } else {
+            self.lines.follow(&self.here, &self.head, path, n)
+        };
+        let diff = file_diff_between(self.dir, &self.from, &self.head, &file)?;
+        let place = n.flatten().and_then(|n| review::place_number(&diff, n, removed));
+        Ok(place.map(|p| (file, diff, p)))
+    }
+
+    /// The number a suggestion's line has on the site. None when it isn't in the pull request there.
+    pub fn line_of(&mut self, c: &ReviewComment) -> Result<Option<u32>, CoreError> {
+        // Commits made since the review may have moved it here.
+        let Some(file) = self.files.iter().find(|f| f.path == c.path) else { return Ok(None) };
+        let diff = file_diff_between(self.dir, &self.was, &self.here, file)?;
+        let Some(at) = review::place(&diff, c) else { return Ok(None) };
+        let line = &diff.hunks[at.hunk as usize].lines[at.line as usize];
+        let Some(n) = (if c.removed { line.old_line } else { line.new_line }) else { return Ok(None) };
+        Ok(self.find(&c.path, c.removed, n)?.and_then(|(_, diff, at)| {
+            let line = &diff.hunks[at.hunk as usize].lines[at.line as usize];
+            if c.removed { line.old_line } else { line.new_line }
+        }))
+    }
+}
+
+/// Comments on a line of what is on the site. `at` is a line of the checked-out branch's changes since `base`.
 pub(crate) fn comment(dir: &Path, site: &Site, pr: &PullRequest, base: &str, at: &ThreadLine, body: &str) -> Result<(), CoreError> {
     if body.trim().is_empty() {
         return Err(CoreError::coded("reply_empty", &[], "Write something first"));
     }
-    for branch in [&pr.base, &pr.branch] {
-        fetch(dir, &site.remote, branch, &StopSignal::new())?;
-    }
-    let here = head(dir)?;
-    let head = git(dir, &["rev-parse", &site.tracking(&pr.branch)], &[])?.trim().to_string();
-    let from = git(dir, &["merge-base", &site.tracking(&pr.base), &head], &[])?.trim().to_string();
+    let mut there = OnSite::read(dir, site, pr, base, &StopSignal::new())?;
     let gone = || CoreError::coded("line_not_in_pr", &[], "This line isn't in the pull request on the site. If you changed it since, push first.");
-    let file = changes_between(dir, &from, &head)?.into_iter().find(|f| f.path == at.path).ok_or_else(gone)?;
-    let diff = file_diff_between(dir, &from, &head, &file)?;
-    // Many lines have the same text: only the commits tell which one this is there.
-    let n = at.line.ok_or_else(gone)?;
-    let n = if at.removed {
-        let was = merge_base(dir, base)?;
-        let old = |f: &FileChange| f.old_path.clone().unwrap_or_else(|| f.path.clone());
-        let name = changes_between(dir, &was, &here)?.iter().find(|f| f.path == at.path).map(old).ok_or_else(gone)?;
-        if name != old(&file) {
-            return Err(gone());
-        }
-        Lines::new(dir).follow(&was, &from, &name, n)
-    } else {
-        Lines::new(dir).follow(&here, &head, &at.path, n)
-    };
-    let place = n.flatten().and_then(|n| review::place_number(&diff, n, at.removed)).ok_or_else(gone)?;
+    let (file, diff, place) = there.find(&at.path, at.removed, at.line.ok_or_else(gone)?)?.ok_or_else(gone)?;
+    let head = &there.head;
     let line = &diff.hunks[place.hunk as usize].lines[place.line as usize];
     // The branch here may have moved on since the line was shown.
     if at.code.as_ref().is_some_and(|c| *c != line.text) {

@@ -206,12 +206,15 @@ impl Site {
             Forge::GitLab => (&v["iid"], &v["web_url"], &v["target_branch"]),
             _ => (&v["number"], &v["html_url"], &v["base"]["ref"]),
         };
+        let author = if self.forge == Forge::GitLab { &v["author"]["username"] } else { &v["user"]["login"] };
         Some(PullRequest {
             number: number.as_u64()? as u32,
             url: url.as_str()?.into(),
             base: base.as_str()?.into(),
             branch: branch.into(),
             head: head.into(),
+            title: v["title"].as_str().unwrap_or("").into(),
+            author: author.as_str().unwrap_or("").into(),
         })
     }
 

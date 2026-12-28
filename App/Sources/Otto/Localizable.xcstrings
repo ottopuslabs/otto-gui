@@ -1,6 +1,166 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Message (optional)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj (isteğe bağlı)"
+          }
+        }
+      }
+    },
+    "Review Changes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklikleri İncele"
+          }
+        }
+      }
+    },
+    "See what this pull request changes, comment on lines, or have an agent review it": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu pull request’in neyi değiştirdiğini gör, satırlara yorum yaz ya da bir agent’a incelet"
+          }
+        }
+      }
+    },
+    "Post Review…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İnceleme Gönder…"
+          }
+        }
+      }
+    },
+    "Post Review": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönder"
+          }
+        }
+      }
+    },
+    "Review posted": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İnceleme gönderildi"
+          }
+        }
+      }
+    },
+    "Review pull request #%@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request #%@ incelemesi"
+          }
+        }
+      }
+    },
+    "Post the suggestions you kept to pull request #%@. Nothing is pushed.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sakladığın önerileri pull request #%@ üzerine yaz. Hiçbir şey push’lanmaz."
+          }
+        }
+      }
+    },
+    "Write a message on the pull request and post the suggestions you kept. Nothing is pushed.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’e mesaj yaz ve sakladığın önerileri gönder. Hiçbir şey push’lanmaz."
+          }
+        }
+      }
+    },
+    "Everything comes from your account; the suggestions are headed “Otto Agent”. Nothing is pushed.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepsi senin hesabından gider; önerilerin başında “Otto Agent” yazar. Hiçbir şey push’lanmaz."
+          }
+        }
+      }
+    },
+    "Everything comes from your account, in your name only. Nothing is pushed.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepsi senin hesabından, yalnızca senin adınla gider. Hiçbir şey push’lanmaz."
+          }
+        }
+      }
+    },
+    "Stopped. Some suggestions may be on the pull request already.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durduruldu. Bazı öneriler pull request’e yazılmış olabilir."
+          }
+        }
+      }
+    },
+    "%lld newer commits are not here yet. Pull to review them too.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld newer commit is not here yet. Pull to review it too."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld newer commits are not here yet. Pull to review them too."
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld yeni commit henüz burada değil. Onu da incelemek için pull yap."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld yeni commit henüz burada değil. Onları da incelemek için pull yap."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "  %@": {
       "shouldTranslate": false
     },
@@ -2138,12 +2298,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you open a pull request.": {
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you post them to a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca pull request açtığında Mac’inden çıkar."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca sen bir pull request’e gönderdiğinde Mac’inden çıkar."
           }
         }
       }
@@ -9843,12 +10003,12 @@
         }
       }
     },
-    "Keep every suggestion, or open a pull request": {
+    "Keep every suggestion, or post them": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önerilerin hepsini sakla ya da pull request aç"
+            "value": "Önerilerin hepsini sakla ya da gönder"
           }
         }
       }

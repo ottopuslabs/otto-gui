@@ -295,6 +295,10 @@ final class RepoModel {
     /// The thread the reader went to from the window with all of them.
     var revealedThread: String?
     var openingPullRequest = false
+    /// The changes of the open pull request are being fetched to be shown.
+    var fetchingPullRequest = false
+    /// The open pull request a review is being written for, in a sheet.
+    var postingReview: PullRequest?
     /// The page with every branch's place among the environments is shown instead of the history.
     var showingPlaces = false { didSet { if showingPlaces != oldValue { ActivityLog.shared.add(showingPlaces ? "environments page" : "environments page closed") } } }
     /// The test pool being rebuilt; shown on that page.
@@ -397,7 +401,7 @@ final class RepoModel {
         summaries = [:]
         (reviews, revealed, openingPullRequest, showingPlaces) = ([:], nil, false, false)
         (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
-        (discussionRead, revealedThread) = (nil, nil)
+        (discussionRead, revealedThread, fetchingPullRequest, postingReview) = (nil, nil, false, nil)
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (viewed, searchesAll, searchProblem, reach, logged) = (nil, false, nil, 0, nil)
         switching = nil
@@ -1124,6 +1128,10 @@ struct RepoView: View {
         }
         .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
         .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.postingReview != nil }, set: { if !$0 { model.postingReview = nil } })) {
+            if let pr = model.postingReview { PostReviewSheet(model: model, pullRequest: pr) }
+        }
+        .task(id: [model.path, model.branch]) { if !model.branch.isEmpty { model.loadDiscussion() } } // for PullRequestStrip
         .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
         .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
         .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }
@@ -1291,6 +1299,7 @@ private struct Workspace: View {
 
     @ViewBuilder private var banner: some View {
         if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
+        PullRequestStrip(model: model)
     }
 }
 
