@@ -65,7 +65,14 @@ struct DetailPane: View {
                             CheckpointHeader(model: model, checkpoint: checkpoint, wide: wide)
                                 .layoutPriority(wide ? 0 : 1) // stacked, a summary gets what the files can spare
                         } else if case let .branch(base) = model.history {
-                            BranchHeader(model: model, base: base)
+                            if wide { // no taller than the files beside it
+                                ViewThatFits(in: .vertical) {
+                                    BranchHeader(model: model, base: base)
+                                    ScrollView { BranchHeader(model: model, base: base) }
+                                }
+                            } else {
+                                BranchHeader(model: model, base: base)
+                            }
                         } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                         Divider()
                         List(model.listedCommitFiles, id: \.self,

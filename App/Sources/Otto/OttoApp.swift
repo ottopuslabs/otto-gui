@@ -1062,6 +1062,31 @@ struct RepoView: View {
     }
 
     var body: some View {
+        window
+        .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
+        .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.postingReview != nil }, set: { if !$0 { model.postingReview = nil } })) {
+            if let pr = model.postingReview { PostReviewSheet(model: model, pullRequest: pr) }
+        }
+        .task(id: [model.path, model.branch]) { if !model.branch.isEmpty { model.loadDiscussion() } } // for PullRequestStrip
+        .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
+        .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
+        .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
+            model.afterWorktrees?()
+            model.afterWorktrees = nil
+        }) { WorktreesSheet(model: model, picked: model.managingWorktrees ?? []) }
+        .modifier(DeleteBranchDialog(model: model))
+        .modifier(ElsewhereDialog(model: model))
+        .focusedSceneValue(\.repoModel, model)
+        .onDisappear { // the window was closed: nobody can finish a pool that is being built in it
+            model.rebuild?.discard()
+            model.rebuild = nil
+        }
+    }
+
+    /// The panes and the first half of what the window can open. Apart from `body`: in one chain the compiler gives up.
+    private var window: some View {
         panes
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(model: model, fullScreen: $fullScreen) }
@@ -1115,26 +1140,6 @@ struct RepoView: View {
         }
         .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
-        }
-        .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
-        .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
-        .sheet(isPresented: Binding(get: { model.postingReview != nil }, set: { if !$0 { model.postingReview = nil } })) {
-            if let pr = model.postingReview { PostReviewSheet(model: model, pullRequest: pr) }
-        }
-        .task(id: [model.path, model.branch]) { if !model.branch.isEmpty { model.loadDiscussion() } } // for PullRequestStrip
-        .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
-        .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
-        .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
-        .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
-            model.afterWorktrees?()
-            model.afterWorktrees = nil
-        }) { WorktreesSheet(model: model, picked: model.managingWorktrees ?? []) }
-        .modifier(DeleteBranchDialog(model: model))
-        .modifier(ElsewhereDialog(model: model))
-        .focusedSceneValue(\.repoModel, model)
-        .onDisappear { // the window was closed: nobody can finish a pool that is being built in it
-            model.rebuild?.discard()
-            model.rebuild = nil
         }
     }
 
