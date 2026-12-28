@@ -29,7 +29,8 @@ pub fn fresh_repo(name: &str) -> PathBuf {
     fs::create_dir_all(&tmp).unwrap();
     git(&tmp, &["init", "-q", "-b", "main"]);
     // Otto commits here itself, and a machine may have no identity (CI).
-    for kv in [["user.name", "t"], ["user.email", "t@t"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]] {
+    // Newer gits tidy up in the background after a commit, and would write into the folder while a test deletes it.
+    for kv in [["user.name", "t"], ["user.email", "t@t"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"], ["maintenance.auto", "false"]] {
         git(&tmp, &["config", kv[0], kv[1]]);
     }
     tmp
