@@ -11,6 +11,37 @@ extension RepoModel {
         return discussion
     }
 
+    /// The checked-out branch's open pull request, whatever the window shows. nil until it was read.
+    var openPullRequest: PullRequest? {
+        guard let pr = discussion?.pullRequest, pr.branch == branch else { return nil }
+        return pr
+    }
+
+    /// Commits the branch's remote has and the branch here doesn't, as of the last fetch.
+    var newerCommits: Int { branches.first { $0.isHead && !$0.remote }.map { Int($0.behind) } ?? 0 }
+
+    /// Shows what the open pull request changes, compared with the branch it goes to; `comments` opens what was written there too.
+    func showPullRequest(comments: Bool = false) {
+        guard let repo, let pr = openPullRequest, !fetchingPullRequest else { return }
+        fetchingPullRequest = true
+        Task.detached {
+            let result = Result { try repo.pullRequestBase(pr: pr) }
+            await MainActor.run {
+                guard self.isOpen(repo) else { return }
+                self.fetchingPullRequest = false
+                guard self.openPullRequest?.number == pr.number else { return } // another branch meanwhile
+                switch result {
+                case let .success(base):
+                    self.showingPlaces = false
+                    self.history = .branch(base: base)
+                    if comments { (self.revealedThread, self.showingDiscussion) = (nil, true) }
+                    self.refresh() // the fetch may have brought commits
+                case let .failure(e): self.alert = e.message
+                }
+            }
+        }
+    }
+
     /// Open threads about a file. Resolved ones are in the window with all of them.
     func threads(for path: String) -> [PullRequestThread] {
         shownDiscussion?.threads.filter { $0.at?.path == path && !$0.resolved } ?? []
@@ -46,27 +77,85 @@ extension RepoModel {
     }
 }
 
-/// In the header above the branch's files: its pull request, and the way to all that was written there.
+/// Above the files, while the checked-out branch has an open pull request: what it is, and the way to review it.
+struct PullRequestStrip: View {
+    let model: RepoModel
+
+    /// Not where its changes are shown already, nor over the history of another branch.
+    static func shows(_ model: RepoModel) -> Bool {
+        if case .branch = model.history { return false }
+        guard model.openPullRequest != nil, model.operation == nil else { return false }
+        return model.viewed == nil || model.branches.contains { $0.isHead && ViewedRef($0) == model.viewed }
+    }
+
+    var body: some View {
+        if Self.shows(model), let pr = model.openPullRequest {
+            let count = model.discussion?.threads.reduce(0) { $0 + $1.notes.count } ?? 0
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.triangle.pull").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text("Pull request #\(String(pr.number))").fontWeight(.medium).fixedSize()
+                Text(verbatim: pr.about).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(pr.about)
+                Spacer(minLength: 8)
+                if model.fetchingPullRequest { ProgressView() }
+                if count > 0 {
+                    Button("\(count) comments") { model.showPullRequest(comments: true) }.fixedSize()
+                        .help("Read and answer the comments on pull request #\(String(pr.number))")
+                }
+                Button("Review Changes") { model.showPullRequest() }.fixedSize()
+                    .help("See what this pull request changes, comment on lines, or have an agent review it")
+            }
+            .disabled(model.fetchingPullRequest)
+            .controlSize(.small)
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .glassPanel()
+            .padding(.bottom, 8)
+        }
+    }
+}
+
+extension PullRequest {
+    /// Its title and who opened it, as far as the site told.
+    var about: String { [title, author].filter { !$0.isEmpty }.joined(separator: " · ") }
+}
+
+/// In the header above the branch's files: its pull request, the way to all that was written there, and to a review.
 struct DiscussionRow: View {
     let model: RepoModel
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let discussion = model.shownDiscussion {
-                let count = discussion.threads.reduce(0) { $0 + $1.notes.count }
-                Button { (model.revealedThread, model.showingDiscussion) = (nil, true) } label: {
-                    Label("\(count) comments", systemImage: "bubble.left.and.bubble.right")
+        VStack(alignment: .leading, spacing: 8) {
+            if let pr = model.shownDiscussion?.pullRequest {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pull request #\(String(pr.number))").fontWeight(.medium)
+                    if !pr.about.isEmpty { Text(verbatim: pr.about).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled).help(pr.about) }
                 }
-                .help("Read and answer the comments on pull request #\(String(discussion.pullRequest.number))")
+                .font(.callout)
+                if model.newerCommits > 0 {
+                    Label("\(model.newerCommits) newer commits are not here yet. Pull to review them too.", systemImage: "arrow.down.circle")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            if model.discussing {
-                ProgressView().help("Reading the comments…")
-            } else if model.shownDiscussion != nil || model.discussionProblem != nil {
-                Button("Read Comments Again", systemImage: "arrow.clockwise") { model.loadDiscussion() }
-                    .labelStyle(.iconOnly).help("Read the comments again")
-            }
-            if let problem = model.discussionProblem {
-                Label("Comments not read", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary).help(problem)
+            HStack(spacing: 6) {
+                if let discussion = model.shownDiscussion {
+                    let count = discussion.threads.reduce(0) { $0 + $1.notes.count }
+                    Button { (model.revealedThread, model.showingDiscussion) = (nil, true) } label: {
+                        Label("\(count) comments", systemImage: "bubble.left.and.bubble.right")
+                    }
+                    .help("Read and answer the comments on pull request #\(String(discussion.pullRequest.number))")
+                    Button("Post Review…") { model.postingReview = discussion.pullRequest }
+                        .help("Write a message on the pull request and post the suggestions you kept. Nothing is pushed.")
+                }
+                if model.discussing {
+                    ProgressView().help("Reading the comments…")
+                } else if model.shownDiscussion != nil || model.discussionProblem != nil {
+                    Button("Read Comments Again", systemImage: "arrow.clockwise") { model.loadDiscussion() }
+                        .labelStyle(.iconOnly).help("Read the comments again")
+                }
+                if let problem = model.discussionProblem {
+                    Label("Comments not read", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary).help(problem)
+                }
             }
         }
         .controlSize(.small)
@@ -320,6 +409,108 @@ struct ReplySheet: View {
                 case .success:
                     model.loadDiscussion()
                     dismiss()
+                case let .failure(e): problem = e.message
+                }
+            }
+        }
+    }
+}
+
+/// Posts a review to a pull request that is already open: a message, and the suggestions the user kept. Nothing is pushed.
+struct PostReviewSheet: View {
+    let model: RepoModel
+    let pullRequest: PullRequest
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("signAsOttoAgent") private var signed = true
+    @State private var text = ""
+    /// Kept suggestions, the agent they are from and what it reviewed, as they were when the sheet opened.
+    @State private var kept: [ReviewItem] = []
+    @State private var agent = ""
+    @State private var source = HistorySelection.uncommitted
+    @State private var stop: StopSignal?
+    @State private var stopping = false
+    @State private var problem: String?
+    /// It is posted, but not all of it where it was meant to be.
+    @State private var result: String?
+
+    private var empty: Bool { kept.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Review pull request #\(String(pullRequest.number))").font(.headline)
+                if !pullRequest.about.isEmpty { Text(verbatim: pullRequest.about).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            if let result {
+                Label(result, systemImage: "checkmark.circle").fixedSize(horizontal: false, vertical: true)
+            } else {
+                form
+            }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle").lineLimit(4).textSelection(.enabled) }
+            HStack {
+                if stop != nil {
+                    ProgressView().controlSize(.small)
+                    Text(stopping ? "Stopping…" : "Working…").foregroundStyle(.secondary)
+                }
+                Spacer()
+                if result != nil {
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Cancel") {
+                        guard let stop else { return dismiss() }
+                        stopping = true
+                        stop.stop()
+                    }
+                    .keyboardShortcut(.cancelAction).disabled(stopping)
+                    Button("Post Review") { send() }
+                        .buttonStyle(.ottoProminent)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(stop != nil || empty)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
+        .interactiveDismissDisabled(stop != nil)
+        .onAppear {
+            source = model.history
+            let review = model.reviews[source]
+            (kept, agent) = (review?.items.filter { $0.state == .kept } ?? [], review?.agent ?? "")
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        Text(kept.isEmpty ? "Message" : "Message (optional)")
+        TextEditor(text: $text).font(.body).frame(minHeight: 110).disabled(stop != nil).accessibilityLabel("Message")
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)) }
+        Text(kept.isEmpty ? String(localized: "No suggestions are posted: you kept none.")
+                          : String(localized: "\(kept.count) kept suggestions are posted as comments."))
+        if !kept.isEmpty { Toggle("Sign as Otto Agent", isOn: $signed).disabled(stop != nil) }
+        Text(!kept.isEmpty && signed ? "Everything comes from your account; the suggestions are headed “Otto Agent”. Nothing is pushed."
+                                     : "Everything comes from your account, in your name only. Nothing is pushed.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func send() {
+        guard let repo = model.repo, let base = source.id else { return }
+        let stop = StopSignal()
+        (self.stop, stopping, problem) = (stop, false, nil)
+        let (pr, comments, message, agent, signed) = (pullRequest, kept.map(\.comment), text, agent, signed)
+        Task.detached {
+            let answer = Result { try repo.reviewPullRequest(pr: pr, base: base, comments: comments, message: message, agent: agent, asAgent: signed, stop: stop) }
+            await MainActor.run {
+                (self.stop, stopping) = (nil, false)
+                switch answer {
+                case let .success(inText):
+                    model.posted(kept.map(\.id), in: source)
+                    model.loadDiscussion()
+                    if inText > 0 {
+                        result = String(localized: "\(Int(inText)) of them are in the review's text: their line is not part of the pull request.")
+                    } else {
+                        model.announce(String(localized: "Review posted"))
+                        dismiss()
+                    }
+                case .failure where stop.stopped(): problem = String(localized: "Stopped. Some suggestions may be on the pull request already.")
                 case let .failure(e): problem = e.message
                 }
             }

@@ -205,17 +205,43 @@ import Testing
         model.installedAgents = [agent(folder, "exit 1")]
         model.open(a.path, remember: false)
         #expect(await base.until { model.branch == "work" })
-        let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "")
+        let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "", title: "Better b", author: "ada")
         let threads = [thread("1", path: "b.txt", line: 1), thread("2", path: "b.txt", line: 1, resolved: true), thread("3", path: nil), thread("4", path: "gone.txt")]
         model.discussion = Discussion(pullRequest: pr, threads: threads, cut: false)
         #expect(model.threads(for: "b.txt").isEmpty, "not among uncommitted changes")
+        #expect(PullRequestStrip.shows(model) && model.openPullRequest?.about == "Better b · ada")
         model.history = .branch(base: "main")
         #expect(await base.until { !model.commitFiles.isEmpty })
         #expect(model.threads(for: "b.txt").map(\.id) == ["1"])
+        #expect(!PullRequestStrip.shows(model), "its changes are shown already")
         #expect(model.reveal(threads[0]) && model.revealedThread == "1" && model.commitFile?.path == "b.txt")
         #expect(!model.reveal(threads[3]))
         model.open(folder.repo("other", file: "x.txt").path, remember: false)
         #expect(model.discussion == nil)
+    }
+
+    @Test func anOpenPullRequestIsComparedWithItsOwnBase() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        let remote = folder.url.appending(path: "remote.git").path
+        a.git("init", "-q", "--bare", remote)
+        a.git("remote", "add", "origin", remote)
+        a.git("switch", "-q", "-c", "next")
+        a.commit("two.txt")
+        a.git("switch", "-q", "-c", "work")
+        a.commit("three.txt")
+        a.git("push", "-q", "origin", "main", "next", "work")
+        let model = RepoModel()
+        model.installedAgents = [agent(folder, "exit 1")]
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.branch == "work" })
+        #expect(!PullRequestStrip.shows(model))
+        let pr = PullRequest(number: 1, url: "", base: "next", branch: "work", head: "", title: "", author: "")
+        model.discussion = Discussion(pullRequest: pr, threads: [], cut: false)
+        model.showBranchChanges()
+        #expect(await base.until { model.history == .branch(base: "origin/next") && !model.commitFiles.isEmpty })
+        #expect(model.commitFiles.map(\.path) == ["three.txt"])
+        #expect(!model.fetchingPullRequest && model.alert == nil)
     }
 
     @Test func aThreadsCardIsUnderItsLine() {

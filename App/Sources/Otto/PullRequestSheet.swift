@@ -360,6 +360,7 @@ struct PullRequestSheet: View {
                 switch closed {
                 case .success:
                     end = .closed(pr)
+                    model.loadDiscussion()
                     if case let .failure(e) = deleted { problem = e.message }
                 case let .failure(e): problem = e.message
                 }
@@ -467,6 +468,7 @@ struct PullRequestSheet: View {
                 switch result {
                 case let .success(.open(pr)):
                     opened = pr
+                    model.loadDiscussion()
                     switch posted {
                     case let .success(inText):
                         if inText > 0 { problem = String(localized: "\(Int(inText)) of them are in the review's text: their line is not part of the pull request.") }

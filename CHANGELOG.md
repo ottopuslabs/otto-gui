@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- Review a pull request that is already open, whoever opened it: check its branch out and Otto shows the pull request above your files, with its title, author and number of comments. Review Changes compares it with the branch it goes to; there, comment on lines, answer, or have an agent review it. Post Review… sends your message and the suggestions you kept straight to the pull request, on GitHub and GitLab. Nothing is pushed, and Otto says when the pull request has commits you don't have yet ([#114](https://github.com/ottopuslabs/otto-gui/issues/114))
+
 ## 0.7.0
 
 ### New

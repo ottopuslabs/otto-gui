@@ -138,9 +138,10 @@ extension RepoModel {
         revealed = items[next].id
     }
 
-    /// Shows what the checked-out branch changed since it left the default one.
+    /// Shows what the checked-out branch changed since it left the one its pull request goes to, or the default one.
     func showBranchChanges() {
         guard let repo else { return }
+        if openPullRequest != nil { return showPullRequest() }
         Task.detached {
             let base = try? repo.defaultBase()
             await MainActor.run {
@@ -271,13 +272,13 @@ struct ReviewBar: View {
                         Button("Keep All") { model.keepAll() }.fixedSize()
                             .disabled(!review.items.contains { $0.state == .open })
                             .help("Keep every suggestion for the pull request")
-                        Button("Open Pull Request…") { model.openingPullRequest = true }.fixedSize().disabled(model.operation != nil)
+                        submit.fixedSize()
                     } else {
                         Menu("More", systemImage: "ellipsis") {
                             Button("Keep All") { model.keepAll() }.disabled(!review.items.contains { $0.state == .open })
-                            Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
+                            submit
                         }
-                        .labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize().help("Keep every suggestion, or open a pull request")
+                        .labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize().help("Keep every suggestion, or post them")
                     }
                 }
                 Button("Review Again", systemImage: "arrow.clockwise") { model.review() }
@@ -286,6 +287,16 @@ struct ReviewBar: View {
                 Button("Close Review", systemImage: "xmark") { model.closeReview() }
                     .labelStyle(.iconOnly).help("Close the review and drop its suggestions")
             }
+        }
+    }
+
+    /// Where the kept suggestions go: to the pull request that is open, else to a new one.
+    @ViewBuilder private var submit: some View {
+        if let pr = model.shownDiscussion?.pullRequest {
+            Button("Post Review…") { model.postingReview = pr }
+                .help("Post the suggestions you kept to pull request #\(String(pr.number)). Nothing is pushed.")
+        } else {
+            Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
         }
     }
 
