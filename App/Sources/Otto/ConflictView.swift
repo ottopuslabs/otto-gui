@@ -141,12 +141,10 @@ struct ConflictView: View {
         }
     }
 
-    /// The AI's answers, if they are for the conflicts shown. Compared by the two sides only: git names them
-    /// differently in a conflict that was resolved and brought back.
-    private var proposals: [Proposal]? {
-        guard let p = model.proposals[path], p.answers.count == regions.count,
-              p.regions.elementsEqual(regions, by: { $0.ours == $1.ours && $0.theirs == $1.theirs }) else { return nil }
-        return p.answers
+    /// The AI's answers, if they are for the conflicts shown.
+    private var proposals: (answers: [Proposal], id: UUID)? {
+        guard let p = model.proposals[path], p.answers.count == regions.count, document?.fits(p.regions) == true else { return nil }
+        return (p.answers, p.id)
     }
 
     /// Reads the file, or goes on with the result begun earlier when the file is still the same.

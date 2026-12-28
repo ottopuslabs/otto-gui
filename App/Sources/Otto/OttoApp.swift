@@ -262,8 +262,8 @@ final class RepoModel {
     /// `git config otto.ai` for this repository.
     var aiEnabled = true
     /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
-    /// for: a rebase can stop on the same file again.
-    var proposals: [String: (regions: [ConflictRegion], answers: [Proposal])] = [:]
+    /// for: a rebase can stop on the same file again. Each answer has an id: an agent may give the same one twice.
+    var proposals: [String: (regions: [ConflictRegion], answers: [Proposal], id: UUID)] = [:]
     /// Results being edited, per conflicted file.
     var merges: [String: MergeDocument] = [:]
     /// The conflicted file the merge page shows; nil while the window has its normal layout.
@@ -926,7 +926,9 @@ final class RepoModel {
     func propose(_ paths: [String], with agent: AgentKind) {
         guard let repo else { return }
         let todo = paths.filter { !proposing.contains($0) }
+        guard !todo.isEmpty else { return }
         proposing.formUnion(todo)
+        ActivityLog.shared.add("AI asked about conflicts, files: \(todo.count)")
         Task.detached {
             await withTaskGroup(of: Void.self) { group in
                 for (i, path) in todo.enumerated() {
@@ -937,14 +939,39 @@ final class RepoModel {
                             guard self.isOpen(repo) else { return }
                             self.proposing.remove(path)
                             switch result {
-                            case let .success(p): self.proposals[path] = p
-                            case let .failure(e): self.alert = "\(path): \(e.message)"
+                            case let .success((regions, answers)):
+                                ActivityLog.shared.add("AI proposals arrived")
+                                if let why = self.unseen(regions, in: path) { self.alert = why }
+                                self.proposals[path] = (regions, answers, UUID())
+                            case let .failure(e):
+                                ActivityLog.shared.add("AI proposals failed: \(e.kind)")
+                                self.alert = "\(path): \(e.message)"
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    /// Asks for every conflicted file that has conflicts left and no proposals yet, and goes to the merge page:
+    /// the proposals are written into the results there, and nothing of them shows anywhere else.
+    func proposeAll(with agent: AgentKind) {
+        propose(unresolved.filter { proposals[$0] == nil && merges[$0]?.state.left != 0 }, with: agent)
+        if merging == nil { merging = unresolved.first }
+    }
+
+    /// Why proposals for `regions` change nothing in the result begun for `path`, or nil when they do.
+    private func unseen(_ regions: [ConflictRegion], in path: String) -> String? {
+        guard let begun = merges[path] else { return nil }
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        if !begun.fits(regions) {
+            return String(localized: "\(name) changed on disk since it was opened here, so the AI's proposals don't fit what is shown. Choose Reload from Disk in the menu above the file to see them.")
+        }
+        if begun.state.left == 0 {
+            return String(localized: "Every conflict in \(name) already has a result, so the AI's proposals were not written into it. Use AI Proposal above a conflict takes one that differs.")
+        }
+        return nil
     }
 
     /// Has `agent` (the preferred one if nil) write a message for what is staged, into this

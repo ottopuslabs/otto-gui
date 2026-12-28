@@ -3401,6 +3401,26 @@
         }
       }
     },
+    "%@ changed on disk since it was opened here, so the AI's proposals don't fit what is shown. Choose Reload from Disk in the menu above the file to see them.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ burada açıldıktan sonra diskte değişti, bu yüzden AI’ın önerileri ekrandakine uymuyor. Görmek için dosyanın üstündeki menüden Diskten Yeniden Yükle’yi seç."
+          }
+        }
+      }
+    },
+    "Every conflict in %@ already has a result, so the AI's proposals were not written into it. Use AI Proposal above a conflict takes one that differs.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosyasındaki her conflict’in zaten bir sonucu var, bu yüzden AI’ın önerileri yazılmadı. Farklı bir öneri varsa conflict’in üstündeki AI Önerisini Kullan ile alabilirsin."
+          }
+        }
+      }
+    },
     "Everything committed since it left the branch below.": {
       "localizations": {
         "tr": {

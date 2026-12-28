@@ -7,7 +7,7 @@ import SwiftUI
 struct MergeEditor: NSViewRepresentable {
     let document: MergeDocument
     let labels: (ours: String, theirs: String)
-    let proposals: [Proposal]?
+    let proposals: (answers: [Proposal], id: UUID)?
     let showBase: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(document) }
@@ -71,8 +71,8 @@ struct MergeEditor: NSViewRepresentable {
 
         deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
-        func update(labels: (ours: String, theirs: String), proposals: [Proposal]?, showBase: Bool) {
-            self.proposals = proposals
+        func update(labels: (ours: String, theirs: String), proposals: (answers: [Proposal], id: UUID)?, showBase: Bool) {
+            self.proposals = proposals?.answers
             let toggled = base.map { showBase != ($0.superview != nil) } ?? false
             if let base, toggled {
                 if showBase { top.insertArrangedSubview(base, at: 1) } else { base.removeFromSuperview() }

@@ -112,11 +112,14 @@ import Testing
     @Test func proposalsFillOpenConflictsOnce() {
         let (d, _) = Self.editor()
         let p = [Proposal(resolution: "ai\n", explanation: "", confidence: .high, error: nil), Proposal(resolution: nil, explanation: "", confidence: .low, error: "no")]
-        step(d) { d.fill(p) }
+        let id = UUID()
+        step(d) { d.fill((p, id)) }
         #expect(d.text == "a\nai\nb\n\nc" && d.state.open == [false, true])
         step(d) { d.reopen(0) }
-        d.fill(p)
+        d.fill((p, id))
         #expect(d.state.left == 2)
+        step(d) { d.fill((p, UUID())) } // asked again, and the answer is the same
+        #expect(d.text == "a\nai\nb\n\nc" && d.state.open == [false, true])
     }
 
     /// In a window with SwiftUI around it, where each change draws the panes again.
