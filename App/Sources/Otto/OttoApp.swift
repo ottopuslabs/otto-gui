@@ -656,7 +656,9 @@ final class RepoModel {
             await MainActor.run {
                 switch result {
                 case let .success(found): success(found)
-                case let .failure(error): self.alert = error.message
+                case let .failure(error):
+                    ActivityLog.shared.add("sync failed: \(error.kind)")
+                    self.alert = error.message
                 }
                 self.busy = nil
                 self.refresh()

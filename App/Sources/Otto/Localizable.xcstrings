@@ -4034,12 +4034,12 @@
         }
       }
     },
-    "Merge brings %@ into %@. Rebase puts the commits of %@ on top of %@.": {
+    "Merge brings %@ into %@.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merge, %1$@ branch’ini %2$@ içine alır. Rebase, %3$@ commit’lerini %4$@ üzerine taşır."
+            "value": "Merge, %1$@ branch’ini %2$@ içine alır."
           }
         }
       }
@@ -5160,6 +5160,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ branch’ini %@ üzerine rebase’le"
+          }
+        }
+      }
+    },
+    "Rebase puts the commits of %@ on top of %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase, %1$@ commit’lerini %2$@ üzerine taşır."
           }
         }
       }

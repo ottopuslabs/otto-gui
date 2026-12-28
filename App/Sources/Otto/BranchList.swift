@@ -221,7 +221,8 @@ struct BranchList: View {
 
     private var dropMessage: String {
         guard let drop else { return "" }
-        return String(localized: "Merge brings \(drop.source) into \(drop.target). Rebase puts the commits of \(drop.target) on top of \(drop.source).")
+        return String(localized: "Merge brings \(drop.source) into \(drop.target).")
+            + "\n" + String(localized: "Rebase puts the commits of \(drop.target) on top of \(drop.source).")
             + "\n\n" + undoMessage(drop.target)
     }
 
