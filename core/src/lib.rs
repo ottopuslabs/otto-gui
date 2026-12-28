@@ -22,6 +22,7 @@ mod pool;
 mod presence;
 mod process;
 mod pull_request;
+mod release_notes;
 mod repo;
 mod review;
 mod rewrite;
@@ -54,6 +55,7 @@ pub use pool::{PoolAdvice, PoolChoice, PoolItem, PoolItemKind, PoolPlan, PoolRea
 pub use presence::{BranchPlaces, EnvironmentCell, EnvironmentColumn, PlacedBranch, Presence, PresenceReason};
 pub use process::StopSignal;
 pub use pull_request::{PullRequest, PullRequestDraft, PullRequestOutcome, PullRequestPlace, PullRequestSetup};
+pub use release_notes::{NoteCommit, ReleaseNote, ReleaseNotes};
 pub use review::{CommentPlace, Review, ReviewComment, ReviewTarget, Severity, place_comments};
 pub use split::{SplitCommit, SplitOutcome, SplitPiece, SplitPlan, SplitProblem};
 pub use staging::HunkAction;

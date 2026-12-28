@@ -53,7 +53,7 @@ fn matches(pattern: &str, text: &str) -> bool {
 }
 
 /// "v2.5.0-rc.1" and the like: a release that isn't one yet.
-fn is_prerelease(tag: &str) -> bool {
+pub(crate) fn is_prerelease(tag: &str) -> bool {
     const WORDS: [&str; 9] = ["rc", "alpha", "beta", "pre", "preview", "dev", "snapshot", "nightly", "canary"];
     let words = tag.split(|c: char| !c.is_ascii_alphabetic()).map(str::to_ascii_lowercase);
     words.into_iter().any(|w| WORDS.contains(&w.as_str()))
@@ -68,7 +68,7 @@ pub(crate) fn is_release(pattern: &str, tag: &str) -> bool {
 }
 
 /// The start of a release tag and its version: "web/v" and "2.4.6-rc.1".
-fn version(tag: &str) -> Option<(&str, &str)> {
+pub(crate) fn version(tag: &str) -> Option<(&str, &str)> {
     let at = tag.char_indices().map(|(i, _)| i).find(|&i| {
         let numbers: Vec<&str> = tag[i..].split(['-', '+']).next().unwrap_or_default().split('.').collect();
         numbers.len() >= 2 && numbers.iter().all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
