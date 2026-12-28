@@ -85,10 +85,15 @@ fn a_long_history_is_narrowed_by_words_files_and_dates() {
     let (tmp, repo) = long("ask-long", 900, message, |i| if i == 5 { "src/login/form.txt".into() } else { "a.txt".into() });
     let first = r#"{"answer":"","matches":[{"commit":1,"reason":"r"},{"commit":2,"reason":"r"}]}"#;
     let a = ask(&repo, LogScope::Current, agent(&tmp, "ask-long", r#"{"words":["oturum","login"],"since":"","until":""}"#, first)).unwrap();
-    assert_eq!((a.read, a.of), (150, 900), "a few that fit no word come along");
+    assert_eq!((a.read, a.of), (900, 900), "there is room in one request for those that fit no word");
     assert_eq!(found(&a), [("Oturum açma yenilendi", "r"), ("work 5.", "r")], "a word in the message, then one in a path");
     let requests = sent(&tmp);
     assert!(requests.len() == 2 && requests.iter().any(|r| r.contains("The newest subjects") && r.contains("work 899.")));
+
+    // A phrase finds the commit that has one of its words.
+    let a = ask(&repo, LogScope::Current, agent(&tmp, "ask-long", r#"{"words":["oturum-kapatma"],"since":"","until":""}"#, first)).unwrap();
+    assert_eq!(found(&a)[0].0, "Oturum açma yenilendi");
+    sent(&tmp);
 
     // 2020-01-11 to 2020-01-20, with a day more on both sides.
     let a = ask(&repo, LogScope::Current, agent(&tmp, "ask-long", r#"{"words":[],"since":"2020-01-11","until":"2020-01-20"}"#, first)).unwrap();
@@ -110,6 +115,10 @@ fn what_several_pages_find_is_weighed_once_more() {
     assert_eq!(requests.len(), 6, "the plan, four pages and the last word");
     assert!(requests.iter().all(|r| r.len() < 55_000));
     assert!(a.read > 400 && a.read < 1_500, "{}", a.read);
+
+    let none = ask(&repo, LogScope::Current, agent(&tmp, "ask-pages", r#"{"words":["nowhere"],"since":"","until":""}"#, r#"{"answer":"","matches":[]}"#)).unwrap();
+    assert_eq!(sent(&tmp).len(), 2, "what fits no word fills one request, not four");
+    assert!(none.read > 100 && none.read < a.read / 2, "{}", none.read);
     fs::remove_dir_all(&tmp).unwrap();
 }
 
