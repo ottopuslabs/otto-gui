@@ -104,11 +104,11 @@ extension RepoModel {
 
     private var shownPaths: Set<String> { Set(history == .uncommitted ? rows.map(\.path) : commitFiles.map(\.path)) }
 
-    /// Files that lost tests, then those with suggestions by the most serious one, then the rest.
+    /// Files that lost tests or have one loosened, then those with suggestions by the most serious one, then the rest.
     func inReviewOrder<T>(_ files: [T], path: (T) -> String) -> [T] {
         guard bySeverity, let items = reviews[history]?.items, !items.isEmpty else { return files }
         var ranks: [String: Int] = [:]
-        for item in items { ranks[item.comment.path] = min(ranks[item.comment.path] ?? 4, item.comment.severity.rank) }
+        for item in items { ranks[item.comment.path] = min(ranks[item.comment.path] ?? 4, item.comment.rank) }
         for test in history == .uncommitted ? lostTests : commitLostTests { ranks[test.path] = 0 }
         let ranked = files.map { ($0, ranks[path($0)] ?? 4) }
         return (0...4).flatMap { rank in ranked.filter { $0.1 == rank }.map(\.0) }
@@ -167,7 +167,7 @@ struct ReviewMenu: View {
         } label: {
             Label("Review with AI", systemImage: "sparkles").softMenuIcon()
         }
-        .help(model.aiBlocker ?? String(localized: "Have an agent review these changes, or open a pull request"))
+        .help(model.aiBlocker ?? String(localized: "Have an agent review these changes (⇧⌘R), or open a pull request"))
     }
 
     private var title: LocalizedStringKey {
@@ -335,6 +335,11 @@ struct SuggestionCard: View {
                     .foregroundStyle(Color.ink(on: Color(nsColor: c.severity.tint)))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color(nsColor: c.severity.tint), in: Capsule())
+                if c.loosensTest {
+                    Label("Loosened test", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.orange).fixedSize()
+                        .help("This test is still there, but checks less than before")
+                }
                 Text(verbatim: c.title).fontWeight(.semibold).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -380,6 +385,11 @@ struct SuggestionCard: View {
     }
 }
 
+extension ReviewComment {
+    /// Loosened tests rank with the lost ones: everything looks green after them.
+    var rank: Int { loosensTest ? 0 : severity.rank }
+}
+
 extension Severity {
     var name: String {
         switch self {
@@ -389,7 +399,7 @@ extension Severity {
         }
     }
 
-    /// 0 is for lost tests, 4 for nothing to say.
+    /// 0 is for lost and loosened tests, 4 for nothing to say.
     var rank: Int { switch self { case .high: 1; case .medium: 2; case .low: 3 } }
 
     var tint: NSColor {

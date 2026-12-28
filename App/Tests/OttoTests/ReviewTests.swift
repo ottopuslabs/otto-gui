@@ -97,6 +97,13 @@ import Testing
         #expect(model.selected?.path == "d.txt")
         model.bySeverity = false
         #expect(model.listed.map(\.path) == ["b.txt", "c.txt", "d.txt"])
+
+        // A test that checks less goes before everything else, however minor it is said to be.
+        model.bySeverity = true
+        model.review(with: agent(folder, answer([("c.txt", 1, "no longer checks the total"), ("d.txt", 1, "big")])
+            .replacingOccurrences(of: #""high","title":"no longer"#, with: #""low","loosens_test":true,"title":"no longer"#)))
+        #expect(await base.until { model.suggestions(for: "c.txt").first?.comment.loosensTest == true })
+        #expect(model.listed.map(\.path) == ["c.txt", "d.txt", "b.txt"])
     }
 
     @Test func aCheckpointsChangesAreSummarized() async throws {

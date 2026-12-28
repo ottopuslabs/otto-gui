@@ -3591,22 +3591,42 @@
         }
       }
     },
-    "Have an agent review these changes, or open a pull request": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu değişiklikleri bir ajana incelet ya da pull request aç"
-          }
-        }
-      }
-    },
     "Have an agent tell what changed since this checkpoint": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
             "value": "Bu checkpoint’ten beri ne değiştiğini bir ajan anlatsın"
+          }
+        }
+      }
+    },
+    "Have an agent review these changes (⇧⌘R), or open a pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu değişiklikleri bir ajana incelet (⇧⌘R) ya da pull request aç"
+          }
+        }
+      }
+    },
+    "Loosened test": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gevşetilmiş test"
+          }
+        }
+      }
+    },
+    "This test is still there, but checks less than before": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu test hâlâ duruyor ama eskisinden daha az şeyi kontrol ediyor"
           }
         }
       }
@@ -9698,7 +9718,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yeniden Dene"
+            "value": "Tekrar Dene"
           }
         }
       }
@@ -10607,16 +10627,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Değişiklikler ayrılamadı"
-          }
-        }
-      }
-    },
-    "Try Again": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tekrar Dene"
           }
         }
       }

@@ -386,6 +386,7 @@ fn locate(diff: &FileDiff, at: &ThreadLine) -> Option<CommentPlace> {
         removed: at.removed,
         code: code.clone(),
         severity: Severity::Low,
+        loosens_test: false,
         title: String::new(),
         body: String::new(),
         suggestion: None,
