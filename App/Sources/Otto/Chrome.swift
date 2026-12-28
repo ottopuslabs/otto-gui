@@ -46,14 +46,14 @@ struct Controls: ToolbarContent {
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .disabled(model.repo == nil || model.busy != nil)
             Menu {
-                Button("Force Push (with lease)") { model.sync("Pushing…", done: "Pushed") { try $0.push(force: true) } }
+                Button("Force Push (with lease)…") { model.askToPush(force: true) }
             } label: {
                 Label("Push", systemImage: "arrow.up").softMenuIcon()
             } primaryAction: {
-                model.sync("Pushing…", done: "Pushed") { try $0.push(force: false) }
+                model.askToPush()
             }
             .menuIndicator(.hidden)
-            .help("Push the current branch (⇧⌘P)")
+            .help("See what will go, then push the current branch (⇧⌘P)")
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(model.repo == nil || model.busy != nil)
         }
