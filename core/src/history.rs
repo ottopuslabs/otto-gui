@@ -115,6 +115,23 @@ impl Needle<'_> {
     }
 }
 
+/// A row of a list that isn't the history itself: without a graph.
+pub(crate) fn plain_row(text: &Text, id: ObjectId, refs: Option<&Vec<String>>, head: Option<ObjectId>) -> LogRow {
+    let author = text.signature("author");
+    LogRow {
+        id: id.to_string(),
+        summary: text.summary(),
+        author: text.decode(author.name).into_owned(),
+        time: author.time,
+        refs: refs.cloned().unwrap_or_default(),
+        is_head: head == Some(id),
+        col: 0,
+        top: Vec::new(),
+        bottom: Vec::new(),
+        fold: None,
+    }
+}
+
 /// The matches among `ids`, in order. Runs on one thread of `search_commits`.
 fn scan(
     r: &gix::Repository,
@@ -138,18 +155,7 @@ fn scan(
         if !hit {
             continue;
         }
-        rows.push(LogRow {
-            id: id.to_string(),
-            summary: text.summary(),
-            author: text.decode(author.name).into_owned(),
-            time: author.time,
-            refs: names.cloned().unwrap_or_default(),
-            is_head: head == Some(id),
-            col: 0,
-            top: Vec::new(),
-            bottom: Vec::new(),
-            fold: None,
-        });
+        rows.push(plain_row(&text, id, names, head));
     }
     Ok(rows)
 }

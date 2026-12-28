@@ -35,6 +35,8 @@ struct LogView: NSViewRepresentable {
     /// Which refs are tags and remote branches; the rest are local branches.
     var tags: Set<String> = []
     var remotes: Set<String> = []
+    /// Why a commit is listed, by its id: on a second line, when an agent found it.
+    var reasons: [String: String] = [:]
     var act: (CommitAction) -> Void = { _ in }
     let select: (HistorySelection) -> Void
 
@@ -53,7 +55,7 @@ struct LogView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let table = FocusTable()
         table.style = .fullWidth
-        table.rowHeight = twoLine ? 44 : Coordinator.rowHeight
+        table.rowHeight = twoLine ? Coordinator.tallRowHeight : Coordinator.rowHeight
         if twoLine { table.headerView = nil }
         table.intercellSpacing = .zero
         table.backgroundColor = .clear // the glass panel shows through
@@ -127,10 +129,12 @@ struct LogView: NSViewRepresentable {
                 if let table, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
             }
         }
-        if branchChanged || c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes {
+        if branchChanged || c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes || c.reasons != reasons {
             (c.tags, c.remotes) = (tags, remotes)
             c.rows = rows
             c.uncommitted = uncommitted
+            c.reasons = reasons
+            table.rowHeight = twoLine || !reasons.isEmpty ? Coordinator.tallRowHeight : Coordinator.rowHeight
             table.reloadData()
             c.fitGraph()
         }
@@ -155,6 +159,8 @@ struct LogView: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
         static let rowHeight: CGFloat = 24
+        /// Of a row with a second line.
+        static let tallRowHeight: CGFloat = 44
         /// The graph column widens for at most this many lanes; past it lanes squeeze closer.
         static let maxLanes = 10
         var rows: [LogRow] = []
@@ -169,6 +175,7 @@ struct LogView: NSViewRepresentable {
         var detached = false
         var tags: Set<String> = []
         var remotes: Set<String> = []
+        var reasons: [String: String] = [:]
         weak var table: NSTableView?
         /// Lanes the graph column was last fitted to, and a width the user dragged it out to.
         private var fittedLanes = 0
@@ -369,6 +376,12 @@ struct LogView: NSViewRepresentable {
                 return cell
             case "summary":
                 let s = summary(r)
+                if let reason = reasons[r.id], !reason.isEmpty {
+                    s.append(subtitle(reason))
+                    let cell = text(tableView, "summary", s)
+                    cell.toolTip = reason
+                    return cell
+                }
                 if twoLine {
                     let date = Date(timeIntervalSince1970: TimeInterval(r.time)).formatted(date: .abbreviated, time: .shortened)
                     s.append(subtitle("\(r.author), \(date)  \(r.id.prefix(8))"))
@@ -493,9 +506,10 @@ struct LogView: NSViewRepresentable {
             let line = NSMutableAttributedString(attributedString: value)
             let style = NSMutableParagraphStyle()
             style.lineBreakMode = .byTruncatingTail
-            if twoLine { (style.paragraphSpacingBefore, style.lineSpacing) = (3, 0) }
+            if twoLine || !reasons.isEmpty { (style.paragraphSpacingBefore, style.lineSpacing) = (3, 0) }
             line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
             cell.textField?.attributedStringValue = line
+            cell.toolTip = nil
             return cell
         }
     }

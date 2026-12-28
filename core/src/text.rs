@@ -66,6 +66,13 @@ impl<'a> Text<'a> {
     }
 }
 
+/// A commit's text without the lines that say who worked on it: they have addresses in them.
+pub fn without_credits(body: &str) -> String {
+    let credit = |l: &str| l.split_once(": ").is_some_and(|(k, _)| k.to_ascii_lowercase().ends_with("-by") && !k.contains(' '));
+    let kept: Vec<&str> = body.lines().filter(|l| !credit(l)).collect();
+    kept.join("\n").trim().to_string()
+}
+
 /// `text` as a search compares it: no difference between upper and lower case, line breaks and spaces, or
 /// two ways to write the same accent. The four Turkish i's are one letter, since a keyboard in either
 /// language should find İstanbul and IŞIK.
@@ -95,6 +102,11 @@ pub fn contains(hay: &[u8], needle: &str, decode: impl FnOnce() -> String) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credits_are_not_part_of_what_a_commit_says() {
+        assert_eq!(without_credits("Why\n\nCo-Authored-By: A <a@b>\nSigned-off-by: C <c@d>\nnote: kept"), "Why\n\nnote: kept");
+    }
 
     #[test]
     fn reads_what_it_can() {

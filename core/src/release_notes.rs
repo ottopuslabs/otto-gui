@@ -12,6 +12,7 @@ use crate::{
     environments::{is_prerelease, version},
     ops::git,
     process::StopSignal,
+    text::without_credits,
     write::argv,
 };
 
@@ -73,13 +74,6 @@ fn references(text: &str) -> Vec<String> {
         }
     }
     found
-}
-
-/// Without the lines that say who worked on it: they have addresses in them.
-fn without_credits(body: &str) -> String {
-    let credit = |l: &str| l.split_once(": ").is_some_and(|(k, _)| k.to_ascii_lowercase().ends_with("-by") && !k.contains(' '));
-    let kept: Vec<&str> = body.lines().filter(|l| !credit(l)).collect();
-    kept.join("\n").trim().to_string()
 }
 
 /// Oldest first.
@@ -422,7 +416,6 @@ mod tests {
     #[test]
     fn numbers_of_other_repositories_are_not_taken() {
         assert_eq!(references("Fix (#12), see !7 and #12; you/shop#9 # 3 #x color#1"), ["#12", "!7"]);
-        assert_eq!(without_credits("Why\n\nCo-Authored-By: A <a@b>\nSigned-off-by: C <c@d>\nStand-by: yes, it has one\nnote: kept"), "Why\n\nnote: kept");
     }
 
     #[test]
