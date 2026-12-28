@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- Draft release notes: right-click a tag, or choose Draft Release Notes… in the Repository menu. An agent reads the commit messages since the version before and writes what users will notice, in the style of your CHANGELOG.md, with links to the issues. You see which commits each line comes from and which are in none, edit the draft, and copy it or insert it into CHANGELOG.md. ⌥⌘Z takes it out again ([#50](https://github.com/ottopuslabs/otto-gui/issues/50))
+
 ## 0.7.0
 
 ### New

@@ -88,6 +88,8 @@ struct BranchList: View {
                     .contextMenu {
                         Button("New Branch from \(tag.name)…") { newBranch(tag.name) }
                         Button("Merge \(tag.name) into \(model.branch)") { model.perform { try $0.merge(branch: tag.name) } }
+                        Divider()
+                        Button("Draft Release Notes…") { model.writeNotes(for: tag) }
                     }
             }
             if searching, tree.worktrees.isEmpty, tree.pinned.isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
