@@ -125,10 +125,11 @@ fn what_several_pages_find_is_weighed_once_more() {
 #[test]
 #[ignore = "asks the real Claude"]
 fn real_claude_answers_from_a_long_history() {
+    // Far more than its requests hold, and the commit is among the oldest: the words must find it.
     let message = |i| if i == 40 { "Require a second factor at sign-in".to_string() } else { format!("chore: update dependency {i}") };
-    let (tmp, repo) = long("ask-real", 400, message, |_| "a.txt".into());
+    let (tmp, repo) = long("ask-real", 5_000, message, |_| "a.txt".into());
     let agent = AgentKind::Claude { setup: Default::default() };
-    let a = repo.ask_history("Girişe iki adımlı doğrulamayı ne zaman ekledik?".into(), LogScope::Current, "2021-03-01".into(), agent, Default::default()).unwrap();
+    let a = repo.ask_history("Girişe iki adımlı doğrulamayı ne zaman ekledik?".into(), LogScope::Current, "2033-10-01".into(), agent, Default::default()).unwrap();
     println!("{a:#?}");
     assert_eq!(a.hits[0].row.summary, "Require a second factor at sign-in");
     assert!(a.answer.contains("2020"));
