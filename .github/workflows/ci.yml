@@ -54,12 +54,15 @@ jobs:
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: ./scripts/package.sh   # app + unsigned DMG, keeps packaging working
       - name: Tests of the app # needs the xcframework package.sh built, no linker flags
+        shell: bash # with pipefail
         timeout-minutes: 20 # they take about 5; a job that is cancelled loses its log
         run: |
           # A test that hangs says where: its stacks are in the log after 10 minutes.
           ( sleep 600; for p in $(pgrep -f 'OttoPackageTests|swiftpm-testing-helper'); do sample "$p" 3 -file "$RUNNER_TEMP/$p.txt" && cat "$RUNNER_TEMP/$p.txt"; done ) &
           watch=$!
           status=0
-          swift test --package-path App || status=$?
+          swift test --package-path App 2>&1 | tee "$RUNNER_TEMP/tests.txt" || status=$?
           kill $watch 2>/dev/null || true
+          # A test that ends the main run loop ends the whole run, with exit code 0.
+          grep -q 'Test run with .* passed' "$RUNNER_TEMP/tests.txt" || { echo "The tests didn't run to the end."; exit 1; }
           exit $status
