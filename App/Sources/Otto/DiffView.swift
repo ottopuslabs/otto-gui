@@ -589,7 +589,8 @@ struct DiffTable: NSViewRepresentable {
         /// How a row shows that it is selected.
         private func selection(row: Int) -> DiffLineView.Selection {
             guard let table, table.isRowSelected(row) else { return .none }
-            guard case .pair = items[row], let side else { return .all }
+            guard case let .pair(_, r) = items[row] else { return .all }
+            let side = side ?? (r.right == nil ? .old : .new) // what is copied before a side is chosen
             // The buttons still act on both sides of a change.
             return side == .old ? .old(other: !actions.isEmpty) : .new(other: !actions.isEmpty)
         }
@@ -701,7 +702,7 @@ struct DiffTable: NSViewRepresentable {
                 }
                 return (title, { [weak self] in self?.onHunk(hunk, lines, action) })
             }
-            let copy = copying.flatMap { $0.hunk != h ? nil : CopyLines(lines: $0.lines) { [weak self] in
+            let copy = copying.flatMap { $0.hunk != h ? nil : CopyLines(lines: $0.lines, rows: table?.selectedRowIndexes ?? [], side: side) { [weak self] in
                 self.flatMap { $0.text(rows: $0.table?.selectedRowIndexes ?? []) } ?? ""
             } }
             view.configure(title: Self.title(hunk), buttons: buttons, copy: copy)
@@ -997,6 +998,20 @@ final class HunkHeaderView: NSView {
 
     /// Kept while the number of lines changes under a drag.
     private var copyView: NSHostingView<CopyLines>?
+    /// The width that the buttons take with the copy button's title.
+    private var wide: CGFloat = 0
+
+    /// In a narrow pane the copy button is only its icon, before the titles of the others are cut.
+    private func fit() {
+        guard let copyView, bounds.width > 0 else { return }
+        let iconOnly = wide > bounds.width
+        if copyView.rootView.iconOnly != iconOnly { copyView.rootView.iconOnly = iconOnly }
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        fit()
+    }
 
     func configure(title text: String, buttons: [(String, () -> Void)], copy: CopyLines? = nil) {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -1010,6 +1025,10 @@ final class HunkHeaderView: NSView {
         } else {
             copyView = nil
         }
+        if copyView != nil {
+            wide = stack.arrangedSubviews.reduce(stack.edgeInsets.left + stack.edgeInsets.right) { $0 + $1.fittingSize.width + stack.spacing }
+            fit()
+        }
         title.stringValue = text
         stack.addArrangedSubview(title)
     }
@@ -1018,12 +1037,19 @@ final class HunkHeaderView: NSView {
 /// Copies the selected lines, above the first of them.
 struct CopyLines: View {
     let lines: Int
+    /// What is selected: with something else of the same length nothing is copied yet.
+    let rows: IndexSet
+    let side: DiffTable.Coordinator.Side?
+    /// Where the title doesn't fit beside the other buttons.
+    var iconOnly = false
     let text: () -> String
     @State private var copied = false
 
     var body: some View {
-        CopyButton(title: "Copy \(lines) Lines", copied: "Lines copied: \(lines)", done: $copied, text: text)
-            .onChange(of: lines) { copied = false }
+        CopyButton(title: "Copy \(lines) Lines", copied: "Lines copied: \(lines)", iconOnly: iconOnly, small: true, done: $copied, text: text)
+            .help("Copy the selected lines (⌘C)")
+            .onChange(of: rows) { copied = false }
+            .onChange(of: side) { copied = false }
     }
 }
 

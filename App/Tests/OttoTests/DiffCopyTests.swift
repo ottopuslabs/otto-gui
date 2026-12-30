@@ -1,5 +1,6 @@
 import AppKit
 import OttoCore
+import SwiftUI
 import Testing
 @testable import Otto
 
@@ -111,6 +112,24 @@ import Testing
             #expect(c.text(rows: table.selectedRowIndexes) == "line 1")
         }
         #expect(c.side == .old)
+    }
+
+    /// The buttons keep their titles in a narrow pane; the copy button becomes its icon.
+    @Test func theCopyButtonGivesWay() throws {
+        let view = HunkHeaderView(frame: NSRect(x: 0, y: 0, width: 900, height: 38))
+        let buttons = [("Stage 4 Lines", {}), ("Discard 4 Lines", {})]
+        func iconOnly() throws -> Bool {
+            let stack = try #require(view.subviews.first as? NSStackView)
+            return try #require(stack.arrangedSubviews.compactMap { $0 as? NSHostingView<CopyLines> }.first).rootView.iconOnly
+        }
+        view.configure(title: "Lines 1–9", buttons: buttons, copy: CopyLines(lines: 4, rows: [1, 2, 3, 4], side: nil) { "" })
+        #expect(try !iconOnly())
+        view.setFrameSize(NSSize(width: 300, height: 38))
+        #expect(try iconOnly())
+        view.configure(title: "Lines 1–9", buttons: buttons, copy: CopyLines(lines: 5, rows: [1, 2, 3, 4, 5], side: nil) { "" })
+        #expect(try iconOnly())
+        view.setFrameSize(NSSize(width: 900, height: 38))
+        #expect(try !iconOnly())
     }
 
     /// The comment button is where a drag over the lines starts: only a click presses it.

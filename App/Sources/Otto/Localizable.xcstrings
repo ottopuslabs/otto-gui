@@ -12814,6 +12814,16 @@
           }
         }
       }
+    },
+    "Copy the selected lines (⌘C)": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçili satırları kopyala (⌘C)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
