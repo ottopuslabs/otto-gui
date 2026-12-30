@@ -5,6 +5,7 @@
 use std::{collections::{HashMap, HashSet}, path::Path, sync::Arc, thread};
 
 use gix::ObjectId;
+use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
 use crate::{
@@ -106,8 +107,9 @@ fn day(text: &str) -> Option<i64> {
     Some((365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 1 - 719_468) * DAY)
 }
 
-fn date(seconds: i64) -> String {
-    gix::date::Time::new(seconds, 0).format(gix::date::time::format::SHORT).unwrap_or_default()
+/// The day in `zone`, as the history list shows it.
+fn date(seconds: i64, zone: &TimeZone) -> String {
+    jiff::Timestamp::from_second(seconds).map_or(String::new(), |t| t.to_zoned_datetime(zone.clone()).date().to_string())
 }
 
 /// What the agent wants to see of a long history.
@@ -186,7 +188,7 @@ impl RepoHandle {
         let args = ["log", "--no-walk=unsorted", "--stdin", "--no-show-signature", "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=%x01%H"];
         let named = git_until(dir, &args, &list, stop)?.0;
         let files: HashMap<&str, &str> = named.split('\u{1}').filter_map(|e| e.split_once('\n')).collect();
-        let rules = ai::ottoignore(dir);
+        let (rules, zone) = (ai::ottoignore(dir), TimeZone::system());
         ids.iter()
             .map(|&id| {
                 let commit = r.find_commit(id).map_err(CoreError::git)?;
@@ -195,7 +197,7 @@ impl RepoHandle {
                 let message = text.message();
                 let body = message.trim_start().split_once("\n\n").map_or(String::new(), |(_, b)| without_credits(b));
                 let all: Vec<&str> = files.get(row.id.as_str()).into_iter().flat_map(|f| f.lines()).filter(|p| !p.is_empty() && ai::excluded(&rules, p).is_none()).collect();
-                let mut entry = format!("{}, {}\n{}\n", date(row.time), row.author, cut(&row.summary, 200));
+                let mut entry = format!("{}, {}\n{}\n", date(row.time, &zone), row.author, cut(&row.summary, 200));
                 if !body.is_empty() {
                     entry.push_str(&format!("{}\n", cut(&body, MAX_BODY)));
                 }
@@ -315,11 +317,17 @@ mod tests {
     #[test]
     fn days_are_read_as_git_writes_them() {
         for d in ["1970-01-01", "2000-02-29", "2026-12-28", "2027-03-01"] {
-            assert_eq!(date(day(d).unwrap()), d);
+            assert_eq!(date(day(d).unwrap(), &TimeZone::UTC), d);
         }
         for wrong in ["", "yesterday", "2026-13-01", "2026-12", "12-28-2026"] {
             assert_eq!(day(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_commit_after_midnight_is_from_the_day_the_list_shows() {
+        let istanbul = TimeZone::fixed(jiff::tz::offset(3));
+        assert_eq!(date(day("2026-09-17").unwrap() + 21 * 3_600 + 1_200, &istanbul), "2026-09-18");
     }
 
     #[test]

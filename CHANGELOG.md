@@ -17,6 +17,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 - Resolve All with AI no longer seems to do nothing: it opens the conflicts, where you see the agent work and its proposals arrive in the results. Asking again in a file fills reopened conflicts every time, and when proposals can't be written in, Otto says why ([#119](https://github.com/ottopuslabs/otto-gui/issues/119))
 - Merging by dragging a branch onto another: the toolbar shows that the merge or rebase is running and what came of it, also when there was nothing to merge. One asked for while something else runs waits for its turn. A branch that is open in another worktree is pointed out right after the drop, the question stays open when the list scrolls, and its buttons are just Merge and Rebase ([#121](https://github.com/ottopuslabs/otto-gui/issues/121))
+- Pull works when you and the remote both have new commits and git has no `pull.rebase` or `pull.ff` setting: it merges, as ⌥⌘Z can undo, instead of showing git's explanation of its settings
 
 ## 0.7.0
 

@@ -127,6 +127,26 @@ fn pull_that_cannot_fast_forward_fails_and_leaves_the_branch_alone() {
 }
 
 #[test]
+fn a_pull_without_a_chosen_strategy_merges_when_both_sides_have_commits() {
+    let (origin, a) = origin_and_clone("sync-nostrategy");
+    let b = clone_of(&origin, "b");
+    let (ra, rb) = (RepoHandle::open(a.display().to_string()).unwrap(), RepoHandle::open(b.display().to_string()).unwrap());
+    commit_file(&b, "b.txt", "b", "b's work");
+    rb.push(false).unwrap();
+    commit_file(&a, "a2.txt", "a", "a's work");
+    let mine = git_out(&a, &["rev-parse", "HEAD"]);
+
+    git(&a, &["config", "--unset", "pull.ff"]);
+    ra.pull().unwrap();
+    assert!(a.join("b.txt").exists() && a.join("a2.txt").exists());
+    ra.undo().unwrap();
+    assert_eq!(git_out(&a, &["rev-parse", "HEAD"]), mine);
+    for d in [&origin, &a, &b] {
+        fs::remove_dir_all(d).unwrap();
+    }
+}
+
+#[test]
 fn fetch_and_pull_report_an_unreachable_remote_and_pull_without_upstream_fails() {
     let tmp = fresh_repo("sync-gone");
     commit_file(&tmp, "a.txt", "a", "init");

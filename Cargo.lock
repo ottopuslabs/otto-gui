@@ -1593,6 +1593,7 @@ version = "0.8.0"
 dependencies = [
  "encoding_rs",
  "gix",
+ "jiff",
  "libc",
  "notify-debouncer-mini",
  "serde",

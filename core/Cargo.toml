@@ -14,6 +14,7 @@ path = "uniffi-bindgen.rs"
 
 [dependencies]
 encoding_rs = "0.8"
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] } # dates in the Mac's time zone; gix brings it anyway
 gix = { version = "0.91", default-features = false, features = ["status", "excludes", "sha1", "parallel"] }
 notify-debouncer-mini = "0.8"
 serde = { version = "1", features = ["derive"] }
