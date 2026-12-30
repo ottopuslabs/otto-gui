@@ -1266,6 +1266,7 @@ struct RepoView: View {
                         Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
                     }
                 }
+                    .overlay(alignment: .bottomTrailing) { AnswerBox(model: model) }
                     // The least the panes fit in: files and diff side by side, below a short history. The window stops there.
                     .frame(minWidth: 570, maxWidth: .infinity, minHeight: 430, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
@@ -1339,7 +1340,7 @@ private struct Workspace: View {
         let compact = autoHistory && model.reading
         return GeometryReader { geo in
             let rows = CGFloat((model.results ?? model.log).count + 1) * (model.reasons.isEmpty ? LogView.Coordinator.rowHeight : LogView.Coordinator.tallRowHeight) + 32
-                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.asked?.result?.answer.isEmpty == false ? QuestionStrip.answerHeight : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
+                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
                 if !focusDetail {

@@ -12345,6 +12345,66 @@
         }
       }
     },
+    "Copy Answer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cevabı Kopyala"
+          }
+        }
+      }
+    },
+    "Copy the answer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cevabı kopyala"
+          }
+        }
+      }
+    },
+    "Close Answer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cevabı Kapat"
+          }
+        }
+      }
+    },
+    "Close the answer; its commits stay in the history": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cevabı kapat; commit’leri geçmişte kalır"
+          }
+        }
+      }
+    },
+    "Answer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cevap"
+          }
+        }
+      }
+    },
+    "Show Answer": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cevabı Göster"
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "tr": {

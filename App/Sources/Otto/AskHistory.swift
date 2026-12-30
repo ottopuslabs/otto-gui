@@ -7,7 +7,10 @@ struct HistoryQuestion {
     let agent: String
     /// The branch whose history it reads.
     let place: String
+    let text: String
     var result: HistoryAnswer?
+    /// The box with the answer was closed; the commits stay.
+    var closed = false
     /// Ends the agent.
     let stop = StopSignal()
 }
@@ -34,7 +37,7 @@ extension RepoModel {
         if let why = aiBlocker { alert = why; return }
         guard let agent = agent ?? preferredAgent else { return }
         endQuestion()
-        let (session, scope) = (HistoryQuestion(agent: agent.name, place: searchedName), searchScope)
+        let (session, scope) = (HistoryQuestion(agent: agent.name, place: searchedName, text: question), searchScope)
         let today = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         asked = session
         Task.detached {
@@ -44,7 +47,7 @@ extension RepoModel {
                 guard self.isOpen(repo), self.asked?.id == session.id else { return }
                 switch result {
                 case let .success(answer):
-                    self.asked?.result = answer
+                    withAnimation(.snappy) { self.asked?.result = answer }
                     self.results = answer.hits.map(\.row)
                 case let .failure(e): (self.asked, self.alert) = (nil, e.message)
                 }
@@ -66,10 +69,53 @@ extension RepoModel {
     }
 }
 
-/// Above the history while the search field has a question: how to ask it, how far the agent is, its answer.
+/// The agent's answer, in a box over the window like a comment: the commits it names stay in the history behind it.
+struct AnswerBox: View {
+    let model: RepoModel
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        if let asked = model.asked, !asked.closed, let answer = asked.result?.answer, !answer.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles").foregroundStyle(.secondary)
+                    Text(verbatim: asked.agent).fontWeight(.semibold)
+                    Spacer(minLength: 12)
+                    Button("Copy Answer", systemImage: "doc.on.doc") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(answer, forType: .string)
+                    }
+                    .help("Copy the answer")
+                    Button("Close Answer", systemImage: "xmark") { model.asked?.closed = true }
+                        .help("Close the answer; its commits stay in the history")
+                }
+                .buttonStyle(.borderless).labelStyle(.iconOnly)
+                Text(verbatim: asked.text).foregroundStyle(.secondary).lineLimit(2).help(asked.text)
+                ScrollView {
+                    Text(verbatim: answer).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(height, 220)) // as tall as its text, up to that
+            }
+            .padding(14)
+            .frame(maxWidth: 420, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(Color(nsColor: .ottoPanel), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color(nsColor: .ottoPaper), in: RoundedRectangle(cornerRadius: 12)) // the panel's colour is see-through
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)) }
+            .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
+            .padding(14)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Answer")
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
+/// Above the history while the search field has a question: how to ask it, how far the agent is, how many commits answer it.
 struct QuestionStrip: View {
-    /// Of the answer, about: it has one to three lines.
-    static let answerHeight: CGFloat = 44
     let model: RepoModel
 
     var body: some View {
@@ -91,21 +137,25 @@ struct QuestionStrip: View {
                 } else if model.asked?.result == nil {
                     Button("Stop") { model.endQuestion() }.fixedSize()
                 } else {
-                    Button(model.searchesAll ? "Ask About This Branch Only" : "Ask About All Branches") { model.searchesAll.toggle() }.fixedSize()
+                    ViewThatFits(in: .horizontal) { // in a narrow history the title goes first
+                        HStack(spacing: 8) { choices }.fixedSize()
+                        Menu("More", systemImage: "ellipsis.circle") { choices }
+                            .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    }
                 }
             }
             .frame(height: HistoryStrip.height)
-            if let answer = model.asked?.result?.answer, !answer.isEmpty {
-                Text(verbatim: answer).lineLimit(3).help(Text(verbatim: answer)).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 8)
-            }
         }
         .buttonStyle(.link)
         .font(.callout)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         Divider()
+    }
+
+    @ViewBuilder private var choices: some View {
+        if model.asked?.closed == true { Button("Show Answer") { model.asked?.closed = false } }
+        Button(model.searchesAll ? "Ask About This Branch Only" : "Ask About All Branches") { model.searchesAll.toggle() }
     }
 
     private var title: String {
