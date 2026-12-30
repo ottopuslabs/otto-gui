@@ -62,6 +62,11 @@ pub struct PullRequestThread {
     /// None for the conversation about all of it.
     pub at: Option<ThreadLine>,
     pub resolved: bool,
+    /// Who resolved it, if the site tells.
+    pub resolved_by: Option<String>,
+    /// What `settle_thread` takes to resolve it, or to reopen it when it is resolved. None when the user can't,
+    /// or when it is nothing to resolve.
+    pub settles: Option<String>,
     /// Answers go under it. Without, they are new comments on the pull request.
     pub threaded: bool,
     /// Oldest first, never empty.
@@ -71,6 +76,8 @@ pub struct PullRequestThread {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Discussion {
     pub pull_request: PullRequest,
+    /// The user's name on the site, as in the notes.
+    pub me: String,
     /// By time of their first note.
     pub threads: Vec<PullRequestThread>,
     /// There is more than was read.
@@ -78,13 +85,16 @@ pub struct Discussion {
 }
 
 const QUERY: &str = "\
-query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+query($owner: String!, $name: String!, $number: Int!) { viewer { login } repository(owner: $owner, name: $name) { pullRequest(number: $number) {
   comments(last: 100) { pageInfo { hasPreviousPage } nodes { databaseId author { login } body createdAt url } }
   reviews(last: 100) { pageInfo { hasPreviousPage } nodes { databaseId author { login } body createdAt url state } }
   headRefOid
-  reviewThreads(last: 100) { pageInfo { hasPreviousPage } nodes { isResolved path line originalLine diffSide
+  reviewThreads(last: 100) { pageInfo { hasPreviousPage } nodes { id isResolved viewerCanResolve viewerCanUnresolve resolvedBy { login } path line originalLine diffSide
     comments(first: 50) { pageInfo { hasNextPage } nodes { databaseId author { login } body createdAt url state diffHunk originalCommit { oid } } } } }
 } } }";
+
+const RESOLVE: &str = "mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }";
+const REOPEN: &str = "mutation($id: ID!) { unresolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }";
 
 /// GitLab's pages of 100 that are read at most.
 const PAGES: u32 = 5;
@@ -153,6 +163,9 @@ impl<'a> Lines<'a> {
     }
 }
 
+/// What a site's reading gives: the user's name there, the threads, and whether there are more.
+type Read = (String, Vec<PullRequestThread>, bool);
+
 /// The commit a branch started from when it was at `head`. None when git can't tell.
 fn start_of(dir: &Path, base: &str, head: &str) -> Option<String> {
     git(dir, &["merge-base", base, head], &[]).ok().map(|s| s.trim().to_string())
@@ -162,12 +175,13 @@ fn is_id(rev: &str) -> bool {
     !rev.is_empty() && rev.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn on_github(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullRequestThread>, bool), CoreError> {
+fn on_github(site: &Site, dir: &Path, pr: &PullRequest) -> Result<Read, CoreError> {
     let (_, path) = site.at();
     let (owner, name) = path.split_once('/').unwrap_or((path, ""));
     let answer = site.graphql(json!({ "query": QUERY, "variables": { "owner": owner, "name": name, "number": pr.number } }))?;
     let mut lines = Lines::new(dir);
     let (head, base) = (pr.head.as_str(), site.tracking(&pr.base));
+    let me = text(&answer["data"]["viewer"]["login"]);
     let pr = &answer["data"]["repository"]["pullRequest"];
     if pr.is_null() {
         return Err(CoreError::Git { msg: answer.to_string() });
@@ -190,7 +204,7 @@ fn on_github(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
     for v in nodes(&pr["comments"]).chain(nodes(&pr["reviews"])).filter(sent) {
         let note = note(v);
         if !note.body.trim().is_empty() || note.verdict.is_some() {
-            out.push(PullRequestThread { id: note.url.clone(), at: None, resolved: false, threaded: false, notes: vec![note] });
+            out.push(PullRequestThread { id: note.url.clone(), at: None, resolved: false, resolved_by: None, settles: None, threaded: false, notes: vec![note] });
         }
     }
     for t in nodes(&pr["reviewThreads"]) {
@@ -214,25 +228,30 @@ fn on_github(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
             // Counted in the commit the pull request started from.
             lines.bring(&mut at, Some(&then), &now, &path);
         }
+        let resolved = t["isResolved"] == true;
+        let can = t[if resolved { "viewerCanUnresolve" } else { "viewerCanResolve" }] == true;
         out.push(PullRequestThread {
             id: first["databaseId"].to_string(),
             at: Some(at),
-            resolved: t["isResolved"] == true,
+            resolved,
+            resolved_by: t["resolvedBy"]["login"].as_str().filter(|_| resolved).map(String::from),
+            settles: t["id"].as_str().filter(|_| can).map(String::from),
             threaded: true,
             notes: notes.into_iter().map(note).collect(),
         });
     }
     let cut = ["comments", "reviews", "reviewThreads"].iter().any(|k| pr[k]["pageInfo"]["hasPreviousPage"] == true)
         || nodes(&pr["reviewThreads"]).any(|t| t["comments"]["pageInfo"]["hasNextPage"] == true);
-    Ok((out, cut))
+    Ok((me, out, cut))
 }
 
-fn on_gitlab(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullRequestThread>, bool), CoreError> {
+fn on_gitlab(site: &Site, dir: &Path, pr: &PullRequest) -> Result<Read, CoreError> {
     let (mut out, mut cut) = (Vec::new(), false);
     // Files as they were when commented on, each read once.
     let mut files: HashMap<String, Option<String>> = HashMap::new();
     let mut lines = Lines::new(dir);
     let start = start_of(dir, &site.tracking(&pr.base), &pr.head);
+    let me = text(&site.user()?["username"]);
     for page in 1..=PAGES {
         let answer = site.api("GET", &format!("/merge_requests/{}/discussions?per_page=100&page={page}", pr.number), None)?;
         let list = answer.as_array().ok_or_else(|| CoreError::Git { msg: answer.to_string() })?;
@@ -257,10 +276,14 @@ fn on_gitlab(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
                 at
             });
             let resolvable = || notes.iter().filter(|n| n["resolvable"] == true);
+            let settles = resolvable().count() > 0;
+            let resolved = settles && resolvable().all(|n| n["resolved"] == true);
             out.push(PullRequestThread {
                 id: text(&d["id"]),
                 at,
-                resolved: resolvable().count() > 0 && resolvable().all(|n| n["resolved"] == true),
+                resolved,
+                resolved_by: resolvable().next_back().and_then(|n| n["resolved_by"]["username"].as_str()).filter(|_| resolved).map(String::from),
+                settles: settles.then(|| text(&d["id"])),
                 threaded: true,
                 notes: notes
                     .iter()
@@ -279,7 +302,7 @@ fn on_gitlab(site: &Site, dir: &Path, pr: &PullRequest) -> Result<(Vec<PullReque
         }
         cut = page == PAGES;
     }
-    Ok((out, cut))
+    Ok((me, out, cut))
 }
 
 pub(crate) fn read(repo: &RepoHandle, tools: &Tools) -> Result<Option<Discussion>, CoreError> {
@@ -293,12 +316,32 @@ pub(crate) fn read(repo: &RepoHandle, tools: &Tools) -> Result<Option<Discussion
         return Ok(None);
     }
     let Some(pull_request) = site.open_for(&branch, &head(&dir)?)? else { return Ok(None) };
-    let (mut threads, cut) = match site.forge {
+    let (me, mut threads, cut) = match site.forge {
         Forge::GitLab => on_gitlab(&site, &dir, &pull_request)?,
         _ => on_github(&site, &dir, &pull_request)?,
     };
     threads.sort_by(|a, b| a.notes[0].time.cmp(&b.notes[0].time));
-    Ok(Some(Discussion { pull_request, threads, cut }))
+    Ok(Some(Discussion { pull_request, me, threads, cut }))
+}
+
+/// Resolves a thread, or reopens it. `thread` is its `settles`.
+pub(crate) fn settle(site: &Site, number: u32, thread: &str, resolved: bool) -> Result<(), CoreError> {
+    if site.forge == Forge::GitLab {
+        // It goes into an address.
+        if thread.is_empty() || !thread.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(CoreError::Git { msg: "Not a thread".into() });
+        }
+        return site.api("PUT", &format!("/merge_requests/{number}/discussions/{thread}"), Some(json!({ "resolved": resolved }))).map(drop);
+    }
+    let query = if resolved { RESOLVE } else { REOPEN };
+    let now = site.graphql(json!({ "query": query, "variables": { "id": thread } }))?;
+    // GraphQL can refuse with an answer that looks like success.
+    let done = &now["data"][if resolved { "resolveReviewThread" } else { "unresolveReviewThread" }]["thread"]["isResolved"];
+    if *done == resolved {
+        return Ok(());
+    }
+    let why = now["errors"][0]["message"].as_str().map_or_else(|| now.to_string(), String::from);
+    Err(CoreError::Git { msg: why })
 }
 
 pub(crate) fn answer(site: &Site, number: u32, thread: Option<&str>, body: &str) -> Result<(), CoreError> {
@@ -459,5 +502,10 @@ impl RepoHandle {
     /// Answers `thread`, or comments on the pull request itself, from the user's account.
     pub fn reply(&self, pr: PullRequest, thread: Option<String>, body: String) -> Result<(), CoreError> {
         answer(&Site::of(&self.workdir_path()?, &Tools::find())?, pr.number, thread.as_deref(), &body)
+    }
+
+    /// Resolves a thread of the pull request, or reopens it. `thread` is its `settles`.
+    pub fn settle_thread(&self, pr: PullRequest, thread: String, resolved: bool) -> Result<(), CoreError> {
+        settle(&Site::of(&self.workdir_path()?, &Tools::find())?, pr.number, &thread, resolved)
     }
 }

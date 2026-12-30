@@ -74,7 +74,7 @@ struct DetailPane: View {
                              selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
                             FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed,
                                     lostTests: model.commitLostTests.of(file.path),
-                                    suggestions: model.suggestions(for: file.path).count, threads: model.threads(for: file.path).count)
+                                    suggestions: model.suggestions(for: file.path).count, threads: model.openThreads(for: file.path).count)
                                 .contextMenu { fileMenu(file) }
                         }
                         .scrollContentBackground(.hidden)
@@ -100,6 +100,7 @@ struct DetailPane: View {
                     ReviewBar(model: model, review: review)
                     Divider()
                 }
+                ThreadBar(model: model)
                 diff.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(minWidth: 320, maxWidth: .infinity, minHeight: 150, maxHeight: .infinity).paperSheet()
@@ -203,7 +204,7 @@ struct DetailPane: View {
             case .edit: editing = item
             case .dismiss: model.dismiss(item.id)
             }
-        }, reply: { answering = $0 }, comment: model.shownDiscussion == nil ? nil : { line in
+        }, reply: { answering = $0 }, model: model, comment: model.shownDiscussion == nil ? nil : { line in
             let removed = line.kind == .removed
             commenting = NewComment(line: ThreadLine(path: path, line: removed ? line.oldLine : line.newLine, removed: removed, code: line.text, place: .exact))
         })

@@ -33,6 +33,8 @@ struct Suggestions {
     var revealed: AnyHashable?
     var act: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
     var reply: (PullRequestThread) -> Void = { _ in }
+    /// Resolves threads and knows whose turn it is.
+    var model: RepoModel?
     /// Starts a thread on a line; nil where there is no pull request to do that on.
     var comment: ((DiffLine) -> Void)?
 }
