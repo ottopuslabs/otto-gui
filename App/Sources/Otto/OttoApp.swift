@@ -14,6 +14,8 @@ struct OttoApp: App {
         // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
         // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
         setenv("PATH", "\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"):/opt/homebrew/bin:/usr/local/bin", 1)
+        // A hook or an agent may end before it has read all that is sent to it: an error then, not the end of Otto.
+        signal(SIGPIPE, SIG_IGN)
         // Needed when launched via `swift run` without an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()

@@ -3,7 +3,7 @@
 
 use std::{
     ffi::OsStr,
-    io::Write,
+    io::{ErrorKind, Write},
     path::Path,
     process::{Command, Output, Stdio},
     thread::sleep,
@@ -82,7 +82,10 @@ fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str,
         .spawn()
         .map_err(|e| format!("failed to run git: {e}"))?;
     if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(input.as_bytes()).map_err(|e| format!("failed to write to git: {e}"))?;
+        // A hook can end git before it reads this; what git says then matters more than the closed pipe.
+        if let Err(e) = pipe.write_all(input.as_bytes()) && e.kind() != ErrorKind::BrokenPipe {
+            return Err(format!("failed to write to git: {e}"));
+        }
     }
     let out = child.wait_with_output().map_err(|e| format!("failed to run git: {e}"))?;
     let code = out.status.code().unwrap_or(-1);
@@ -140,6 +143,10 @@ mod tests {
         // git can fail without a word.
         let silent = git(&dir, &["rev-parse", "-q", "--verify", "nothing"], &[]).unwrap_err().to_string();
         assert!(silent.contains("git rev-parse") && silent.contains('1'), "{silent}");
+
+        // One that ends without reading its stdin is judged by what it says.
+        let unread = git_write(&dir, &["rev-parse", "--verify", "nothing"], Some(&"x".repeat(1 << 20))).unwrap_err().to_string();
+        assert!(unread.contains("fatal"), "{unread}");
 
         // stdin reaches git.
         fs::remove_file(&lock).unwrap();
