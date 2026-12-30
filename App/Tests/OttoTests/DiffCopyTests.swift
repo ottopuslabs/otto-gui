@@ -41,9 +41,90 @@ import Testing
         let table = FocusTable()
         let item = NSMenuItem(title: "", action: #selector(FocusTable.copy(_:)), keyEquivalent: "c")
         #expect(!table.validateUserInterfaceItem(item))
-        table.copyText = { $0.isEmpty ? nil : "x" }
+        table.copyText = { rows, _ in rows.isEmpty ? nil : "x" }
         #expect(!table.validateUserInterfaceItem(item))
-        table.copyText = { _ in "x" }
+        table.copyText = { _, _ in "x" }
         #expect(table.validateUserInterfaceItem(item))
+    }
+
+    /// Rows, side by side: header, context, removed 1 beside added 3, removed 2 alone, context, header, added.
+    @Test func sideBySideTheSideThatIsPressedIsCopied() throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: true)
+        let table = try #require(scroll.documentView as? NSTableView), right = table.bounds.width - 10
+        func select(_ rows: ClosedRange<Int>) { table.selectRowIndexes(IndexSet(integersIn: rows), byExtendingSelection: false) }
+        c.press(row: 1, x: 10, extending: false)
+        select(1...4)
+        #expect(c.text(rows: table.selectedRowIndexes) == "line 0\nline 1\nline 2\nline 4")
+        c.press(row: 1, x: right, extending: true)
+        #expect(c.side == .old, "⇧ and ⌘ stay on the side")
+        c.press(row: 0, x: right, extending: false)
+        #expect(c.side == .old, "a hunk's title has no sides")
+        c.press(row: 1, x: right, extending: false)
+        #expect(c.text(rows: table.selectedRowIndexes) == "line 0\nline 3\nline 4", "nothing of the old side")
+        c.press(row: 3, x: right, extending: false)
+        #expect(c.side == .old, "pressed where the new side is empty")
+        #expect(c.text(rows: IndexSet(integer: 2), at: right) == "line 3", "the line under the pointer, for the menu")
+    }
+
+    /// Staging takes both sides of a change, whichever one is copied.
+    @Test func theButtonsKeepBothSides() throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: true)
+        let table = try #require(scroll.documentView as? NSTableView)
+        c.press(row: 2, x: 10, extending: false)
+        table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        c.tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification, object: table))
+        #expect(c.picked == [0: [1, 3]])
+        #expect(c.copying?.hunk == 0 && c.copying?.lines == 1)
+    }
+
+    /// A card that arrives moves the rows; what is selected stays the same lines.
+    @Test func theSelectedLinesStayWhenRowsMove() throws {
+        for split in [false, true] {
+            let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: split)
+            let table = try #require(scroll.documentView as? NSTableView)
+            c.press(row: 1, x: 10, extending: false)
+            table.selectRowIndexes(IndexSet([1, 2]), byExtendingSelection: false)
+            let text = c.text(rows: table.selectedRowIndexes), lines = c.selectedLines()
+            c.suggestions = [ReviewItem(comment: ReviewComment(path: "f", line: 99, removed: false, code: "gone", severity: .high, title: "t", body: "", suggestion: nil, original: nil))]
+            c.rebuild()
+            table.reloadData()
+            c.select(lines)
+            #expect(table.selectedRowIndexes == IndexSet([2, 3]), "one card above everything")
+            #expect(c.text(rows: table.selectedRowIndexes) == text)
+            c.select([])
+            #expect(table.selectedRowIndexes.isEmpty && c.copying == nil)
+        }
+    }
+
+    /// The comment button is where a drag over the lines starts: only a click presses it.
+    @Test func aDragFromTheCommentButtonSelectsLines() throws {
+        final class Lines: NSTableView {
+            var pressed = 0
+            override func mouseDown(with event: NSEvent) { pressed += 1 }
+        }
+        final class Target: NSObject {
+            var clicks = 0
+            @objc func click() { clicks += 1 }
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let table = Lines(frame: NSRect(x: 0, y: 0, width: 200, height: 200)), target = Target()
+        window.contentView?.addSubview(table)
+        let button = LineButton(frame: NSRect(x: 20, y: 20, width: 20, height: 20))
+        button.target = target
+        button.action = #selector(Target.click)
+        table.addSubview(button)
+        let start = button.convert(NSPoint(x: 10, y: 10), to: nil)
+        func event(_ type: NSEvent.EventType, _ dy: CGFloat) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + dy), modifierFlags: [], timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        window.postEvent(try event(.leftMouseUp, 1), atStart: false)
+        button.mouseDown(with: try event(.leftMouseDown, 0))
+        #expect(target.clicks == 1 && table.pressed == 0)
+        window.postEvent(try event(.leftMouseDragged, 30), atStart: false)
+        button.mouseDown(with: try event(.leftMouseDown, 0))
+        #expect(target.clicks == 1 && table.pressed == 1)
+        _ = window.nextEvent(matching: .leftMouseDragged, until: .now, inMode: .eventTracking, dequeue: true)
     }
 }
