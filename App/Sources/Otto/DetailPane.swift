@@ -11,6 +11,8 @@ struct DetailPane: View {
     /// Beside the history: the files sit above the diff, with the message next to them.
     var wide = false
     @AppStorage("filesWidth") private var filesWidth = 320.0
+    /// The most the files can take and leave the diff enough; from the pane's size.
+    @State private var filesLimit = 560.0
     @AppStorage("filesHeight") private var filesHeight = 230.0
     @State private var steps = DiffSteps()
     /// The suggestion being edited.
@@ -84,12 +86,14 @@ struct DetailPane: View {
                 .onChange(of: model.selected) { if let row = model.selected { list.scrollTo(RepoModel.Pick(row)) } }
                 .onChange(of: model.commitFile) { if let file = model.commitFile { list.scrollTo(file) } }
             }
-            .frame(width: wide ? nil : filesWidth, height: wide ? filesHeight : nil)
+            // Dragged wide in a large window, the files give way in a small one and get their size back later.
+            .frame(minWidth: wide ? nil : 240, maxWidth: wide ? nil : filesWidth, minHeight: wide ? 160 : nil, maxHeight: wide ? filesHeight : nil)
             .glassPanel()
+            .layoutPriority(1)
             if wide {
-                SplitHandle(value: $filesHeight, axis: .vertical, range: 200...480)
+                SplitHandle(value: Binding(get: { min(filesHeight, filesLimit) }, set: { filesHeight = $0 }), axis: .vertical, range: 160...filesLimit)
             } else {
-                SplitHandle(value: $filesWidth, axis: .horizontal, range: 240...560)
+                SplitHandle(value: Binding(get: { min(filesWidth, filesLimit) }, set: { filesWidth = $0 }), axis: .horizontal, range: 240...filesLimit)
             }
             VStack(spacing: 0) {
                 if let review = model.reviews[model.history] {
@@ -98,8 +102,9 @@ struct DetailPane: View {
                 }
                 diff.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
+            .frame(minWidth: 320, maxWidth: .infinity, minHeight: 150, maxHeight: .infinity).paperSheet()
         }
+        .onGeometryChange(for: Double.self) { wide ? min(480, max(160, $0.size.height - 160)) : min(560, max(240, $0.size.width - 330)) } action: { filesLimit = $0 }
         .sheet(item: $editing) { item in SuggestionEditor(item: item) { model.edit(item.id, $0) } }
         .sheet(item: $answering) { thread in
             if let discussion = model.discussion { ReplySheet(model: model, pullRequest: discussion.pullRequest, thread: thread) }

@@ -1245,11 +1245,13 @@ struct RepoView: View {
     private var panes: some View {
         NavigationSplitView(columnVisibility: $sidebar) {
             Sidebar(model: model) { newBranchStart = .some($0) }
+                .frame(minWidth: 200) // the column's own minimum gives way when the window is small
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
                 .toolbar(removing: model.merging == nil ? nil : .sidebarToggle)
         } detail: {
             if let file = model.merging, model.repo != nil {
                 MergePage(model: model, path: file)
+                    .frame(minWidth: 740, minHeight: 430)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8)
                     .navigationTitle(Repositories.name(model.path))
@@ -1262,7 +1264,8 @@ struct RepoView: View {
                         Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
                     }
                 }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // The least the panes fit in: files and diff side by side, below a short history. The window stops there.
+                    .frame(minWidth: 570, maxWidth: .infinity, minHeight: 430, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8) // clear of the toolbar
                     .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
