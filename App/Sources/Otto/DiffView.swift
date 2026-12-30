@@ -116,8 +116,10 @@ struct DiffView: View {
             // Shows the layout in use, also while it is chosen automatically (Settings ▸ Layout).
             Picker("Layout", selection: Binding(get: { split }, set: { layout = $0 ? "split" : "unified" })) {
                 if short {
-                    Image(systemName: "rectangle").accessibilityLabel("Unified").tag(false)
-                    Image(systemName: "rectangle.split.2x1").accessibilityLabel("Split").tag(true)
+                    // A colour on the icon itself lets the control turn it over on the chosen side's fill; the window's
+                    // own text colour (see RepoView) would stay on it, dark on dark.
+                    Image(systemName: "rectangle").foregroundStyle(Color.ottoText).accessibilityLabel("Unified").tag(false)
+                    Image(systemName: "rectangle.split.2x1").foregroundStyle(Color.ottoText).accessibilityLabel("Split").tag(true)
                 } else {
                     Text("Unified").tag(false)
                     Text("Split").tag(true)
