@@ -1163,11 +1163,12 @@ final class FocusTable: NSTableView {
     }
 }
 
-/// A button over a table's lines. It is where one starts to drag over them, just before the code: a drag selects
-/// lines as if it weren't there, and only a click presses it.
+/// A button over a table's lines. It is where one starts to drag over them, just before the code: a drag, and a click
+/// with ⇧ or ⌘, selects lines as if it weren't there. Only a plain click presses it.
 final class LineButton: NSButton {
     override func mouseDown(with event: NSEvent) {
         guard isEnabled, let window, let table = superview as? NSTableView else { return super.mouseDown(with: event) }
+        guard event.modifierFlags.isDisjoint(with: [.shift, .command]) else { return table.mouseDown(with: event) } // adds to the selection
         highlight(true)
         while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             let (from, to) = (event.locationInWindow, next.locationInWindow)

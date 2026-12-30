@@ -115,8 +115,8 @@ import Testing
         button.action = #selector(Target.click)
         table.addSubview(button)
         let start = button.convert(NSPoint(x: 10, y: 10), to: nil)
-        func event(_ type: NSEvent.EventType, _ dy: CGFloat) throws -> NSEvent {
-            try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + dy), modifierFlags: [], timestamp: 0,
+        func event(_ type: NSEvent.EventType, _ dy: CGFloat, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + dy), modifierFlags: flags, timestamp: 0,
                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         }
         window.postEvent(try event(.leftMouseUp, 1), atStart: false)
@@ -125,6 +125,8 @@ import Testing
         window.postEvent(try event(.leftMouseDragged, 30), atStart: false)
         button.mouseDown(with: try event(.leftMouseDown, 0))
         #expect(target.clicks == 1 && table.pressed == 1)
+        button.mouseDown(with: try event(.leftMouseDown, 0, .shift))
+        #expect(target.clicks == 1 && table.pressed == 2)
         _ = window.nextEvent(matching: .leftMouseDragged, until: .now, inMode: .eventTracking, dequeue: true)
     }
 }
