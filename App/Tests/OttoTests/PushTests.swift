@@ -21,6 +21,29 @@ import Testing
         #expect(outgoing(total: 0, missing: 1).canPush(force: true)) // takes commits back
     }
 
+    @Test func pullFromThePushWindowComesBackToIt() async throws {
+        let folder = RepoModelTests.Folder()
+        let r = folder.repo("a", file: "one.txt")
+        r.git("init", "-q", "--bare", "../origin.git")
+        r.git("remote", "add", "origin", "../origin.git")
+        r.git("push", "-q", "-u", "origin", "HEAD")
+        r.git("commit", "-q", "--allow-empty", "-m", "Theirs")
+        r.git("push", "-q")
+        r.git("reset", "-q", "--hard", "HEAD~1")
+        r.git("commit", "-q", "--allow-empty", "-m", "Mine")
+        let model = RepoModel()
+        model.open(r.path, remember: false)
+        #expect(await base.until { model.branches.contains { $0.remote } })
+        let repo = try #require(model.repo)
+        #expect(try repo.outgoing().missingTotal == 1)
+
+        model.pullsBeforePush = true
+        model.pushConfirmed()
+        #expect(await base.until { model.busy == nil && model.pushing != nil })
+        #expect(model.alert == nil && !model.pullsBeforePush && model.pushing?.force == false)
+        #expect(try repo.outgoing().missingTotal == 0)
+    }
+
     @Test func nothingGoesBeforeItIsConfirmed() async throws {
         let folder = RepoModelTests.Folder()
         let r = folder.repo("a", file: "one.txt")

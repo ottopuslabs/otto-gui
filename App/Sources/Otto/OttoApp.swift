@@ -231,6 +231,8 @@ final class RepoModel {
     /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
     var pushing: PushRequest?
     @ObservationIgnored var confirmedPush: (seen: Outgoing, force: Bool)?
+    /// Pull was chosen there: it runs once the sheet is gone, which then comes back.
+    @ObservationIgnored var pullsBeforePush = false
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
     /// The sheet with all worktrees is open, those with these paths selected.
@@ -401,7 +403,7 @@ final class RepoModel {
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
-        (pushing, confirmedPush) = (nil, nil)
+        (pushing, confirmedPush, pullsBeforePush) = (nil, nil, false)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
