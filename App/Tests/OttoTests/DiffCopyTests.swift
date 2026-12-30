@@ -96,8 +96,25 @@ import Testing
         }
     }
 
+    /// To one column and back.
+    @Test func theOldSideStaysChosenInTheOtherLayout() throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: true)
+        let table = try #require(scroll.documentView as? NSTableView)
+        c.press(row: 2, x: 10, extending: false)
+        table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        for split in [false, true] {
+            let lines = c.selectedLines()
+            c.split = split
+            c.rebuild()
+            table.reloadData()
+            c.select(lines)
+            #expect(c.text(rows: table.selectedRowIndexes) == "line 1")
+        }
+        #expect(c.side == .old)
+    }
+
     /// The comment button is where a drag over the lines starts: only a click presses it.
-    @Test func aDragFromTheCommentButtonSelectsLines() throws {
+    @Test func aDragFromTheCommentButtonSelectsLines() {
         final class Lines: NSTableView {
             var pressed = 0
             override func mouseDown(with event: NSEvent) { pressed += 1 }
@@ -106,7 +123,13 @@ import Testing
             var clicks = 0
             @objc func click() { clicks += 1 }
         }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        /// Hands out its own events. Waiting for real ones stops the main run loop, and with it, as a success, the whole test run.
+        final class Scripted: NSWindow {
+            var events: [NSEvent] = []
+            override func nextEvent(matching mask: NSEvent.EventTypeMask) -> NSEvent? { events.isEmpty ? nil : events.removeFirst() }
+            override func postEvent(_ event: NSEvent, atStart: Bool) { events.insert(event, at: atStart ? 0 : events.count) }
+        }
+        let window = Scripted(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let table = Lines(frame: NSRect(x: 0, y: 0, width: 200, height: 200)), target = Target()
         window.contentView?.addSubview(table)
@@ -115,18 +138,18 @@ import Testing
         button.action = #selector(Target.click)
         table.addSubview(button)
         let start = button.convert(NSPoint(x: 10, y: 10), to: nil)
-        func event(_ type: NSEvent.EventType, _ dy: CGFloat, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
-            try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + dy), modifierFlags: flags, timestamp: 0,
-                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        func event(_ type: NSEvent.EventType, _ dy: CGFloat, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + dy), modifierFlags: flags, timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         }
-        window.postEvent(try event(.leftMouseUp, 1), atStart: false)
-        button.mouseDown(with: try event(.leftMouseDown, 0))
+        window.postEvent(event(.leftMouseUp, 1), atStart: false)
+        button.mouseDown(with: event(.leftMouseDown, 0))
         #expect(target.clicks == 1 && table.pressed == 0)
-        window.postEvent(try event(.leftMouseDragged, 30), atStart: false)
-        button.mouseDown(with: try event(.leftMouseDown, 0))
+        window.postEvent(event(.leftMouseDragged, 30), atStart: false)
+        button.mouseDown(with: event(.leftMouseDown, 0))
         #expect(target.clicks == 1 && table.pressed == 1)
-        button.mouseDown(with: try event(.leftMouseDown, 0, .shift))
+        button.mouseDown(with: event(.leftMouseDown, 0, .shift))
         #expect(target.clicks == 1 && table.pressed == 2)
-        _ = window.nextEvent(matching: .leftMouseDragged, until: .now, inMode: .eventTracking, dequeue: true)
+        #expect(window.events.count == 1, "the drag is handed on to the table")
     }
 }

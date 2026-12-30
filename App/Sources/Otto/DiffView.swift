@@ -558,6 +558,14 @@ struct DiffTable: NSViewRepresentable {
         func select(_ lines: Set<LineKey>) {
             guard let table else { return }
             if lines.isEmpty || !split { side = nil }
+            if split, side == nil, let diff { // from one column: the side these lines are on, if it is only one
+                let kinds = Set(lines.map { diff.hunks[$0.hunk].lines[Int($0.line)].kind })
+                side = switch (kinds.contains(.removed), kinds.contains(.added)) {
+                case (true, false): .old
+                case (false, true): .new
+                default: nil
+                }
+            }
             let rows = lines.isEmpty ? [] : items.indices.filter { row in
                 switch items[row] {
                 case let .line(h, i): lines.contains(LineKey(hunk: h, line: UInt32(i)))
