@@ -18,7 +18,7 @@ jobs:
   release:
     # Its Xcode has the macOS 26 SDK, which the toolbar and glass panels need. The app is built for both
     # architectures on either kind of Mac; MAC_RUNNER is explained in ci.yml.
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
     env:
       HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
       HAS_NOTARY: ${{ secrets.APPLE_APP_PASSWORD != '' }}

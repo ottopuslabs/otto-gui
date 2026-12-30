@@ -40,9 +40,9 @@ Each pushed tag runs `.github/workflows/release.yml`:
 3. It publishes the DMG and a filled-in `otto.rb` cask on a new GitHub Release, with the
    version's `CHANGELOG.md` section as the release notes (rc tags use the `X.Y.Z` section).
 
-If the run waits long for a machine, GitHub's Apple silicon Macs are all taken: set the repository variable
-`MAC_RUNNER` to `macos-26-intel` (Settings ▸ Secrets and variables ▸ Actions ▸ Variables), then cancel and
-re-run it. That is about three times as slow. Delete the variable afterwards.
+It runs on GitHub's Intel Macs. The Apple silicon ones are about three times as fast but often all taken, and
+GitHub gives a run up after 15 minutes without a machine. To use them, set the repository variable
+`MAC_RUNNER` to `macos-26` (Settings ▸ Secrets and variables ▸ Actions ▸ Variables); delete it to go back.
 
 The Homebrew tap (`<owner>/homebrew-tap`, sources in [packaging/homebrew-tap](../packaging/homebrew-tap))
 picks new releases up within 6 hours; run its `update` workflow from the Actions tab to do it at once.
