@@ -12745,12 +12745,22 @@
         }
       }
     },
-    "Copy Commit Hashes": {
+    "Copy Hashes": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit Hash’lerini Kopyala"
+            "value": "Hash’leri Kopyala"
+          }
+        }
+      }
+    },
+    "Hashes copied: %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hash kopyalandı"
           }
         }
       }

@@ -129,6 +129,7 @@ struct SearchProgress: NSViewRepresentable {
 struct AnswerBox: View {
     let model: RepoModel
     @State private var height: CGFloat = 0
+    @State private var copied = false
 
     var body: some View {
         if let asked = model.asked, !asked.closed, let answer = asked.result?.answer, !answer.isEmpty {
@@ -152,13 +153,10 @@ struct AnswerBox: View {
                 if let search = asked.result?.search {
                     Divider()
                     HStack(spacing: 8) {
-                        Text(verbatim: search).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).textSelection(.enabled)
+                        Text(verbatim: search).font(.callout.monospaced()).foregroundStyle(copied ? .primary : .secondary)
+                            .lineLimit(1).truncationMode(.tail).textSelection(.enabled)
                         Spacer(minLength: 0)
-                        Button("Copy Commit Hashes") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(search, forType: .string)
-                        }
-                        .buttonStyle(.link).fixedSize()
+                        CopyButton(title: "Copy Hashes", copied: "Hashes copied: \(asked.result?.hits.count ?? 0)", done: $copied) { search }
                     }
                     .help("Paste it into the search field to see these commits again, without asking")
                 }
