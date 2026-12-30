@@ -53,4 +53,13 @@ jobs:
         if: github.event_name == 'push'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: ./scripts/package.sh   # app + unsigned DMG, keeps packaging working
-      - run: swift test --package-path App # tests of the app; needs the xcframework package.sh built, no linker flags
+      - name: Tests of the app # needs the xcframework package.sh built, no linker flags
+        timeout-minutes: 20 # they take about 5; a job that is cancelled loses its log
+        run: |
+          # A test that hangs says where: its stacks are in the log after 10 minutes.
+          ( sleep 600; for p in $(pgrep -f 'OttoPackageTests|swiftpm-testing-helper'); do sample "$p" 3 -file "$RUNNER_TEMP/$p.txt" && cat "$RUNNER_TEMP/$p.txt"; done ) &
+          watch=$!
+          status=0
+          swift test --package-path App || status=$?
+          kill $watch 2>/dev/null || true
+          exit $status
