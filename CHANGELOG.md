@@ -16,7 +16,7 @@ User-visible changes per version. The release workflow uses the matching section
 
 ### Changed
 
-- Copying lines from a diff is easier, in commits, files and pull requests: side by side, only the side you drag over is selected and copied, so old and new code no longer get mixed. A Copy N Lines button appears above the selected lines, Esc clears the selection, a drag can start on the comment button too, and comments that arrive leave your selection where it is ([#130](https://github.com/ottopuslabs/otto-gui/issues/130))
+- Copy any part of a diff's text, in commits, files and pull requests: select it with the mouse, from a single word to many lines, and press ⌘C. A double-click selects a word and puts a cursor there that the arrow keys move; Esc or a click outside the diff brings back ↑ and ↓ from change to change. Dragging over the line numbers selects whole lines, with a Copy N Lines button above them. Side by side, only the side you drag over is copied, and comments that arrive leave your selection where it is ([#130](https://github.com/ottopuslabs/otto-gui/issues/130))
 
 ### Fixed
 

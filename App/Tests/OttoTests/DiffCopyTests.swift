@@ -114,6 +114,50 @@ import Testing
         #expect(c.side == .old)
     }
 
+    /// Any part of the text, on one side, over titles and lines the side doesn't have.
+    @Test(arguments: [false, true]) func partOfTheTextIsSelected(split: Bool) throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: split)
+        let table = try #require(scroll.documentView as? NSTableView), m = c.metrics
+        func at(_ row: Int, _ column: CGFloat) -> CGPoint { CGPoint(x: m.gutter + column * m.charWidth, y: table.rect(ofRow: row).midY) }
+        c.press(row: 1, x: 100, extending: false)
+        #expect(!c.pressText(at: CGPoint(x: 5, y: at(1, 0).y), clicks: 1, extending: false), "the line's number selects lines")
+        #expect(c.pressText(at: at(1, 2.1), clicks: 1, extending: false))
+        #expect(c.markedText == nil && !c.cursor)
+        c.dragText(to: at(1, 4.1))
+        #expect(c.markedText == "ne")
+        c.dragText(to: at(3, 4.1))
+        #expect(c.markedText == "ne 0\nline 1\nline")
+        #expect(table.selectedRowIndexes == IndexSet(1...3))
+        #expect(c.picked == [0: split ? [1, 2, 3] : [1, 2]], "the buttons take the lines it is in")
+        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        c.tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification, object: table))
+        #expect(c.markedText == nil, "lines selected otherwise replace it")
+    }
+
+    @Test func aDoubleClickBringsTheCursor() throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks)
+        let table = try #require(scroll.documentView as? NSTableView), m = c.metrics
+        #expect(!c.moveCursor(.downArrow, []), "without a cursor the keys go from change to change")
+        #expect(c.pressText(at: CGPoint(x: m.gutter + 1.2 * m.charWidth, y: table.rect(ofRow: 4).midY), clicks: 2, extending: false))
+        #expect(c.markedText == "line" && c.cursor)
+        #expect(c.moveCursor(.downArrow, []) && c.moveCursor(.downArrow, []))
+        #expect(c.marked?.caret == TextPlace(key: .init(hunk: 1, line: 0), column: 4), "over the next hunk's title")
+        #expect(c.moveCursor(.leftArrow, .shift) && c.markedText == "e")
+        #expect(c.moveCursor(.leftArrow, [.shift, .command]) && c.markedText == "line")
+        #expect(c.moveCursor(.leftArrow, []) && c.moveCursor(.leftArrow, []))
+        #expect(c.marked?.caret == TextPlace(key: .init(hunk: 0, line: 4), column: 6), "on to the end of the line before")
+        c.endCursor()
+        #expect(c.marked == nil && !c.moveCursor(.downArrow, []))
+    }
+
+    @Test func wordsAreIdentifiers() {
+        func word(_ text: String, _ at: Int) -> String { (text as NSString).substring(with: DiffTable.Coordinator.word(in: text as NSString, at: at)) }
+        #expect(word("self.list_orders(x)", 8) == "list_orders")
+        #expect(word("self.list_orders(x)", 16) == "list_orders", "behind its last letter")
+        #expect(word("a  + b", 3) == "+")
+        #expect(word("", 0) == "")
+    }
+
     /// The buttons keep their titles in a narrow pane; the copy button becomes its icon.
     @Test func theCopyButtonGivesWay() throws {
         let view = HunkHeaderView(frame: NSRect(x: 0, y: 0, width: 900, height: 38))

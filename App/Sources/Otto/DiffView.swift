@@ -197,7 +197,7 @@ struct StepKeys: NSViewRepresentable {
 }
 
 /// NSTableView with fixed-height (or computed, when wrapping) rows: smooth with 20 000 lines,
-/// where a SwiftUI stack stutters. Lines are drawn directly; drag, ⇧- or ⌘-click to select lines, ⌘C to copy them.
+/// where a SwiftUI stack stutters. Lines are drawn directly; drag to select text, or lines beside it, ⌘C to copy.
 struct DiffTable: NSViewRepresentable {
     let diff: FileDiff
     let id: String
@@ -252,12 +252,14 @@ struct DiffTable: NSViewRepresentable {
         (c.table as? FocusTable)?.copyText = { [weak c] in c?.text(rows: $0, at: $1) }
         (c.table as? FocusTable)?.onPress = { [weak c] in c?.press(row: $0, x: $1, extending: $2) }
         (c.table as? FocusTable)?.commentPlace = suggestions.comment == nil ? nil : { [weak c] in c?.commentPlace(row: $0, x: $1) }
+        (c.table as? FocusTable)?.text = c
         steps.table = c
         defer { c.reveal(suggestions.revealed) }
         guard c.id != id || c.suggestions != suggestions.items || c.threads != suggestions.threads || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
         let newFile = c.id != id
         // Comments that arrive, and the other layout, leave the lines selected.
         let kept = newFile || c.diff != diff ? [] : c.selectedLines()
+        if newFile || c.diff != diff || c.split != split { c.clearText() }
         (c.id, c.diff, c.split, c.wrap, c.actions, c.suggestions) = (id, diff, split, wrap, actions, suggestions.items)
         c.threads = suggestions.threads
         c.rebuild()
@@ -266,7 +268,9 @@ struct DiffTable: NSViewRepresentable {
         c.offset = 0
         table.tableColumns[0].minWidth = 200
         table.tableColumns[0].width = max(table.tableColumns[0].minWidth, scroll.contentSize.width)
+        c.marking = true // a reload drops the selected rows for a moment
         table.reloadData()
+        c.marking = false
         c.select(kept)
         if newFile {
             let backwards = steps.entering.map { $0.id == id && $0.direction < 0 } ?? false
@@ -323,6 +327,14 @@ struct DiffTable: NSViewRepresentable {
         var offset: CGFloat = 0
         /// Side by side, the side whose lines are selected: the one the mouse was pressed on. Nil before that.
         private(set) var side: Side?
+        /// Text selected within the lines, on `side`; the rows it is in are selected too. See DiffText.swift.
+        var marked: MarkedText?
+        /// A cursor is at its caret, and the arrow keys move it.
+        var cursor = false
+        /// Where ↑ and ↓ keep the cursor across shorter lines.
+        var goal: CGFloat?
+        /// The rows are being selected for `marked`; any other change of theirs ends it.
+        var marking = false
         enum Side { case old, new }
         /// Selected changed lines per hunk: what the buttons act on.
         private(set) var picked: [Int: Set<UInt32>] = [:]
@@ -406,6 +418,7 @@ struct DiffTable: NSViewRepresentable {
         func takeFocus() { table?.window?.makeFirstResponder(table) }
 
         func go(_ direction: Int) -> Bool {
+            endCursor()
             guard let table, !changes.isEmpty else { return false }
             let seen = table.rows(in: table.visibleRect), visible = seen.location..<NSMaxRange(seen)
             let next: Int?
@@ -522,8 +535,9 @@ struct DiffTable: NSViewRepresentable {
             guard !extending || side == nil || table?.selectedRowIndexes.isEmpty != false else { return }
             guard let new = sideAt(row: row, x: x), new != side else { return }
             side = new
+            marked = nil // was on the other one
             // A click on the other side of a line that is selected already doesn't change which rows are.
-            if let table, !table.selectedRowIndexes.isEmpty { tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification, object: table)) }
+            if let table, !table.selectedRowIndexes.isEmpty { selectionChanged() }
         }
 
         /// The side of a pair at x, or its other one where that is empty.
@@ -535,7 +549,7 @@ struct DiffTable: NSViewRepresentable {
 
         /// The line a row gives when it is copied. A pair gives the chosen side, which can be empty; before one is
         /// chosen its new side, or the old one when there is no other.
-        private func line(row: Int, side: Side?) -> LineKey? {
+        func line(row: Int, side: Side?) -> LineKey? {
             guard items.indices.contains(row) else { return nil }
             switch items[row] {
             case let .line(h, i): return LineKey(hunk: h, line: UInt32(i))
@@ -550,7 +564,10 @@ struct DiffTable: NSViewRepresentable {
             }
         }
 
-        struct LineKey: Hashable { let hunk: Int, line: UInt32 }
+        struct LineKey: Hashable, Comparable {
+            let hunk: Int, line: UInt32
+            static func < (a: Self, b: Self) -> Bool { (a.hunk, a.line) < (b.hunk, b.line) }
+        }
 
         func selectedLines() -> Set<LineKey> {
             Set((table?.selectedRowIndexes ?? []).compactMap { line(row: $0, side: side) })
@@ -575,8 +592,10 @@ struct DiffTable: NSViewRepresentable {
                 default: false
                 }
             }
+            marking = true
             table.selectRowIndexes(IndexSet(rows), byExtendingSelection: false)
-            tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification, object: table)) // `picked` is empty after a rebuild
+            marking = false
+            selectionChanged() // `picked` is empty after a rebuild
         }
 
         /// The code of the lines in these rows, without numbers and signs. Side by side that of the selected side, or
@@ -586,6 +605,14 @@ struct DiffTable: NSViewRepresentable {
             let side = x.flatMap { x in rows.first.flatMap { sideAt(row: $0, x: x) } } ?? self.side
             let lines = rows.compactMap { line(row: $0, side: side) }.map { diff.hunks[$0.hunk].lines[Int($0.line)].text }
             return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
+
+        private func show(selectionIn view: DiffLineView, _ row: Int) {
+            view.mark = mark(row: row)
+            // Under selected text the lines are only a hint of what the buttons take, and nothing without buttons.
+            let quiet = marked.map { !$0.isEmpty } ?? false || cursor
+            view.strength = quiet ? 0.1 : 0.3
+            view.selection = quiet && actions.isEmpty ? .none : selection(row: row)
         }
 
         /// How a row shows that it is selected.
@@ -601,6 +628,12 @@ struct DiffTable: NSViewRepresentable {
         func tableViewSelectionIsChanging(_ notification: Notification) { tableViewSelectionDidChange(notification) }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
+            guard !marking else { return }
+            (marked, cursor) = (nil, false)
+            selectionChanged()
+        }
+
+        func selectionChanged() {
             guard let table, let diff else { return }
             picked = [:]
             for row in table.selectedRowIndexes {
@@ -619,7 +652,7 @@ struct DiffTable: NSViewRepresentable {
             let visible = table.rows(in: table.visibleRect)
             for row in visible.location..<(visible.location + visible.length) {
                 switch table.view(atColumn: 0, row: row, makeIfNecessary: false) {
-                case let view as DiffLineView: view.selection = selection(row: row)
+                case let view as DiffLineView: show(selectionIn: view, row)
                 case let view as HunkHeaderView: if case let .header(h) = items[row] { configure(view, h) }
                 default: break
                 }
@@ -668,7 +701,7 @@ struct DiffTable: NSViewRepresentable {
             view.wrap = wrap
             view.offset = wrap ? 0 : offset
             fill(view)
-            view.selection = selection(row: row)
+            show(selectionIn: view, row)
             view.current = isCurrent(row)
             return view
         }
@@ -742,6 +775,15 @@ struct DiffMetrics {
         l.text.count + 3 * l.text.reduce(0) { $0 + ($1 == "\t" ? 1 : 0) } + (l.noEol ? 4 : 0)
     }
 
+    func paragraph(wrap: Bool) -> NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        p.lineBreakMode = wrap ? .byCharWrapping : .byClipping
+        p.tabStops = []
+        p.defaultTabInterval = 4 * charWidth
+        p.lineSpacing = 2 * inset // wrapped lines keep the row rhythm
+        return p
+    }
+
     func height(_ l: DiffLine, width: CGFloat) -> CGFloat {
         let perLine = max(1, Int(width / charWidth))
         return CGFloat(max(1, (Self.columns(l) + perLine - 1) / perLine)) * lineHeight
@@ -760,6 +802,10 @@ final class DiffLineView: NSView {
     var syntax = Syntax.plain { didSet { if syntax != oldValue { redraw() } } }
     var wrap = false { didSet { if wrap != oldValue { redraw(); needsLayout = true } } }
     var selection = Selection.none { didSet { if selection != oldValue { redraw() } } }
+    var strength: CGFloat = 0.3 { didSet { if strength != oldValue { redraw() } } }
+    /// Selected text and the cursor, on the new side of a pair or else the first one.
+    struct Mark: Equatable { var new: Bool, range: NSRange?, goesOn: Bool, caret: Int? }
+    var mark: Mark? { didSet { if mark != oldValue { redraw() } } }
     /// One side of a pair, and whether its other side is meant too by the buttons above.
     enum Selection: Equatable { case none, all, old(other: Bool), new(other: Bool) }
     /// Part of the change the reader is at.
@@ -855,14 +901,14 @@ final class DiffLineView: NSView {
 
     private func paintFirst(_ rect: NSRect) {
         switch content {
-        case let .unified(line): draw(line, in: rect, number: line.kind == .removed ? line.oldLine : line.newLine, selected: selection == .none ? 0 : 0.3)
+        case let .unified(line): draw(line, in: rect, number: line.kind == .removed ? line.oldLine : line.newLine, selected: selection == .none ? 0 : strength, mark: mark)
         case let .split(left, _):
             let selected: CGFloat = switch selection {
-            case .all, .old: 0.3
-            case .new(other: true) where left?.kind == .removed: 0.12
+            case .all, .old: strength
+            case .new(other: true) where left?.kind == .removed: strength * 0.4
             default: 0
             }
-            side(left, in: rect, number: left?.oldLine, selected: selected)
+            side(left, in: rect, number: left?.oldLine, selected: selected, mark: mark?.new == false ? mark : nil)
         }
         if current {
             NSColor.ottoAccent.setFill()
@@ -873,18 +919,18 @@ final class DiffLineView: NSView {
     private func paintSecond(_ rect: NSRect) {
         guard case let .split(_, right) = content else { return }
         let selected: CGFloat = switch selection {
-        case .all, .new: 0.3
-        case .old(other: true) where right?.kind == .added: 0.12
+        case .all, .new: strength
+        case .old(other: true) where right?.kind == .added: strength * 0.4
         default: 0
         }
-        side(right, in: rect, number: right?.newLine, selected: selected)
+        side(right, in: rect, number: right?.newLine, selected: selected, mark: mark?.new == true ? mark : nil)
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: 1, height: rect.height).fill()
     }
 
-    private func side(_ line: DiffLine?, in rect: NSRect, number: UInt32?, selected: CGFloat) {
+    private func side(_ line: DiffLine?, in rect: NSRect, number: UInt32?, selected: CGFloat, mark: Mark?) {
         if let line {
-            draw(line, in: rect, number: number, selected: selected)
+            draw(line, in: rect, number: number, selected: selected, mark: mark)
         } else {
             NSColor.labelColor.withAlphaComponent(0.03).setFill()
             rect.fill()
@@ -892,18 +938,19 @@ final class DiffLineView: NSView {
     }
 
     /// `selected`: how strong the selection's colour is, 0 without one.
-    private func draw(_ line: DiffLine, in rect: NSRect, number: UInt32?, selected: CGFloat) {
+    private func draw(_ line: DiffLine, in rect: NSRect, number: UInt32?, selected: CGFloat, mark: Mark?) {
         let tint: NSColor? = switch line.kind {
         case .added: .systemGreen
         case .removed: .systemRed
         case .context: nil
         }
-        if selected > 0 {
-            NSColor.ottoAccent.withAlphaComponent(selected).setFill()
-            rect.fill()
-        } else if let tint {
+        if let tint, selected < 0.2 { // a hint leaves the line its colour
             tint.withAlphaComponent(0.15).setFill()
             rect.fill()
+        }
+        if selected > 0 {
+            NSColor.ottoAccent.withAlphaComponent(selected).setFill()
+            rect.fill(using: .sourceOver)
         }
 
         let m = metrics
@@ -925,7 +972,7 @@ final class DiffLineView: NSView {
         let text = NSMutableAttributedString(string: line.text, attributes: [
             .font: m.font,
             .foregroundColor: NSColor.ottoText,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: m.paragraph(wrap: wrap),
         ])
         syntax.color(text, line: line.text)
         // Marks the words that changed; on a line that is new almost throughout they would only add noise.
@@ -936,6 +983,12 @@ final class DiffLineView: NSView {
                     text.addAttribute(.backgroundColor, value: tint.withAlphaComponent(0.36), range: range)
                 }
             }
+        }
+        if let mark, let range = mark.range {
+            let color = NSColor.ottoAccent.withAlphaComponent(0.4)
+            text.addAttribute(.backgroundColor, value: color, range: range)
+            // The line's end is selected too; this also shows on an empty line.
+            if mark.goesOn { text.append(.init(string: " ", attributes: [.font: m.font, .backgroundColor: color, .paragraphStyle: m.paragraph(wrap: wrap)])) }
         }
         if line.noEol {
             text.append(.init(string: " ⏎̸", attributes: [.font: m.font, .foregroundColor: NSColor.tertiaryLabelColor]))
@@ -948,16 +1001,12 @@ final class DiffLineView: NSView {
         NSGraphicsContext.saveGraphicsState()
         NSRect(x: x, y: rect.minY, width: max(0, rect.maxX - x), height: rect.height).clip() // keep the gutter clear
         text.draw(with: textRect, options: [.usesLineFragmentOrigin])
+        if let caret = mark?.caret {
+            let at = TextLayout(line.text, metrics: m, width: textRect.width, wrap: wrap).caret(caret)
+            NSColor.ottoText.setFill()
+            NSRect(x: max(x, textRect.minX + at.minX - 1), y: rect.minY + at.minY + 2, width: 2, height: m.lineHeight - 4).fill()
+        }
         NSGraphicsContext.restoreGraphicsState()
-    }
-
-    private var paragraph: NSParagraphStyle {
-        let p = NSMutableParagraphStyle()
-        p.lineBreakMode = wrap ? .byCharWrapping : .byClipping
-        p.tabStops = []
-        p.defaultTabInterval = 4 * metrics.charWidth
-        p.lineSpacing = 2 * metrics.inset // wrapped lines keep the row rhythm
-        return p
     }
 
     /// Core gives byte offsets into the UTF-8 text; AppKit wants UTF-16 ranges.
@@ -1079,7 +1128,70 @@ final class FocusTable: NSTableView {
     /// ↑ and ↓ without modifiers, when set.
     var onStep: ((Int) -> Void)?
 
+    /// The text in the lines, selected with the mouse or walked through with a cursor.
+    weak var text: DiffTable.Coordinator?
+    /// While there is a cursor: a click outside the diff ends it, also one that takes no focus.
+    private var outside: Any?
+
+    private func watchCursor() {
+        if text?.cursor == true, outside == nil {
+            outside = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let inside = event.window === self.window && self.enclosingScrollView.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } == true
+                    if !inside { self.text?.endCursor() }
+                    self.watchCursor()
+                }
+                return event
+            }
+        } else if text?.cursor != true, let monitor = outside {
+            NSEvent.removeMonitor(monitor)
+            outside = nil
+        }
+    }
+
+    override func viewWillMove(toWindow window: NSWindow?) {
+        super.viewWillMove(toWindow: window)
+        if window == nil { text?.endCursor(); watchCursor() }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        if ok { text?.endCursor(); watchCursor() }
+        return ok
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for rect in text?.codeRects() ?? [] { addCursorRect(rect.intersection(visibleRect), cursor: .iBeam) }
+    }
+
+    /// Selects text until the button is up, scrolling at the edges.
+    private func trackText(from event: NSEvent) -> Bool {
+        guard let text, let window else { return false }
+        var last = event, moved = false
+        NSEvent.startPeriodicEvents(afterDelay: 0.1, withPeriod: 0.05)
+        defer { NSEvent.stopPeriodicEvents() }
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .periodic]) {
+            if next.type == .leftMouseUp { break }
+            if next.type == .leftMouseDragged {
+                let (a, b) = (event.locationInWindow, next.locationInWindow)
+                last = next
+                moved = moved || hypot(a.x - b.x, a.y - b.y) > 3 // a hand that shakes only clicks
+            }
+            guard moved else { continue }
+            autoscroll(with: last)
+            text.dragText(to: convert(last.locationInWindow, from: nil))
+            text.showCaret()
+        }
+        return moved
+    }
+
+    private var clicks = 0
+
     override func keyDown(with event: NSEvent) {
+        if text?.moveCursor(event.specialKey, event.modifierFlags) == true { return }
+        if event.keyCode == 53, text?.cursor == true { text?.endCursor(); watchCursor(); return } // Esc: back to the changes
         let plain = event.modifierFlags.isDisjoint(with: [.shift, .command, .option, .control])
         switch event.specialKey {
         case .downArrow? where plain && onStep != nil: onStep?(1)
@@ -1104,6 +1216,20 @@ final class FocusTable: NSTableView {
         onPress?(row(at: spot), spot.x, !event.modifierFlags.isDisjoint(with: [.shift, .command]))
         plus.isHidden = true // it doesn't follow the pointer during a drag
         dragging = true
+        defer { watchCursor() }
+        clicks += 1
+        if event.modifierFlags.isDisjoint(with: .command), text?.pressText(at: spot, clicks: event.clickCount, extending: event.modifierFlags.contains(.shift)) == true {
+            window?.makeFirstResponder(self)
+            let moved = trackText(from: event), click = clicks
+            dragging = false
+            // The layout waits for a second click, or that one would meet another word.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (moved ? 0 : NSEvent.doubleClickInterval)) { [weak self] in
+                guard let self, clicks == click, window?.firstResponder === self else { return }
+                onFocus?()
+            }
+            return
+        }
+        text?.clearText()
         super.mouseDown(with: event)
         dragging = false
         if window?.firstResponder === self { onFocus?() }
@@ -1116,9 +1242,9 @@ final class FocusTable: NSTableView {
     var copyText: ((IndexSet, CGFloat?) -> String?)?
 
     @objc func copy(_ sender: Any?) {
-        guard let text = (sender as? NSMenuItem)?.representedObject as? String ?? copyText?(selectedRowIndexes, nil) else { return }
+        guard let copied = (sender as? NSMenuItem)?.representedObject as? String ?? text?.markedText ?? copyText?(selectedRowIndexes, nil) else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.general.setString(copied, forType: .string)
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
@@ -1168,6 +1294,7 @@ final class FocusTable: NSTableView {
     override func reloadData() {
         super.reloadData()
         plus.isHidden = true // its line may be another one now
+        window?.invalidateCursorRects(for: self)
     }
 
     /// Puts the button beside the line there. Returns whether that line takes a comment.
@@ -1187,7 +1314,7 @@ final class FocusTable: NSTableView {
         let menu = NSMenu()
         // The selection when the click is in it, else the line under the pointer.
         let row = row(at: spot)
-        if row >= 0, let text = selectedRowIndexes.contains(row) ? copyText?(selectedRowIndexes, nil) : copyText?(IndexSet(integer: row), spot.x) {
+        if row >= 0, let text = selectedRowIndexes.contains(row) ? self.text?.markedText ?? copyText?(selectedRowIndexes, nil) : copyText?(IndexSet(integer: row), spot.x) {
             let item = menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = text
