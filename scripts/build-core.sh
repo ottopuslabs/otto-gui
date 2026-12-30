@@ -1,8 +1,8 @@
 #!/bin/sh
 # Rust core → Swift bindings + App/OttoCoreFFI.xcframework (used by App/Package.swift).
 #   scripts/build-core.sh [release|debug]
-# Universal (arm64 + x86_64) when the x86_64-apple-darwin Rust target is installed
-# (CI installs it for main and releases; locally: rustup target add x86_64-apple-darwin), host arch otherwise.
+# Universal (arm64 + x86_64) when the Rust targets of both are installed (CI does that for main and releases;
+# locally: rustup target add aarch64-apple-darwin x86_64-apple-darwin), host arch otherwise.
 set -eu
 cd "$(dirname "$0")/.."
 PROFILE="${1:-release}"
@@ -10,7 +10,7 @@ FLAG=""; [ "$PROFILE" = release ] && FLAG="--release"
 
 HOST=$(rustc -vV | sed -n 's/^host: //p')
 # Always with --target, also for one architecture: the output folder, and so CI's cache, stays the same.
-if rustup target list --installed 2>/dev/null | grep -q '^x86_64-apple-darwin$'; then
+if [ "$(rustup target list --installed 2>/dev/null | grep -c -e '^aarch64-apple-darwin$' -e '^x86_64-apple-darwin$')" = 2 ]; then
   cargo build $FLAG -p otto-core --target aarch64-apple-darwin --target x86_64-apple-darwin # side by side
   mkdir -p target/universal/$PROFILE
   lipo -create -output target/universal/$PROFILE/libotto_core.a \
@@ -20,7 +20,7 @@ if rustup target list --installed 2>/dev/null | grep -q '^x86_64-apple-darwin$';
 else
   cargo build $FLAG -p otto-core --target "$HOST"
   STATIC=target/$HOST/$PROFILE/libotto_core.a
-  echo "host arch only (add the x86_64-apple-darwin target for a universal build)"
+  echo "host arch only (add the other *-apple-darwin target for a universal build)"
 fi
 
 rm -rf build/bindings App/OttoCoreFFI.xcframework
