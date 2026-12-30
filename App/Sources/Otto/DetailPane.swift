@@ -379,6 +379,7 @@ struct CommitHeader: View {
     let commit: CommitDetail
     /// Beside the file list, at its height; above it otherwise.
     var wide = false
+    @State private var copied = false
 
     var body: some View {
         let (summary, body) = splitMessage(commit.message)
@@ -414,13 +415,8 @@ struct CommitHeader: View {
                         Text("Commit").foregroundStyle(.secondary)
                         HStack(spacing: 4) {
                             Text(commit.id.prefix(10)).font(.callout.monospaced()).textSelection(.enabled)
-                            Button("Copy", systemImage: "doc.on.doc") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(commit.id, forType: .string)
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("Copy the full commit id")
+                            CopyButton(title: "Copy", copied: "Copied", iconOnly: true, done: $copied) { commit.id }
+                                .help("Copy the full commit id")
                         }
                     }
                     if !commit.parents.isEmpty {
