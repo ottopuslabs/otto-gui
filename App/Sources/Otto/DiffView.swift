@@ -1169,12 +1169,16 @@ final class FocusTable: NSTableView {
     /// Selects text until the button is up, scrolling at the edges.
     private func trackText(from event: NSEvent) -> Bool {
         guard let text, let window else { return false }
-        var last = event, moved = false
+        var last = event, moved = false, heard = Date()
+        NSEvent.stopPeriodicEvents() // starting them twice raises, and would leave the drag stuck
         NSEvent.startPeriodicEvents(afterDelay: 0.1, withPeriod: 0.05)
         defer { NSEvent.stopPeriodicEvents() }
         while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .periodic]) {
             if next.type == .leftMouseUp { break }
+            // The button is up, but its event went elsewhere: don't wait for it forever.
+            if next.type == .periodic, NSEvent.pressedMouseButtons & 1 == 0, heard.timeIntervalSinceNow < -1 { break }
             if next.type == .leftMouseDragged {
+                heard = Date()
                 let (a, b) = (event.locationInWindow, next.locationInWindow)
                 last = next
                 moved = moved || hypot(a.x - b.x, a.y - b.y) > 3 // a hand that shakes only clicks
