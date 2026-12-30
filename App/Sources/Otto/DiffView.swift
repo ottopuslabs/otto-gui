@@ -247,6 +247,7 @@ struct DiffTable: NSViewRepresentable {
         (c.table as? FocusTable)?.onStep = step
         c.onSuggestion = suggestions.act
         c.onReply = suggestions.reply
+        c.model = suggestions.model
         c.onComment = suggestions.comment
         (c.table as? FocusTable)?.copyText = { [weak c] in c?.text(rows: $0) }
         (c.table as? FocusTable)?.commentPlace = suggestions.comment == nil ? nil : { [weak c] in c?.commentPlace(row: $0, x: $1) }
@@ -302,6 +303,7 @@ struct DiffTable: NSViewRepresentable {
         var suggestions: [ReviewItem] = []
         var onSuggestion: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
         var threads: [PullRequestThread] = []
+        weak var model: RepoModel?
         var onReply: (PullRequestThread) -> Void = { _ in }
         var onComment: ((DiffLine) -> Void)?
         private var revealed: AnyHashable?
@@ -575,7 +577,7 @@ struct DiffTable: NSViewRepresentable {
             case let .suggestion(s, placed):
                 SuggestionCard(item: s, placed: placed) { [weak self] in self?.onSuggestion(s, $0) }
             case let .thread(t, placed):
-                ThreadCard(thread: t, placed: placed) { [weak self] in self?.onReply(t) }
+                ThreadCard(thread: t, placed: placed, model: model) { [weak self] in self?.onReply(t) }
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
             default: EmptyView()

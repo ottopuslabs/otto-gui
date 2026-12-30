@@ -197,6 +197,11 @@ impl Site {
         self.cli()?.json(&args, &request.to_string())
     }
 
+    /// Who is signed in, on GitLab.
+    pub fn user(&self) -> Result<Value, CoreError> {
+        self.cli()?.json(&["api", "--hostname", self.at().0, "--method", "GET", "user"], "")
+    }
+
     pub fn default_base(&self) -> Result<String, CoreError> {
         Ok(self.api("GET", "", None)?["default_branch"].as_str().unwrap_or("main").to_string())
     }

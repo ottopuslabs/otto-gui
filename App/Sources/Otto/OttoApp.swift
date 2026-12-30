@@ -301,6 +301,12 @@ final class RepoModel {
     var discussion: Discussion?
     var discussing = false
     var discussionProblem: String?
+    /// Threads the site is being asked to resolve or reopen, by their ids.
+    var settling: Set<String> = []
+    /// Threads resolved here a moment ago: they stay where they were, folded, until the reader moves on.
+    var settledHere: Set<String> = []
+    /// Bumped when something was written on the pull request: what was asked before that is out of date.
+    @ObservationIgnored var discussionChanges = 0
     var showingDiscussion = false
     @ObservationIgnored var discussionRead: Date?
     /// The thread the reader went to from the window with all of them.
@@ -414,6 +420,7 @@ final class RepoModel {
         (reviews, revealed, openingPullRequest, showingPlaces) = ([:], nil, false, false)
         (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
         (discussionRead, revealedThread, fetchingPullRequest, postingReview) = (nil, nil, false, nil)
+        (settling, settledHere) = ([], [])
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (viewed, searchesAll, searchProblem, reach, logged) = (nil, false, nil, 0, nil)
         switching = nil

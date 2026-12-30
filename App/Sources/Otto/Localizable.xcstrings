@@ -1,6 +1,266 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your Turn": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıra Sende"
+          }
+        }
+      }
+    },
+    "Waiting for Others": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başkalarını Bekleyen"
+          }
+        }
+      }
+    },
+    "All comments are resolved": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bütün yorumlar çözüldü"
+          }
+        }
+      }
+    },
+    "Previous Comment": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki Yorum"
+          }
+        }
+      }
+    },
+    "Next Comment": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki Yorum"
+          }
+        }
+      }
+    },
+    "Previous open comment": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki açık yorum"
+          }
+        }
+      }
+    },
+    "Next open comment": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki açık yorum"
+          }
+        }
+      }
+    },
+    "All Comments": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bütün Yorumlar"
+          }
+        }
+      }
+    },
+    "Everything written on the pull request, by whose turn it is": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’e yazılan her şey, sıranın kimde olduğuna göre"
+          }
+        }
+      }
+    },
+    "Resolve": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çözüldü Yap"
+          }
+        }
+      }
+    },
+    "Open it again on the pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’te yeniden aç"
+          }
+        }
+      }
+    },
+    "Mark it as resolved on the pull request": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request’te çözüldü olarak işaretle"
+          }
+        }
+      }
+    },
+    "The line was changed after this comment": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satır bu yorumdan sonra değişti"
+          }
+        }
+      }
+    },
+    "Resolved by %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ çözdü"
+          }
+        }
+      }
+    },
+    "Post and Resolve": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönder ve Çöz"
+          }
+        }
+      }
+    },
+    "Post and Reopen": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönder ve Yeniden Aç"
+          }
+        }
+      }
+    },
+    "Your answer is posted, but the comment was not resolved: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtın gönderildi, ama yorum çözülemedi: %@"
+          }
+        }
+      }
+    },
+    "Your answer is posted, but the comment was not reopened: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtın gönderildi, ama yorum yeniden açılamadı: %@"
+          }
+        }
+      }
+    },
+    "%lld wait for you": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld waits for you"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld wait for you"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld yorum seni bekliyor"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld yorum seni bekliyor"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld open comments": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open comments"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld açık yorum"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld açık yorum"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Message (optional)": {
       "localizations": {
         "tr": {

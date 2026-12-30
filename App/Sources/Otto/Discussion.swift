@@ -4,6 +4,36 @@ import SwiftUI
 
 extension PullRequestThread: Identifiable {}
 
+/// Whom a thread waits for. One rule for both sides: the one whose pull request it is and the ones who review it.
+enum Turn: CaseIterable {
+    case mine, others
+    /// The conversation about all of it: nothing to resolve.
+    case general
+    case resolved
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .mine: "Your Turn"
+        case .others: "Waiting for Others"
+        case .general: "General"
+        case .resolved: "Resolved"
+        }
+    }
+}
+
+extension Discussion {
+    func turn(of thread: PullRequestThread) -> Turn {
+        if thread.resolved { return .resolved }
+        if thread.at == nil, thread.settles == nil { return .general }
+        let mine = pullRequest.author == me, authors = thread.notes.map(\.author)
+        // Notes to oneself, such as an agent's suggestions on one's own pull request.
+        if mine, authors.allSatisfy({ $0 == me }) { return .mine }
+        if authors.last != me { return mine || authors.contains(me) ? .mine : .others }
+        // What I pointed at was changed since: I am the one to look again.
+        return authors.first == me && thread.at?.place == .gone ? .mine : .others
+    }
+}
+
 extension RepoModel {
     /// The pull request's discussion, where its changes are shown.
     var shownDiscussion: Discussion? {
@@ -23,7 +53,7 @@ extension RepoModel {
     /// Shows what the open pull request changes, compared with the branch it goes to; `comments` opens what was written there too.
     func showPullRequest(comments: Bool = false) {
         guard let repo, let pr = openPullRequest, !fetchingPullRequest else { return }
-        fetchingPullRequest = true
+        (fetchingPullRequest, settledHere) = (true, [])
         Task.detached {
             let result = Result { try repo.pullRequestBase(pr: pr) }
             await MainActor.run {
@@ -42,23 +72,78 @@ extension RepoModel {
         }
     }
 
-    /// Open threads about a file. Resolved ones are in the window with all of them.
+    /// Threads about a file that are open, or were until a moment ago. Resolved ones are in the window with all of them.
     func threads(for path: String) -> [PullRequestThread] {
-        shownDiscussion?.threads.filter { $0.at?.path == path && !$0.resolved } ?? []
+        shownDiscussion?.threads.filter { $0.at?.path == path && (!$0.resolved || settledHere.contains($0.id)) } ?? []
+    }
+
+    func openThreads(for path: String) -> [PullRequestThread] { threads(for: path).filter { !$0.resolved } }
+
+    /// Whom a thread waits for; for one that was just resolved, whom it waited for: it stays where it was.
+    func turn(of thread: PullRequestThread) -> Turn {
+        var thread = thread
+        if settledHere.contains(thread.id) { thread.resolved = false }
+        return discussion?.turn(of: thread) ?? .general
+    }
+
+    /// How many threads wait for somebody, and how many of them for the user.
+    var openThreads: (all: Int, mine: Int) {
+        let turns = discussion.map { d in d.threads.map { d.turn(of: $0) } } ?? []
+        return (turns.filter { $0 == .mine || $0 == .others }.count, turns.filter { $0 == .mine }.count)
+    }
+
+    /// Resolves a thread on the site, or reopens it.
+    func settle(_ thread: PullRequestThread) {
+        guard let repo, let pr = openPullRequest, let key = thread.settles, settling.insert(thread.id).inserted else { return }
+        let resolved = !thread.resolved
+        Task.detached {
+            let result = Result { try repo.settleThread(pr: pr, thread: key, resolved: resolved) }
+            await MainActor.run {
+                guard self.isOpen(repo) else { return }
+                self.settling.remove(thread.id)
+                switch result {
+                case .success: self.settled(thread.id, resolved)
+                // An alert would wait behind the window with the comments.
+                case let .failure(e): if self.showingDiscussion { self.discussionProblem = e.message } else { self.alert = e.message }
+                }
+            }
+        }
+    }
+
+    /// The site has it. Shown at once, without reading everything again.
+    func settled(_ id: String, _ resolved: Bool) {
+        discussionChanges += 1
+        guard let me = discussion?.me, let i = discussion?.threads.firstIndex(where: { $0.id == id }) else { return }
+        discussion?.threads[i].resolved = resolved
+        discussion?.threads[i].resolvedBy = resolved ? me : nil
+        if resolved { settledHere.insert(id) } else { settledHere.remove(id) }
+    }
+
+    /// Goes to the next (1) or previous (-1) open thread, in whichever file it is. False when there is no other.
+    @discardableResult func stepThread(_ direction: Int) -> Bool {
+        var seen: Set<String> = []
+        let paths = listedCommitFiles.map(\.path).filter { seen.insert($0).inserted }
+        // The one the reader is at counts even if it was just resolved: it goes on from there.
+        let all = paths.flatMap { threads(for: $0).sorted { ($0.at?.line ?? 0) < ($1.at?.line ?? 0) } }
+            .filter { !$0.resolved || $0.id == revealedThread }
+        guard all.contains(where: { !$0.resolved }) else { return false }
+        let next = all.firstIndex { $0.id == revealedThread }.map { ($0 + direction + all.count) % all.count } ?? (direction > 0 ? 0 : all.count - 1)
+        return reveal(all[next])
     }
 
     /// Reads what is on the branch's pull request, if it has one.
     func loadDiscussion() {
         guard let repo, !discussing else { return }
         let asked = branch
-        if discussion?.pullRequest.branch != asked { discussion = nil }
+        if discussion?.pullRequest.branch != asked { (discussion, settledHere) = (nil, []) }
+        let changes = discussionChanges
         (discussing, discussionProblem) = (true, nil)
         Task.detached {
             let result = Result { try repo.discussion() }
             await MainActor.run {
                 guard self.isOpen(repo) else { return }
                 (self.discussing, self.discussionRead) = (false, .now)
-                guard self.branch == asked else { return self.loadDiscussion() }
+                guard self.branch == asked, self.discussionChanges == changes else { return self.loadDiscussion() }
                 switch result {
                 case let .success(read): self.discussion = read
                 case let .failure(e): self.discussionProblem = e.message
@@ -91,6 +176,7 @@ struct PullRequestStrip: View {
     var body: some View {
         if Self.shows(model), let pr = model.openPullRequest {
             let count = model.discussion?.threads.reduce(0) { $0 + $1.notes.count } ?? 0
+            let mine = model.openThreads.mine
             HStack(spacing: 8) {
                 Image(systemName: "arrow.triangle.pull").foregroundStyle(.secondary).accessibilityHidden(true)
                 Text("Pull request #\(String(pr.number))").fontWeight(.medium).fixedSize()
@@ -98,7 +184,10 @@ struct PullRequestStrip: View {
                 Spacer(minLength: 8)
                 if model.fetchingPullRequest { ProgressView() }
                 if count > 0 {
-                    Button("\(count) comments") { model.showPullRequest(comments: true) }.fixedSize()
+                    Button { model.showPullRequest(comments: true) } label: {
+                        if mine > 0 { Text("\(mine) wait for you").fontWeight(.medium) } else { Text("\(count) comments") }
+                    }
+                    .fixedSize()
                         .help("Read and answer the comments on pull request #\(String(pr.number))")
                 }
                 Button("Review Changes") { model.showPullRequest() }.fixedSize()
@@ -202,6 +291,55 @@ struct DiscussionRow: View {
     }
 }
 
+/// Above the diff of a pull request's changes: how much is still open, and the way from one thread to the next.
+struct ThreadBar: View {
+    let model: RepoModel
+
+    var body: some View {
+        if model.shownDiscussion?.threads.contains(where: { $0.at != nil || $0.settles != nil }) == true {
+            ViewThatFits(in: .horizontal) {
+                bar(short: false)
+                bar(short: true)
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 10)
+            .frame(height: 38)
+            Divider()
+        }
+    }
+
+    private func bar(short: Bool) -> some View {
+        let open = model.openThreads
+        return HStack(spacing: 8) {
+            Image(systemName: open.all == 0 ? "checkmark.circle" : "bubble.left.and.bubble.right").foregroundStyle(.secondary).accessibilityHidden(true)
+            HStack(spacing: 8) {
+                if open.all == 0 {
+                    Text("All comments are resolved")
+                } else {
+                    Text("\(open.all) open comments").fontWeight(.medium)
+                    if open.mine > 0, !short { Text("\(open.mine) wait for you").foregroundStyle(.secondary) }
+                }
+            }
+            .font(.callout).lineLimit(1).fixedSize()
+            Spacer(minLength: 0)
+            ControlGroup {
+                Button("Previous Comment", systemImage: "chevron.up") { step(-1) }.help("Previous open comment")
+                Button("Next Comment", systemImage: "chevron.down") { step(1) }.help("Next open comment")
+            }
+            .labelStyle(.iconOnly).fixedSize().disabled(open.all == 0)
+            Button { (model.revealedThread, model.showingDiscussion) = (nil, true) } label: {
+                if short { Label("All Comments", systemImage: "list.bullet").labelStyle(.iconOnly) } else { Text("All Comments") }
+            }
+            .fixedSize().help("Everything written on the pull request, by whose turn it is")
+        }
+    }
+
+    /// Open ones that are on none of the files shown are in the window with all of them.
+    private func step(_ direction: Int) {
+        if !model.stepThread(direction) { model.showingDiscussion = true }
+    }
+}
+
 /// A thread as it appears under its line, and in the window with all of them.
 struct ThreadCard: View {
     let thread: PullRequestThread
@@ -209,11 +347,47 @@ struct ThreadCard: View {
     let placed: Bool
     /// Under a line, long comments are cut.
     var whole = false
+    var model: RepoModel?
     let reply: () -> Void
 
     var body: some View {
+        Group { if thread.resolved && !whole { folded } else { full } }
+            .padding(12)
+            .frame(maxWidth: 760, alignment: .leading)
+            .background(Color(nsColor: .ottoPanel), in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)) }
+            .tint(.ottoAccent)
+    }
+
+    /// Resolves it, or reopens it. Not there when the user can't.
+    @ViewBuilder private var settle: some View {
+        if let model, thread.settles != nil {
+            let busy = model.settling.contains(thread.id)
+            Button { model.settle(thread) } label: { if thread.resolved { Text("Reopen") } else { Label("Resolve", systemImage: "checkmark") } }
+                .disabled(busy)
+                .help(thread.resolved ? "Open it again on the pull request" : "Mark it as resolved on the pull request")
+            if busy { ProgressView() }
+        }
+    }
+
+    /// Just resolved: one line in its place.
+    private var folded: some View {
+        HStack(spacing: 8) {
+            Label("Resolved", systemImage: "checkmark").fixedSize()
+            if let note = thread.notes.first {
+                Text(verbatim: "\(note.author): \(NoteText.parts(note.body).first?.text ?? "")").lineLimit(1).truncationMode(.tail)
+            }
+            Spacer(minLength: 0)
+            settle.fixedSize()
+        }
+        .foregroundStyle(.secondary).controlSize(.small).font(.callout)
+    }
+
+    private var full: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !placed {
+            if thread.at?.place == .gone {
+                Label("The line was changed after this comment", systemImage: "pencil.line").font(.callout).foregroundStyle(.secondary)
+            } else if !placed {
                 if let line = thread.at?.line {
                     Text("For line \(Int(line)), which is not in this diff").font(.callout).foregroundStyle(.secondary)
                 } else {
@@ -239,18 +413,20 @@ struct ThreadCard: View {
             }
             HStack {
                 if thread.threaded { Button("Reply…", action: reply) }
+                settle
                 if let url = thread.notes.last.flatMap({ URL(string: $0.url) }), url.scheme == "https" {
                     Link("View in Browser", destination: url)
                 }
-                if thread.resolved { Label("Resolved", systemImage: "checkmark").foregroundStyle(.secondary) }
+                if thread.resolved {
+                    Label { if let by = thread.resolvedBy { Text("Resolved by \(by)") } else { Text("Resolved") } } icon: { Image(systemName: "checkmark") }
+                        .foregroundStyle(.secondary)
+                } else if !whole, model?.turn(of: thread) == .mine {
+                    Spacer(minLength: 0)
+                    Text("Your Turn").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
             }
             .controlSize(.small).font(.callout)
         }
-        .padding(12)
-        .frame(maxWidth: 760, alignment: .leading)
-        .background(Color(nsColor: .ottoPanel), in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)) }
-        .tint(.ottoAccent)
     }
 }
 
@@ -325,8 +501,9 @@ struct DiscussionSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if let discussion = model.shownDiscussion {
-                let hidden = discussion.threads.filter(\.resolved).count
-                let shown = discussion.threads.filter { resolved || !$0.resolved }
+                let groups = Dictionary(grouping: discussion.threads) { model.turn(of: $0) }
+                let hidden = groups[.resolved]?.count ?? 0
+                let shown = Turn.allCases.filter { groups[$0] != nil && ($0 != .resolved || resolved) }
                 HStack {
                     Text("Pull request #\(String(discussion.pullRequest.number))").font(.headline)
                     Spacer()
@@ -340,15 +517,31 @@ struct DiscussionSheet: View {
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 Divider()
                 if shown.isEmpty {
-                    ContentUnavailableView("No comments", systemImage: "bubble.left.and.bubble.right").frame(maxHeight: .infinity)
+                    Group {
+                        if hidden > 0 {
+                            ContentUnavailableView("All comments are resolved", systemImage: "checkmark.circle")
+                        } else {
+                            ContentUnavailableView("No comments", systemImage: "bubble.left.and.bubble.right")
+                        }
+                    }
+                    .frame(maxHeight: .infinity)
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
                             if discussion.cut { Text("Only the newest comments are shown. The rest are on the site.").font(.callout).foregroundStyle(.secondary) }
-                            ForEach(shown) { thread in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    if let at = thread.at { place(at, thread) }
-                                    ThreadCard(thread: thread, placed: true, whole: true) { answering = thread }
+                            ForEach(shown, id: \.self) { turn in
+                                let threads = groups[turn] ?? []
+                                HStack(spacing: 6) {
+                                    Text(turn.title).font(.headline)
+                                    Text(verbatim: "\(threads.count)").foregroundStyle(.secondary)
+                                }
+                                .accessibilityAddTraits(.isHeader)
+                                .padding(.top, turn == shown.first ? 0 : 8)
+                                ForEach(threads) { thread in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        if let at = thread.at { place(at, thread) }
+                                        ThreadCard(thread: thread, placed: true, whole: true, model: model) { answering = thread }
+                                    }
                                 }
                             }
                         }
@@ -374,7 +567,7 @@ struct DiscussionSheet: View {
 
     @ViewBuilder private func place(_ at: ThreadLine, _ thread: PullRequestThread) -> some View {
         let name = at.path + (at.line.map { ":\($0)" } ?? "")
-        if !thread.resolved, model.commitFiles.contains(where: { $0.path == at.path }) {
+        if model.turn(of: thread) != .resolved, model.commitFiles.contains(where: { $0.path == at.path }) {
             Button(name) { if model.reveal(thread) { dismiss() } }.buttonStyle(.link).lineLimit(1).truncationMode(.head).help("Show it in the diff")
         } else {
             Text(verbatim: name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
@@ -415,15 +608,20 @@ struct ReplySheet: View {
             TextEditor(text: $text).font(.body).frame(minHeight: 110).disabled(sending).accessibilityLabel("Comment")
                 .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)) }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").lineLimit(4).textSelection(.enabled) }
+            Text("Posted from your account, as you wrote it.").font(.callout).foregroundStyle(.secondary)
             HStack {
-                Text("Posted from your account, as you wrote it.").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 if sending { ProgressView().controlSize(.small) }
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(sending)
+                if let thread, thread.settles != nil {
+                    Button(thread.resolved ? "Post and Reopen" : "Post and Resolve") { send(settling: true) }
+                        .keyboardShortcut(.return, modifiers: [.command, .shift])
+                        .disabled(sending || empty)
+                }
                 Button("Post") { send() }
                     .buttonStyle(.ottoProminent)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(sending || empty)
             }
         }
         .padding(20)
@@ -431,19 +629,34 @@ struct ReplySheet: View {
         .interactiveDismissDisabled(sending)
     }
 
-    private func send() {
+    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// `settling`: resolves the thread afterwards, or reopens it.
+    private func send(settling: Bool = false) {
         guard let repo = model.repo else { return }
         let base = model.history.id ?? ""
+        let key = settling ? thread?.settles : nil, resolved = thread?.resolved != true
         (sending, problem) = (true, nil)
         let (pr, id, line, body) = (pullRequest, thread.flatMap { $0.threaded ? $0.id : nil }, line, text)
         Task.detached {
             let result = Result { try line.map { try repo.commentOnLine(pr: pr, base: base, at: $0, body: body) } ?? repo.reply(pr: pr, thread: id, body: body) }
+            let settled = Result { () throws -> Void in
+                if let key, (try? result.get()) != nil { try repo.settleThread(pr: pr, thread: key, resolved: resolved) }
+            }
             await MainActor.run {
                 sending = false
                 switch result {
                 case .success:
+                    model.discussionChanges += 1
+                    if key != nil, let thread, (try? settled.get()) != nil { model.settled(thread.id, resolved) }
                     model.loadDiscussion()
-                    dismiss()
+                    if case let .failure(e) = settled {
+                        text = "" // it is there: only the rest failed
+                        problem = resolved ? String(localized: "Your answer is posted, but the comment was not resolved: \(e.message)")
+                                           : String(localized: "Your answer is posted, but the comment was not reopened: \(e.message)")
+                    } else {
+                        dismiss()
+                    }
                 case let .failure(e): problem = e.message
                 }
             }
@@ -538,6 +751,7 @@ struct PostReviewSheet: View {
                 switch answer {
                 case let .success(inText):
                     model.posted(kept.map(\.id), in: source)
+                    model.discussionChanges += 1
                     model.loadDiscussion()
                     if inText > 0 {
                         result = String(localized: "\(Int(inText)) of them are in the review's text: their line is not part of the pull request.")

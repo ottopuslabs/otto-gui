@@ -478,7 +478,7 @@ case "$1 $5 $6" in
      echo '{"number":7,"html_url":"https://github.com/you/shop/pull/7","base":{"ref":"main"}}' ;;
   *reviews) n=$(ls "$d" | grep -c '^review'); cat > "$d/review$n"
      if [ -e "$d/picky" ] && ! grep -q '"comments":\[\]' "$d/review$n"; then echo 'gh: Unprocessable Entity (HTTP 422)' >&2; exit 1; fi; echo '{}' ;;
-  *"POST graphql"*) cat > "$d/asked"; cat "$d/threads" ;;
+  *"POST graphql"*) cat > "$d/asked"; if grep -q '"query":"mutation' "$d/asked"; then cat "$d/settled"; else cat "$d/threads"; fi ;;
   *"POST repos/you/shop/pulls/4/comments") cat > "$d/new-comment"; echo '{}' ;;
   *replies|*"POST repos/you/shop/issues"*) echo "$6" > "$d/reply-to"; cat > "$d/reply"; echo '{}' ;;
   *PATCH*) cat > "$d/closed"; echo '{}' ;;
@@ -487,6 +487,8 @@ esac
             let glab = script(&dir.join("glab"), r#"
 case "$1 $5 $6" in
   auth*) [ ! -e "$d/signed-out" ] ;;
+  *"GET user") echo '{"username":"bob"}' ;;
+  *"PUT projects/group%2Fsub%2Fshop/merge_requests/3/discussions/"*) echo "$6" > "$d/settled-at"; cat > "$d/settled"; echo '{}' ;;
   *"GET projects/group%2Fsub%2Fshop") echo '{"default_branch":"main"}' ;;
   *"GET projects/group%2Fsub%2Fshop/merge_requests?"*) cat "$d/mrs" 2>/dev/null || echo '[{"iid":2,"web_url":"fork","target_branch":"main","source_project_id":9,"target_project_id":1}]' ;;
   *"POST projects/group%2Fsub%2Fshop/merge_requests") cat > "$d/made"; echo '{"iid":3,"web_url":"https://gitlab.com/x/3","target_branch":"main"}' ;;
@@ -780,10 +782,10 @@ esac
         let note = |id: u32, time: &str, more: &str| format!(r#"{{"databaseId":{id},"author":{{"login":"ada"}},"body":"b{id}","createdAt":"2026-01-0{time}T00:00:00Z","url":"u/{id}"{more}}}"#);
         let page = r#""pageInfo":{"hasPreviousPage":false}"#;
         let thread = |line: &str, side: &str, resolved: bool, notes: String| {
-            format!(r#"{{"isResolved":{resolved},"path":"a.txt","line":{line},"originalLine":5,"diffSide":"{side}","comments":{{"nodes":[{notes}]}}}}"#)
+            format!(r#"{{"id":"PRRT_{resolved}","isResolved":{resolved},"viewerCanResolve":true,"viewerCanUnresolve":false,"resolvedBy":{{"login":"bob"}},"path":"a.txt","line":{line},"originalLine":5,"diffSide":"{side}","comments":{{"nodes":[{notes}]}}}}"#)
         };
         fs::write(w.dir.join("threads"), format!(
-            r#"{{"data":{{"repository":{{"pullRequest":{{"comments":{{{page},"nodes":[{}]}},"reviews":{{{page},"nodes":[{},{},{}]}},"reviewThreads":{{"pageInfo":{{"hasPreviousPage":true}},"nodes":[{},{},{}]}}}}}}}}}}"#,
+            r#"{{"data":{{"viewer":{{"login":"me"}},"repository":{{"pullRequest":{{"comments":{{{page},"nodes":[{}]}},"reviews":{{{page},"nodes":[{},{},{}]}},"reviewThreads":{{"pageInfo":{{"hasPreviousPage":true}},"nodes":[{},{},{}]}}}}}}}}}}"#,
             note(1, "3", ""),
             note(2, "1", r#","state":"APPROVED""#).replace("b2", ""),
             note(3, "1", r#","state":"COMMENTED""#).replace("b3", ""),
@@ -797,6 +799,8 @@ esac
         let got: Vec<_> = d.threads.iter().map(|t| (t.id.as_str(), t.notes.len(), t.resolved, t.threaded, t.notes[0].author.as_str())).collect();
         assert_eq!(got, [("u/2", 1, false, false, "ada"), ("5", 2, false, true, "ada"), ("u/1", 1, false, false, "ada"), ("7", 1, true, true, "ghost")]);
         assert_eq!(d.threads[0].notes[0].verdict, Some(Verdict::Approved));
+        let settles: Vec<_> = d.threads.iter().map(|t| (t.settles.as_deref(), t.resolved_by.as_deref())).collect();
+        assert_eq!((d.me.as_str(), settles), ("me", vec![(None, None), (Some("PRRT_false"), None), (None, None), (None, Some("bob"))]), "the last one is not the user's to reopen");
         let files = w.repo.branch_files("main".into()).unwrap();
         let diff = w.repo.branch_file_diff("main".into(), files[0].clone()).unwrap();
         let places = place_threads(diff.clone(), d.threads.clone());
@@ -809,6 +813,13 @@ esac
         discussion::answer(&site, 4, None, "All of it").unwrap();
         assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "repos/you/shop/issues/4/comments");
         assert!(discussion::answer(&site, 4, None, " ").is_err() && discussion::answer(&site, 4, Some("5/../6"), "x").is_err());
+
+        fs::write(w.dir.join("settled"), r#"{"data":{"resolveReviewThread":{"thread":{"isResolved":true}}}}"#).unwrap();
+        discussion::settle(&site, 4, "PRRT_false", true).unwrap();
+        assert_eq!(w.read("asked")["variables"], json!({ "id": "PRRT_false" }));
+        assert!(w.read("asked")["query"].as_str().unwrap().contains("resolveReviewThread(input: { threadId: $id })"));
+        fs::write(w.dir.join("settled"), r#"{"data":{"unresolveReviewThread":null},"errors":[{"message":"Not yours"}]}"#).unwrap();
+        assert!(discussion::settle(&site, 4, "PRRT_false", false).unwrap_err().to_string().contains("Not yours"));
 
         // A new one is on the line as it is on the site, whatever was committed here since.
         w.git(&["push", "-q", "origin", "work"]);
@@ -892,11 +903,16 @@ esac
         fs::write(w.dir.join("mrs"), r#"[{"iid":3,"web_url":"https://gitlab.com/x/3","target_branch":"main","source_project_id":1,"target_project_id":1}]"#).unwrap();
         fs::write(w.dir.join("threads"), format!(r#"[
             {{"id":"s1","notes":[{{"id":1,"system":true,"body":"added 1 commit","author":{{"username":"ada"}},"created_at":"2026-01-01"}}]}},
-            {{"id":"c2","notes":[{{"id":2,"system":false,"body":"Why?","author":{{"username":"ada"}},"created_at":"2026-01-02","resolvable":true,"resolved":true,
+            {{"id":"c2","notes":[{{"id":2,"system":false,"body":"Why?","author":{{"username":"ada"}},"created_at":"2026-01-02","resolvable":true,"resolved":true,"resolved_by":{{"username":"bob"}},
               "position":{{"new_path":"a.txt","old_path":"a.txt","new_line":3,"old_line":3,"head_sha":"{head}","base_sha":"{head}"}}}}]}},
             {{"id":"d3","notes":[{{"id":3,"system":false,"body":"Fine","author":{{"username":"bob"}},"created_at":"2026-01-03","resolvable":false}}]}}]"#)).unwrap();
         let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
         assert_eq!(d.threads.iter().map(|t| (t.id.as_str(), t.resolved)).collect::<Vec<_>>(), [("c2", true), ("d3", false)]);
+        assert_eq!((d.me.as_str(), d.threads[0].resolved_by.as_deref(), d.threads[0].settles.as_deref(), d.threads[1].settles.as_deref()), ("bob", Some("bob"), Some("c2"), None));
+        discussion::settle(&Site::of(&w.work, &w.tools).unwrap(), 3, "c2", false).unwrap();
+        assert_eq!(fs::read_to_string(w.dir.join("settled-at")).unwrap().trim(), "projects/group%2Fsub%2Fshop/merge_requests/3/discussions/c2");
+        assert_eq!(w.read("settled"), json!({ "resolved": false }));
+        assert!(discussion::settle(&Site::of(&w.work, &w.tools).unwrap(), 3, "c2/../x", true).is_err());
         assert_eq!(d.threads[0].at, Some(ThreadLine { path: "a.txt".into(), line: Some(3), removed: false, code: Some("line 3".into()), place: LinePlace::Exact }));
         assert_eq!((d.threads[1].notes[0].url.as_str(), d.cut), ("https://gitlab.com/x/3#note_3", false));
         discussion::answer(&Site::of(&w.work, &w.tools).unwrap(), 3, Some("c2"), "Because").unwrap();
