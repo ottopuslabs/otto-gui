@@ -119,16 +119,39 @@ extension RepoModel {
         if resolved { settledHere.insert(id) } else { settledHere.remove(id) }
     }
 
-    /// Goes to the next (1) or previous (-1) open thread, in whichever file it is. False when there is no other.
+    /// Threads as they are on screen: those without a line of the diff on top, the others from line to line.
+    static func inOrder(_ threads: [PullRequestThread], in diff: FileDiff) -> [PullRequestThread] {
+        let places = placeThreads(diff: diff, threads: threads)
+        func key(_ i: Int) -> (Int, Int, Int) { places[i].map { (Int($0.hunk), Int($0.line), i) } ?? (-1, 0, i) }
+        return threads.indices.sorted { key($0) < key($1) }.map { threads[$0] }
+    }
+
+    /// Goes to the next (1) or previous (-1) open thread, in whichever file it is. False when none is open there.
     @discardableResult func stepThread(_ direction: Int) -> Bool {
         var seen: Set<String> = []
-        let paths = listedCommitFiles.map(\.path).filter { seen.insert($0).inserted }
-        // The one the reader is at counts even if it was just resolved: it goes on from there.
-        let all = paths.flatMap { threads(for: $0).sorted { ($0.at?.line ?? 0) < ($1.at?.line ?? 0) } }
-            .filter { !$0.resolved || $0.id == revealedThread }
-        guard all.contains(where: { !$0.resolved }) else { return false }
-        let next = all.firstIndex { $0.id == revealedThread }.map { ($0 + direction + all.count) % all.count } ?? (direction > 0 ? 0 : all.count - 1)
-        return reveal(all[next])
+        let files = listedCommitFiles.filter { seen.insert($0.path).inserted }
+        guard files.contains(where: { !openThreads(for: $0.path).isEmpty }) else { return false }
+        let at = files.firstIndex { $0.path == commitFile?.path }
+        if let at, let diff = commitDiff, commitDiffFile?.path == files[at].path {
+            // The one the reader is at counts even if it was just resolved: it goes on from there.
+            let here = Self.inOrder(threads(for: files[at].path).filter { !$0.resolved || $0.id == revealedThread }, in: diff)
+            let next = here.firstIndex { $0.id == revealedThread }.map { $0 + direction } ?? (direction > 0 ? 0 : here.count - 1)
+            if here.indices.contains(next) { return reveal(here[next], makingRoom: false) }
+        }
+        // On to the next file that has one, and round again to this one.
+        let from = at ?? (direction > 0 ? -1 : 0)
+        let others = (1...files.count).map { files[(from + direction * $0 + files.count * 2) % files.count] }
+        guard let file = others.first(where: { !openThreads(for: $0.path).isEmpty }), let repo, case let .branch(base) = history else { return false }
+        Task.detached {
+            let diff = try? repo.branchFileDiff(base: base, file: file)
+            await MainActor.run {
+                guard self.isOpen(repo), self.history == .branch(base: base) else { return }
+                let open = self.openThreads(for: file.path)
+                let ordered = diff.map { Self.inOrder(open, in: $0) } ?? open
+                if let next = direction > 0 ? ordered.first : ordered.last { self.reveal(next, makingRoom: false) }
+            }
+        }
+        return true
     }
 
     /// Reads what is on the branch's pull request, if it has one.
@@ -152,10 +175,11 @@ extension RepoModel {
         }
     }
 
-    /// Goes to a thread's line. False when its file is not among the changes shown.
-    @discardableResult func reveal(_ thread: PullRequestThread) -> Bool {
+    /// Goes to a thread's line. False when its file is not among the changes shown. `makingRoom` shrinks the history,
+    /// which would move the arrows of the bar above the diff away from under the pointer.
+    @discardableResult func reveal(_ thread: PullRequestThread, makingRoom: Bool = true) -> Bool {
         guard let path = thread.at?.path, let file = commitFiles.first(where: { $0.path == path }) else { return false }
-        reading = true
+        if makingRoom { reading = true }
         commitFile = file
         revealedThread = thread.id
         return true
@@ -411,21 +435,33 @@ struct ThreadCard: View {
                     NoteText(text: whole ? note.body : note.short)
                 }
             }
-            HStack {
-                if thread.threaded { Button("Reply…", action: reply) }
-                settle
-                if let url = thread.notes.last.flatMap({ URL(string: $0.url) }), url.scheme == "https" {
-                    Link("View in Browser", destination: url)
-                }
-                if thread.resolved {
-                    Label { if let by = thread.resolvedBy { Text("Resolved by \(by)") } else { Text("Resolved") } } icon: { Image(systemName: "checkmark") }
-                        .foregroundStyle(.secondary)
-                } else if !whole, model?.turn(of: thread) == .mine {
-                    Spacer(minLength: 0)
-                    Text("Your Turn").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }
+            ViewThatFits(in: .horizontal) {
+                actions(short: false)
+                actions(short: true)
             }
             .controlSize(.small).font(.callout)
+        }
+    }
+
+    /// `short`: the link is only an icon.
+    private func actions(short: Bool) -> some View {
+        HStack {
+            if thread.threaded { Button("Reply…", action: reply).fixedSize() }
+            settle.fixedSize()
+            if let url = thread.notes.last.flatMap({ URL(string: $0.url) }), url.scheme == "https" {
+                if short {
+                    Link(destination: url) { Image(systemName: "safari") }.help("View in Browser").accessibilityLabel(Text("View in Browser"))
+                } else {
+                    Link("View in Browser", destination: url).fixedSize()
+                }
+            }
+            if thread.resolved {
+                Label { if let by = thread.resolvedBy { Text("Resolved by \(by)") } else { Text("Resolved") } } icon: { Image(systemName: "checkmark") }
+                    .foregroundStyle(.secondary).lineLimit(1)
+            } else if !whole, model?.turn(of: thread) == .mine {
+                Spacer(minLength: 0)
+                Text("Your Turn").font(.caption.weight(.semibold)).foregroundStyle(.secondary).fixedSize()
+            }
         }
     }
 }
@@ -542,6 +578,8 @@ struct DiscussionSheet: View {
                                         if let at = thread.at { place(at, thread) }
                                         ThreadCard(thread: thread, placed: true, whole: true, model: model) { answering = thread }
                                     }
+                                    // Moved to another group, it is a new card: the lazy stack kept showing the old one.
+                                    .id("\(turn) \(thread.id)")
                                 }
                             }
                         }

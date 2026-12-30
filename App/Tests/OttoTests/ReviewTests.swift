@@ -262,17 +262,34 @@ import Testing
         model.history = .branch(base: "main")
         #expect(await base.until { model.commitFiles.count == 2 })
         #expect(model.openThreads == (all: 2, mine: 2))
-        #expect(model.stepThread(1) && model.revealedThread == "1")
+        #expect(await base.until { model.commitDiff != nil })
+        #expect(model.stepThread(1) && model.revealedThread == "1" && !model.reading)
 
         model.settled("1", true)
         #expect(model.openThreads == (all: 1, mine: 1))
         #expect(model.threads(for: "b.txt").first?.resolvedBy == "me" && model.openThreads(for: "b.txt").isEmpty)
         #expect(model.turn(of: model.threads(for: "b.txt")[0]) == .mine, "it stays in its group")
-        #expect(model.stepThread(1) && model.revealedThread == "2" && model.commitFile?.path == "c.txt")
+        #expect(model.stepThread(1))
+        #expect(await base.until { model.revealedThread == "2" && model.commitFile?.path == "c.txt" })
         model.settled("1", false)
         #expect(model.openThreads.all == 2 && model.settledHere.isEmpty)
         for id in ["1", "2"] { model.settled(id, true) }
         #expect(!model.stepThread(1), "nothing is open")
+    }
+
+    @Test func threadsAreGoneThroughAsTheyAreOnScreen() {
+        func line(_ kind: LineKind, _ old: UInt32?, _ new: UInt32?, _ text: String) -> DiffLine {
+            DiffLine(kind: kind, oldLine: old, newLine: new, text: text, noEol: false, crlf: false, spans: [])
+        }
+        // The removed line 6 is above the new line 3.
+        let diff = FileDiff(binary: false, truncated: false, hunks: [Hunk(header: "@@", lines: [line(.removed, 6, nil, "old"), line(.added, nil, 3, "new")], split: [])])
+        func on(_ id: String, _ n: UInt32, _ removed: Bool, _ code: String, _ place: LinePlace = .exact) -> PullRequestThread {
+            var t = thread(id, path: "f", line: n)
+            t.at = ThreadLine(path: "f", line: n, removed: removed, code: code, place: place)
+            return t
+        }
+        let threads = [on("new", 3, false, "new"), on("old", 6, true, "old"), on("gone", 9, false, "x", .gone)]
+        #expect(RepoModel.inOrder(threads, in: diff).map(\.id) == ["gone", "old", "new"])
     }
 
     @Test func anOpenPullRequestIsComparedWithItsOwnBase() async {
