@@ -89,16 +89,27 @@ struct SearchProgress: NSViewRepresentable {
 
     @MainActor final class Coordinator {
         private let spinner = NSProgressIndicator()
+        private weak var magnifier: NSView?
 
         static func field(in window: NSWindow?) -> NSSearchField? {
             window?.toolbar?.items.lazy.compactMap { ($0 as? NSSearchToolbarItem)?.searchField }.first
         }
 
+        /// The magnifier's button: right in the field or, in the look of macOS 26 and later, some views deeper.
+        static func button(at point: NSPoint, of field: NSView, in view: NSView) -> NSView? {
+            for sub in view.subviews where field.convert(sub.bounds, from: sub).contains(point) {
+                if sub is NSButton { return sub }
+                if let found = button(at: point, of: field, in: sub) { return found }
+            }
+            return nil
+        }
+
         func show(_ running: Bool, in window: NSWindow?) {
             guard running != (spinner.superview != nil), let field = Self.field(in: window) else { return }
             let place = field.searchButtonBounds
-            field.subviews.first { $0 is NSButton && $0.frame == place }?.isHidden = running // the magnifier
             if running {
+                magnifier = Self.button(at: NSPoint(x: place.midX, y: place.midY), of: field, in: field)
+                magnifier?.isHidden = true
                 spinner.style = .spinning
                 spinner.controlSize = .small
                 spinner.setAccessibilityLabel(String(localized: "Asking"))
@@ -108,6 +119,7 @@ struct SearchProgress: NSViewRepresentable {
             } else {
                 spinner.stopAnimation(nil)
                 spinner.removeFromSuperview()
+                magnifier?.isHidden = false
             }
         }
     }
@@ -125,11 +137,6 @@ struct AnswerBox: View {
                     Image(systemName: "sparkles").foregroundStyle(.secondary)
                     Text(verbatim: asked.agent).fontWeight(.semibold)
                     Spacer(minLength: 12)
-                    Button("Copy Answer", systemImage: "doc.on.doc") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(answer, forType: .string)
-                    }
-                    .help("Copy the answer")
                     Button("Close Answer", systemImage: "xmark") { model.asked?.closed = true }
                         .help("Close the answer; its commits stay in the history")
                 }
@@ -147,7 +154,7 @@ struct AnswerBox: View {
                     HStack(spacing: 8) {
                         Text(verbatim: search).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).textSelection(.enabled)
                         Spacer(minLength: 0)
-                        Button("Copy Search") {
+                        Button("Copy Commit Hashes") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(search, forType: .string)
                         }
