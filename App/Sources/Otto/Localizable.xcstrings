@@ -12414,6 +12414,336 @@
           }
         }
       }
+    },
+    "Another program is changing this repository, such as an agent or a terminal. Try again in a moment.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu repo’da şu an başka bir program değişiklik yapıyor, örneğin bir agent ya da terminal. Birazdan tekrar dene."
+          }
+        }
+      }
+    },
+    "The disk is full. Make some room, then try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk dolu. Biraz yer açıp tekrar dene."
+          }
+        }
+      }
+    },
+    "Your changes and the new ones conflict. Resolve the conflicts, then continue.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senin değişikliklerinle yeni gelenler çakışıyor. Conflict’leri çöz, sonra devam et."
+          }
+        }
+      }
+    },
+    "There are conflicts that aren't resolved yet. Resolve them first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz çözülmemiş conflict’ler var. Önce onları çöz."
+          }
+        }
+      }
+    },
+    "Files that git doesn't track yet are in the way. Commit, move or delete them first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git’in henüz izlemediği dosyalar buna engel oluyor. Önce onları commit’le, taşı ya da sil."
+          }
+        }
+      }
+    },
+    "Your uncommitted changes are in the way. Commit or stash them first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenmemiş değişikliklerin buna engel oluyor. Önce onları commit’le ya da stash’e al."
+          }
+        }
+      }
+    },
+    "You can't switch branches during this: %@. Finish or stop it first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu sürerken branch değiştirilemez: %@. Önce onu bitir ya da durdur."
+          }
+        }
+      }
+    },
+    "There is nothing to commit.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenecek bir şey yok."
+          }
+        }
+      }
+    },
+    "Git doesn't know your name and email yet. Enter them at the bottom of the sidebar, then try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git adını ve e-postanı henüz bilmiyor. Kenar çubuğunun en altından gir, sonra tekrar dene."
+          }
+        }
+      }
+    },
+    "The commit couldn't be signed. Check your signing key, or turn signing off in git's settings.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit imzalanamadı. İmza anahtarını kontrol et ya da git ayarlarından imzalamayı kapat."
+          }
+        }
+      }
+    },
+    "%@ can't be deleted while it is checked out in %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ silinemez, çünkü şurada açık: %2$@"
+          }
+        }
+      }
+    },
+    "%@ is already checked out in another worktree: %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ başka bir worktree’de zaten açık: %2$@"
+          }
+        }
+      }
+    },
+    "There is already a branch named %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ adında bir branch zaten var."
+          }
+        }
+      }
+    },
+    "There is already a tag named %@.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ adında bir tag zaten var."
+          }
+        }
+      }
+    },
+    "“%@” can't be a name in git. Leave out spaces and characters such as ~ ^ : ? *": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” git’te ad olarak kullanılamaz. Boşluk ve ~ ^ : ? * gibi karakterler kullanma."
+          }
+        }
+      }
+    },
+    "%@ can't be created because %@ exists. Git keeps names like folders and files, so one can't be inside the other.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ oluşturulamaz, çünkü %2$@ var. Git adları klasör ve dosya gibi tutar, biri diğerinin içinde olamaz."
+          }
+        }
+      }
+    },
+    "%@ has commits that aren't merged. Force Delete deletes it anyway.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ üzerinde merge edilmemiş commit’ler var. Zorla silersen yine de silinir."
+          }
+        }
+      }
+    },
+    "The worktree %@ has uncommitted changes. Commit them or discard them first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ worktree’sinde commit’lenmemiş değişiklikler var. Önce onları commit’le ya da geri al."
+          }
+        }
+      }
+    },
+    "This branch isn't connected to one on the remote, so there is nothing to pull. Push it first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch remote’taki bir branch’e bağlı değil, bu yüzden pull edilecek bir şey yok. Önce push’la."
+          }
+        }
+      }
+    },
+    "The two branches have no commit in common, so git doesn't merge them.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İki branch’in ortak commit’i yok, bu yüzden git onları merge etmiyor."
+          }
+        }
+      }
+    },
+    "There is already a folder named %@ there, and it isn't empty. Choose another place.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orada %@ adında bir klasör zaten var ve boş değil. Başka bir yer seç."
+          }
+        }
+      }
+    },
+    "Somebody pushed to this branch since your last fetch, so nothing was overwritten. Fetch and look at what is new.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son fetch’inden beri bu branch’e biri push’lamış, bu yüzden hiçbir şeyin üzerine yazılmadı. Fetch yapıp yenilere bak."
+          }
+        }
+      }
+    },
+    "The remote has commits you don't have yet. Pull first, then push again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote’ta sende olmayan commit’ler var. Önce pull yap, sonra tekrar push’la."
+          }
+        }
+      }
+    },
+    "The remote refused the push.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote push’u kabul etmedi."
+          }
+        }
+      }
+    },
+    "The remote's SSH key is not known on this Mac, or it has changed. Check with its owner that the key is right, then connect once in Terminal.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote’un SSH anahtarı bu Mac’te bilinmiyor ya da değişmiş. Anahtarın doğru olduğunu sahibinden teyit et, sonra Terminal’den bir kez bağlan."
+          }
+        }
+      }
+    },
+    "%@ didn't accept your SSH key. Check that the key is loaded on this Mac and added to your account.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ SSH anahtarını kabul etmedi. Anahtarın bu Mac’te yüklü ve hesabına ekli olduğunu kontrol et."
+          }
+        }
+      }
+    },
+    "Git couldn't sign in to %@. Sign in once in Terminal, then try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git oturum açamadı: %@. Terminal’den bir kez oturum aç, sonra tekrar dene."
+          }
+        }
+      }
+    },
+    "The remote": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote"
+          }
+        }
+      }
+    },
+    "The remote can't be reached. Check your connection or VPN, then try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote’a ulaşılamıyor. Bağlantını ya da VPN’i kontrol edip tekrar dene."
+          }
+        }
+      }
+    },
+    "Your account isn't allowed to do this on the remote. Ask its owner for access.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hesabının remote’ta buna izni yok. Sahibinden erişim iste."
+          }
+        }
+      }
+    },
+    "The remote repository wasn't found. Check its address, and that your account can see it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote’taki repo bulunamadı. Adresini ve hesabının onu görebildiğini kontrol et."
+          }
+        }
+      }
+    },
+    "Copy Git’s Output": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git Çıktısını Kopyala"
+          }
+        }
+      }
+    },
+    "You and the remote both have new commits, and git's settings here only allow a pull that needs no merge.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hem sende hem remote’ta yeni commit’ler var ve buradaki git ayarları yalnızca merge gerektirmeyen pull’a izin veriyor."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

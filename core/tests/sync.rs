@@ -147,6 +147,27 @@ fn a_pull_without_a_chosen_strategy_merges_when_both_sides_have_commits() {
 }
 
 #[test]
+fn a_pull_that_stops_on_conflicts_says_in_which_files() {
+    let (origin, a) = origin_and_clone("sync-conflict");
+    let b = clone_of(&origin, "b");
+    let (ra, rb) = (RepoHandle::open(a.display().to_string()).unwrap(), RepoHandle::open(b.display().to_string()).unwrap());
+    commit_file(&b, "same.txt", "theirs", "b's work");
+    rb.push(false).unwrap();
+    commit_file(&a, "same.txt", "mine", "a's work");
+    git(&a, &["config", "--unset", "pull.ff"]);
+
+    // Once with the fetch's progress on stderr, once with nothing there.
+    let said = ra.pull().unwrap_err().to_string();
+    assert!(said.contains("CONFLICT (add/add): Merge conflict in same.txt"), "{said}");
+    git(&a, &["merge", "--abort"]);
+    let said = ra.pull().unwrap_err().to_string();
+    assert!(said.contains("CONFLICT (add/add): Merge conflict in same.txt"), "{said}");
+    for d in [&origin, &a, &b] {
+        fs::remove_dir_all(d).unwrap();
+    }
+}
+
+#[test]
 fn fetch_and_pull_report_an_unreachable_remote_and_pull_without_upstream_fails() {
     let tmp = fresh_repo("sync-gone");
     commit_file(&tmp, "a.txt", "a", "init");

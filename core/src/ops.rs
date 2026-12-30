@@ -5,7 +5,7 @@ use std::{
     ffi::OsStr,
     io::Write,
     path::Path,
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
     thread::sleep,
     time::Duration,
 };
@@ -50,8 +50,10 @@ pub(crate) fn git_until(dir: &Path, args: &[&str], stdin: &str, stop: &StopSigna
     let mut cmd = command(dir, args);
     match process::run(cmd.env("PATH", user_path()), stdin, None, stop) {
         Ok(Ended::Done(out)) => {
-            let (text, err) = (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).trim().to_string());
-            if out.status.success() { Ok((text, err)) } else { Err(CoreError::Git { msg: err }) }
+            if !out.status.success() {
+                return Err(CoreError::Git { msg: failure(args, &out) });
+            }
+            Ok((String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).trim().to_string()))
         }
         Ok(_) => Err(process::stopped()),
         Err(e) => Err(CoreError::Git { msg: format!("failed to run git: {e}") }),
@@ -87,9 +89,20 @@ fn run(dir: &Path, args: &[&str], ok: &[i32], stdin: Option<&str>, env: &[(&str,
     if code == 0 || ok.contains(&code) {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        let said = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(failure(args, &out))
+    }
+}
+
+/// What a failed git said. It reports conflicts, and that there is nothing to commit, on stdout.
+fn failure(args: &[&str], out: &Output) -> String {
+    let (said, err) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let (said, err) = (said.trim(), err.trim());
+    let conflicts: Vec<_> = said.lines().filter(|l| l.starts_with("CONFLICT (")).collect();
+    match (err.is_empty(), said.is_empty()) {
         // Never an empty message: it would be an empty alert. The status also names a signal that ended git.
-        Err(if said.is_empty() { format!("git {} failed without a message ({})", args.first().unwrap_or(&""), out.status) } else { said })
+        (true, true) => format!("git {} failed without a message ({})", args.first().unwrap_or(&""), out.status),
+        (true, false) => said.to_string(),
+        _ => [&[err], conflicts.as_slice()].concat().join("\n"),
     }
 }
 

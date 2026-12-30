@@ -1222,6 +1222,12 @@ struct RepoView: View {
         }
         .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
             Button("OK") { model.alert = nil }
+            if let original = GitMessages.original(of: model.alert) {
+                Button("Copy Git’s Output") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(original, forType: .string)
+                }
+            }
         } message: {
             Text(model.alert ?? "")
         }
@@ -1572,10 +1578,11 @@ extension ChangeKind {
 }
 
 extension Error {
-    /// git's own message for core errors, instead of the enum's debug description.
+    /// What went wrong, in words, instead of the enum's debug description.
     var message: String {
         switch self as? CoreError {
-        case let .Git(msg)?, let .Locked(msg)?, let .Agent(msg)?: msg
+        case let .Git(msg)?, let .Locked(msg)?: GitMessages.text(msg)
+        case let .Agent(msg)?: msg
         case let .Coded(code, args, msg)?: CoreMessages.text(code: code, args: args, fallback: msg)
         case nil: localizedDescription
         }
