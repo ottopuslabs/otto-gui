@@ -39,9 +39,10 @@ jobs:
           exit $status
 
   mac: # one job: GitHub's Macs are scarce, and each job waits for its own
-    # Needs the macOS 26 SDK, as in release.yml. When the Apple silicon Macs are all taken, set the
-    # repository variable MAC_RUNNER to macos-26-intel (two to three times as slow).
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
+    # Needs the macOS 26 SDK, as in release.yml. Apple silicon (macos-26) is more than twice as fast, but
+    # GitHub often has none free and gives the run up after 15 minutes. To try it again, set the
+    # repository variable MAC_RUNNER to macos-26.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3

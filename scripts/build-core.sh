@@ -11,9 +11,7 @@ FLAG=""; [ "$PROFILE" = release ] && FLAG="--release"
 HOST=$(rustc -vV | sed -n 's/^host: //p')
 # Always with --target, also for one architecture: the output folder, and so CI's cache, stays the same.
 if rustup target list --installed 2>/dev/null | grep -q '^x86_64-apple-darwin$'; then
-  for t in aarch64-apple-darwin x86_64-apple-darwin; do
-    cargo build $FLAG -p otto-core --target "$t"
-  done
+  cargo build $FLAG -p otto-core --target aarch64-apple-darwin --target x86_64-apple-darwin # side by side
   mkdir -p target/universal/$PROFILE
   lipo -create -output target/universal/$PROFILE/libotto_core.a \
     target/aarch64-apple-darwin/$PROFILE/libotto_core.a target/x86_64-apple-darwin/$PROFILE/libotto_core.a
