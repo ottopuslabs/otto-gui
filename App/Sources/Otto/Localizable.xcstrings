@@ -12810,7 +12810,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopyalanan satır: %lld"
+            "value": "%lld satır kopyalandı"
           }
         }
       }
