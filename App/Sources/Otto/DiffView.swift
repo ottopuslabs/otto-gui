@@ -675,7 +675,7 @@ struct DiffTable: NSViewRepresentable {
             guard let diff else { return }
             let hunk = diff.hunks[h]
             let lines = picked[h].map { Array($0).sorted() }
-            var buttons = actions.map { action -> (String, () -> Void) in
+            let buttons = actions.map { action -> (String, () -> Void) in
                 // One string per verb and noun: the order of words differs between languages.
                 let title: String
                 if let n = lines?.count {
@@ -693,10 +693,10 @@ struct DiffTable: NSViewRepresentable {
                 }
                 return (title, { [weak self] in self?.onHunk(hunk, lines, action) })
             }
-            if let copying, copying.hunk == h {
-                buttons.append((String(localized: "Copy \(copying.lines) Lines"), { [weak self] in (self?.table as? FocusTable)?.copy(nil) }))
-            }
-            view.configure(title: Self.title(hunk), buttons: buttons)
+            let copy = copying.flatMap { $0.hunk != h ? nil : CopyLines(lines: $0.lines) { [weak self] in
+                self.flatMap { $0.text(rows: $0.table?.selectedRowIndexes ?? []) } ?? ""
+            } }
+            view.configure(title: Self.title(hunk), buttons: buttons, copy: copy)
         }
     }
 }
@@ -987,14 +987,35 @@ final class HunkHeaderView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func configure(title text: String, buttons: [(String, () -> Void)]) {
+    /// Kept while the number of lines changes under a drag.
+    private var copyView: NSHostingView<CopyLines>?
+
+    func configure(title text: String, buttons: [(String, () -> Void)], copy: CopyLines? = nil) {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (label, run) in buttons {
             let button = ClosureButton(title: label, run: run)
             stack.addArrangedSubview(button)
         }
+        if let copy {
+            if let copyView { copyView.rootView = copy } else { copyView = NSHostingView(rootView: copy) }
+            stack.addArrangedSubview(copyView!)
+        } else {
+            copyView = nil
+        }
         title.stringValue = text
         stack.addArrangedSubview(title)
+    }
+}
+
+/// Copies the selected lines, above the first of them.
+struct CopyLines: View {
+    let lines: Int
+    let text: () -> String
+    @State private var copied = false
+
+    var body: some View {
+        CopyButton(title: "Copy \(lines) Lines", copied: "Lines copied: \(lines)", done: $copied, text: text)
+            .onChange(of: lines) { copied = false }
     }
 }
 

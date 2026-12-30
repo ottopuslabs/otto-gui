@@ -12804,6 +12804,16 @@
           }
         }
       }
+    },
+    "Lines copied: %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopyalanan satır: %lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
