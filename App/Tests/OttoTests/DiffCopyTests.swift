@@ -1,5 +1,6 @@
 import AppKit
 import OttoCore
+import SwiftUI
 import Testing
 @testable import Otto
 
@@ -41,9 +42,133 @@ import Testing
         let table = FocusTable()
         let item = NSMenuItem(title: "", action: #selector(FocusTable.copy(_:)), keyEquivalent: "c")
         #expect(!table.validateUserInterfaceItem(item))
-        table.copyText = { $0.isEmpty ? nil : "x" }
+        table.copyText = { rows, _ in rows.isEmpty ? nil : "x" }
         #expect(!table.validateUserInterfaceItem(item))
-        table.copyText = { _ in "x" }
+        table.copyText = { _, _ in "x" }
         #expect(table.validateUserInterfaceItem(item))
+    }
+
+    /// Rows, side by side: header, context, removed 1 beside added 3, removed 2 alone, context, header, added.
+    @Test func sideBySideTheSideThatIsPressedIsCopied() throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: true)
+        let table = try #require(scroll.documentView as? NSTableView), right = table.bounds.width - 10
+        func select(_ rows: ClosedRange<Int>) { table.selectRowIndexes(IndexSet(integersIn: rows), byExtendingSelection: false) }
+        c.press(row: 1, x: 10, extending: false)
+        select(1...4)
+        #expect(c.text(rows: table.selectedRowIndexes) == "line 0\nline 1\nline 2\nline 4")
+        c.press(row: 1, x: right, extending: true)
+        #expect(c.side == .old, "⇧ and ⌘ stay on the side")
+        c.press(row: 0, x: right, extending: false)
+        #expect(c.side == .old, "a hunk's title has no sides")
+        c.press(row: 1, x: right, extending: false)
+        #expect(c.text(rows: table.selectedRowIndexes) == "line 0\nline 3\nline 4", "nothing of the old side")
+        c.press(row: 3, x: right, extending: false)
+        #expect(c.side == .old, "pressed where the new side is empty")
+        #expect(c.text(rows: IndexSet(integer: 2), at: right) == "line 3", "the line under the pointer, for the menu")
+    }
+
+    /// Staging takes both sides of a change, whichever one is copied.
+    @Test func theButtonsKeepBothSides() throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: true)
+        let table = try #require(scroll.documentView as? NSTableView)
+        c.press(row: 2, x: 10, extending: false)
+        table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        c.tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification, object: table))
+        #expect(c.picked == [0: [1, 3]])
+        #expect(c.copying?.hunk == 0 && c.copying?.lines == 1)
+    }
+
+    /// A card that arrives moves the rows; what is selected stays the same lines.
+    @Test func theSelectedLinesStayWhenRowsMove() throws {
+        for split in [false, true] {
+            let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: split)
+            let table = try #require(scroll.documentView as? NSTableView)
+            c.press(row: 1, x: 10, extending: false)
+            table.selectRowIndexes(IndexSet([1, 2]), byExtendingSelection: false)
+            let text = c.text(rows: table.selectedRowIndexes), lines = c.selectedLines()
+            c.suggestions = [ReviewItem(comment: ReviewComment(path: "f", line: 99, removed: false, code: "gone", severity: .high, title: "t", body: "", suggestion: nil, original: nil))]
+            c.rebuild()
+            table.reloadData()
+            c.select(lines)
+            #expect(table.selectedRowIndexes == IndexSet([2, 3]), "one card above everything")
+            #expect(c.text(rows: table.selectedRowIndexes) == text)
+            c.select([])
+            #expect(table.selectedRowIndexes.isEmpty && c.copying == nil)
+        }
+    }
+
+    /// To one column and back.
+    @Test func theOldSideStaysChosenInTheOtherLayout() throws {
+        let (c, scroll) = DiffStepsTests.coordinator(Self.hunks, split: true)
+        let table = try #require(scroll.documentView as? NSTableView)
+        c.press(row: 2, x: 10, extending: false)
+        table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        for split in [false, true] {
+            let lines = c.selectedLines()
+            c.split = split
+            c.rebuild()
+            table.reloadData()
+            c.select(lines)
+            #expect(c.text(rows: table.selectedRowIndexes) == "line 1")
+        }
+        #expect(c.side == .old)
+    }
+
+    /// The buttons keep their titles in a narrow pane; the copy button becomes its icon.
+    @Test func theCopyButtonGivesWay() throws {
+        let view = HunkHeaderView(frame: NSRect(x: 0, y: 0, width: 900, height: 38))
+        let buttons = [("Stage 4 Lines", {}), ("Discard 4 Lines", {})]
+        func iconOnly() throws -> Bool {
+            let stack = try #require(view.subviews.first as? NSStackView)
+            return try #require(stack.arrangedSubviews.compactMap { $0 as? NSHostingView<CopyLines> }.first).rootView.iconOnly
+        }
+        view.configure(title: "Lines 1–9", buttons: buttons, copy: CopyLines(lines: 4, rows: [1, 2, 3, 4], side: nil) { "" })
+        #expect(try !iconOnly())
+        view.setFrameSize(NSSize(width: 300, height: 38))
+        #expect(try iconOnly())
+        view.configure(title: "Lines 1–9", buttons: buttons, copy: CopyLines(lines: 5, rows: [1, 2, 3, 4, 5], side: nil) { "" })
+        #expect(try iconOnly())
+        view.setFrameSize(NSSize(width: 900, height: 38))
+        #expect(try !iconOnly())
+    }
+
+    /// The comment button is where a drag over the lines starts: only a click presses it.
+    @Test func aDragFromTheCommentButtonSelectsLines() {
+        final class Lines: NSTableView {
+            var pressed = 0
+            override func mouseDown(with event: NSEvent) { pressed += 1 }
+        }
+        final class Target: NSObject {
+            var clicks = 0
+            @objc func click() { clicks += 1 }
+        }
+        /// Hands out its own events. Waiting for real ones stops the main run loop, and with it, as a success, the whole test run.
+        final class Scripted: NSWindow {
+            var events: [NSEvent] = []
+            override func nextEvent(matching mask: NSEvent.EventTypeMask) -> NSEvent? { events.isEmpty ? nil : events.removeFirst() }
+            override func postEvent(_ event: NSEvent, atStart: Bool) { events.insert(event, at: atStart ? 0 : events.count) }
+        }
+        let window = Scripted(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let table = Lines(frame: NSRect(x: 0, y: 0, width: 200, height: 200)), target = Target()
+        window.contentView?.addSubview(table)
+        let button = LineButton(frame: NSRect(x: 20, y: 20, width: 20, height: 20))
+        button.target = target
+        button.action = #selector(Target.click)
+        table.addSubview(button)
+        let start = button.convert(NSPoint(x: 10, y: 10), to: nil)
+        func event(_ type: NSEvent.EventType, _ dy: CGFloat, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + dy), modifierFlags: flags, timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        window.postEvent(event(.leftMouseUp, 1), atStart: false)
+        button.mouseDown(with: event(.leftMouseDown, 0))
+        #expect(target.clicks == 1 && table.pressed == 0)
+        window.postEvent(event(.leftMouseDragged, 30), atStart: false)
+        button.mouseDown(with: event(.leftMouseDown, 0))
+        #expect(target.clicks == 1 && table.pressed == 1)
+        button.mouseDown(with: event(.leftMouseDown, 0, .shift))
+        #expect(target.clicks == 1 && table.pressed == 2)
+        #expect(window.events.count == 1, "the drag is handed on to the table")
     }
 }

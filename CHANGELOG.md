@@ -13,6 +13,10 @@ User-visible changes per version. The release workflow uses the matching section
 - Draft release notes: right-click a tag, or choose Draft Release Notes… in the Repository menu. An agent reads the commit messages since the version before and writes what users will notice, in the style of your CHANGELOG.md, with links to the issues. You see which commits each line comes from and which are in none, edit the draft, and copy it or insert it into CHANGELOG.md. ⌥⌘Z takes it out again ([#50](https://github.com/ottopuslabs/otto-gui/issues/50))
 - See what will go before a push: Push and ⇧⌘P now open a window with the commits the remote doesn't have yet, their files and diffs, one by one or all together, and the branch they go to. Return pushes exactly what is listed, Esc leaves everything as it is. If the remote has commits you don't have, Otto says so first and offers to pull them right there, and a force push shows which ones it would remove ([#117](https://github.com/ottopuslabs/otto-gui/issues/117), [#126](https://github.com/ottopuslabs/otto-gui/issues/126))
 
+### Changed
+
+- Copying lines from a diff is easier, in commits, files and pull requests: side by side, only the side you drag over is selected and copied, so old and new code no longer get mixed. A Copy N Lines button appears above the selected lines, Esc clears the selection, a drag can start on the comment button too, and comments that arrive leave your selection where it is ([#130](https://github.com/ottopuslabs/otto-gui/issues/130))
+
 ### Fixed
 
 - When git fails, Otto says in plain words what is in the way and what to do, in your language, and names the files or branches. Anything else shows git's own words without its hints and progress, and Copy Git’s Output has all of them. A pull that stops on conflicts says so and in which files ([#128](https://github.com/ottopuslabs/otto-gui/issues/128))

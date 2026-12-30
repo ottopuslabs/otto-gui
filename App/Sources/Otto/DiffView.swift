@@ -248,12 +248,15 @@ struct DiffTable: NSViewRepresentable {
         c.onSuggestion = suggestions.act
         c.onReply = suggestions.reply
         c.onComment = suggestions.comment
-        (c.table as? FocusTable)?.copyText = { [weak c] in c?.text(rows: $0) }
+        (c.table as? FocusTable)?.copyText = { [weak c] in c?.text(rows: $0, at: $1) }
+        (c.table as? FocusTable)?.onPress = { [weak c] in c?.press(row: $0, x: $1, extending: $2) }
         (c.table as? FocusTable)?.commentPlace = suggestions.comment == nil ? nil : { [weak c] in c?.commentPlace(row: $0, x: $1) }
         steps.table = c
         defer { c.reveal(suggestions.revealed) }
         guard c.id != id || c.suggestions != suggestions.items || c.threads != suggestions.threads || c.diff != diff || c.split != split || c.wrap != wrap || c.actions != actions, let table = c.table else { return }
         let newFile = c.id != id
+        // Comments that arrive, and the other layout, leave the lines selected.
+        let kept = newFile || c.diff != diff ? [] : c.selectedLines()
         (c.id, c.diff, c.split, c.wrap, c.actions, c.suggestions) = (id, diff, split, wrap, actions, suggestions.items)
         c.threads = suggestions.threads
         c.rebuild()
@@ -263,6 +266,7 @@ struct DiffTable: NSViewRepresentable {
         table.tableColumns[0].minWidth = 200
         table.tableColumns[0].width = max(table.tableColumns[0].minWidth, scroll.contentSize.width)
         table.reloadData()
+        c.select(kept)
         if newFile {
             let backwards = steps.entering.map { $0.id == id && $0.direction < 0 } ?? false
             steps.entering = nil
@@ -315,13 +319,19 @@ struct DiffTable: NSViewRepresentable {
         private var textWidth: CGFloat = 0
         /// How far the code is scrolled sideways.
         var offset: CGFloat = 0
+        /// Side by side, the side whose lines are selected: the one the mouse was pressed on. Nil before that.
+        private(set) var side: Side?
+        enum Side { case old, new }
         /// Selected changed lines per hunk: what the buttons act on.
         private(set) var picked: [Int: Set<UInt32>] = [:]
+        /// The hunk where the selection starts, which has the button to copy it, and its number of lines.
+        private(set) var copying: (hunk: Int, lines: Int)?
 
         func rebuild() {
             guard let diff else { return }
             items = []
             picked = [:]
+            copying = nil
             cardHeights = [:]
             // Not for every diff: this hands all its lines to the core.
             let places = suggestions.isEmpty ? [] : placeComments(diff: diff, comments: suggestions.map(\.comment))
@@ -505,19 +515,84 @@ struct DiffTable: NSViewRepresentable {
             }
         }
 
-        /// The code of the lines in these rows, without numbers and signs. A pair gives its new side, or the old one when
-        /// there is no other. Nil when no row is a line.
-        func text(rows: IndexSet) -> String? {
-            guard let diff else { return nil }
-            let lines = rows.compactMap { row -> String? in
-                guard items.indices.contains(row) else { return nil }
-                switch items[row] {
-                case let .line(h, i): return diff.hunks[h].lines[i].text
-                case let .pair(h, r): return (r.right ?? r.left).map { diff.hunks[h].lines[Int($0)].text }
-                default: return nil
+        /// Selecting starts at this point. `extending` (⇧ or ⌘) stays on the side of what is selected already.
+        func press(row: Int, x: CGFloat, extending: Bool) {
+            guard !extending || side == nil || table?.selectedRowIndexes.isEmpty != false else { return }
+            guard let new = sideAt(row: row, x: x), new != side else { return }
+            side = new
+            // A click on the other side of a line that is selected already doesn't change which rows are.
+            if let table, !table.selectedRowIndexes.isEmpty { tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification, object: table)) }
+        }
+
+        /// The side of a pair at x, or its other one where that is empty.
+        private func sideAt(row: Int, x: CGFloat) -> Side? {
+            guard items.indices.contains(row), case let .pair(_, r) = items[row] else { return nil }
+            if x >= ((table?.bounds.width ?? 0) / 2).rounded() { return r.right == nil ? .old : .new }
+            return r.left == nil ? .new : .old
+        }
+
+        /// The line a row gives when it is copied. A pair gives the chosen side, which can be empty; before one is
+        /// chosen its new side, or the old one when there is no other.
+        private func line(row: Int, side: Side?) -> LineKey? {
+            guard items.indices.contains(row) else { return nil }
+            switch items[row] {
+            case let .line(h, i): return LineKey(hunk: h, line: UInt32(i))
+            case let .pair(h, r):
+                let i = switch side {
+                case .old: r.left
+                case .new: r.right
+                case nil: r.right ?? r.left
+                }
+                return i.map { LineKey(hunk: h, line: $0) }
+            default: return nil
+            }
+        }
+
+        struct LineKey: Hashable { let hunk: Int, line: UInt32 }
+
+        func selectedLines() -> Set<LineKey> {
+            Set((table?.selectedRowIndexes ?? []).compactMap { line(row: $0, side: side) })
+        }
+
+        /// Selects the rows these lines are in now, and nothing else.
+        func select(_ lines: Set<LineKey>) {
+            guard let table else { return }
+            if lines.isEmpty || !split { side = nil }
+            if split, side == nil, let diff { // from one column: the side these lines are on, if it is only one
+                let kinds = Set(lines.map { diff.hunks[$0.hunk].lines[Int($0.line)].kind })
+                side = switch (kinds.contains(.removed), kinds.contains(.added)) {
+                case (true, false): .old
+                case (false, true): .new
+                default: nil
                 }
             }
+            let rows = lines.isEmpty ? [] : items.indices.filter { row in
+                switch items[row] {
+                case let .line(h, i): lines.contains(LineKey(hunk: h, line: UInt32(i)))
+                case let .pair(h, r): [r.left, r.right].contains { $0.map { lines.contains(LineKey(hunk: h, line: $0)) } ?? false }
+                default: false
+                }
+            }
+            table.selectRowIndexes(IndexSet(rows), byExtendingSelection: false)
+            tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification, object: table)) // `picked` is empty after a rebuild
+        }
+
+        /// The code of the lines in these rows, without numbers and signs. Side by side that of the selected side, or
+        /// of the side at `x`. Nil when no row has a line there.
+        func text(rows: IndexSet, at x: CGFloat? = nil) -> String? {
+            guard let diff else { return nil }
+            let side = x.flatMap { x in rows.first.flatMap { sideAt(row: $0, x: x) } } ?? self.side
+            let lines = rows.compactMap { line(row: $0, side: side) }.map { diff.hunks[$0.hunk].lines[Int($0.line)].text }
             return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
+
+        /// How a row shows that it is selected.
+        private func selection(row: Int) -> DiffLineView.Selection {
+            guard let table, table.isRowSelected(row) else { return .none }
+            guard case let .pair(_, r) = items[row] else { return .all }
+            let side = side ?? (r.right == nil ? .old : .new) // what is copied before a side is chosen
+            // The buttons still act on both sides of a change.
+            return side == .old ? .old(other: !actions.isEmpty) : .new(other: !actions.isEmpty)
         }
 
         /// While dragging, which otherwise shows nothing until the button is up.
@@ -536,11 +611,13 @@ struct DiffTable: NSViewRepresentable {
                 default: break
                 }
             }
+            let copied = table.selectedRowIndexes.filter { line(row: $0, side: side) != nil }
+            copying = copied.first.flatMap { line(row: $0, side: side) }.map { ($0.hunk, copied.count) }
             // Repaint what is on screen: selection tint on lines, "Stage N Lines" on hunk headers.
             let visible = table.rows(in: table.visibleRect)
             for row in visible.location..<(visible.location + visible.length) {
                 switch table.view(atColumn: 0, row: row, makeIfNecessary: false) {
-                case let view as DiffLineView: view.selected = table.isRowSelected(row)
+                case let view as DiffLineView: view.selection = selection(row: row)
                 case let view as HunkHeaderView: if case let .header(h) = items[row] { configure(view, h) }
                 default: break
                 }
@@ -589,7 +666,7 @@ struct DiffTable: NSViewRepresentable {
             view.wrap = wrap
             view.offset = wrap ? 0 : offset
             fill(view)
-            view.selected = tableView.isRowSelected(row)
+            view.selection = selection(row: row)
             view.current = isCurrent(row)
             return view
         }
@@ -607,7 +684,7 @@ struct DiffTable: NSViewRepresentable {
             guard let diff else { return }
             let hunk = diff.hunks[h]
             let lines = picked[h].map { Array($0).sorted() }
-            view.configure(title: Self.title(hunk), buttons: actions.map { action in
+            let buttons = actions.map { action -> (String, () -> Void) in
                 // One string per verb and noun: the order of words differs between languages.
                 let title: String
                 if let n = lines?.count {
@@ -624,7 +701,11 @@ struct DiffTable: NSViewRepresentable {
                     }
                 }
                 return (title, { [weak self] in self?.onHunk(hunk, lines, action) })
-            })
+            }
+            let copy = copying.flatMap { $0.hunk != h ? nil : CopyLines(lines: $0.lines, rows: table?.selectedRowIndexes ?? [], side: side) { [weak self] in
+                self.flatMap { $0.text(rows: $0.table?.selectedRowIndexes ?? []) } ?? ""
+            } }
+            view.configure(title: Self.title(hunk), buttons: buttons, copy: copy)
         }
     }
 }
@@ -676,7 +757,9 @@ final class DiffLineView: NSView {
     var metrics = DiffMetrics(digits: 3) { didSet { redraw() } }
     var syntax = Syntax.plain { didSet { if syntax != oldValue { redraw() } } }
     var wrap = false { didSet { if wrap != oldValue { redraw(); needsLayout = true } } }
-    var selected = false { didSet { if selected != oldValue { redraw() } } }
+    var selection = Selection.none { didSet { if selection != oldValue { redraw() } } }
+    /// One side of a pair, and whether its other side is meant too by the buttons above.
+    enum Selection: Equatable { case none, all, old(other: Bool), new(other: Bool) }
     /// Part of the change the reader is at.
     var current = false { didSet { if current != oldValue { redraw() } } }
     var offset: CGFloat = 0 { didSet { if offset != oldValue { redraw() } } }
@@ -770,8 +853,14 @@ final class DiffLineView: NSView {
 
     private func paintFirst(_ rect: NSRect) {
         switch content {
-        case let .unified(line): draw(line, in: rect, number: line.kind == .removed ? line.oldLine : line.newLine)
-        case let .split(left, _): side(left, in: rect, number: left?.oldLine)
+        case let .unified(line): draw(line, in: rect, number: line.kind == .removed ? line.oldLine : line.newLine, selected: selection == .none ? 0 : 0.3)
+        case let .split(left, _):
+            let selected: CGFloat = switch selection {
+            case .all, .old: 0.3
+            case .new(other: true) where left?.kind == .removed: 0.12
+            default: 0
+            }
+            side(left, in: rect, number: left?.oldLine, selected: selected)
         }
         if current {
             NSColor.ottoAccent.setFill()
@@ -781,28 +870,34 @@ final class DiffLineView: NSView {
 
     private func paintSecond(_ rect: NSRect) {
         guard case let .split(_, right) = content else { return }
-        side(right, in: rect, number: right?.newLine)
+        let selected: CGFloat = switch selection {
+        case .all, .new: 0.3
+        case .old(other: true) where right?.kind == .added: 0.12
+        default: 0
+        }
+        side(right, in: rect, number: right?.newLine, selected: selected)
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: 1, height: rect.height).fill()
     }
 
-    private func side(_ line: DiffLine?, in rect: NSRect, number: UInt32?) {
+    private func side(_ line: DiffLine?, in rect: NSRect, number: UInt32?, selected: CGFloat) {
         if let line {
-            draw(line, in: rect, number: number)
+            draw(line, in: rect, number: number, selected: selected)
         } else {
             NSColor.labelColor.withAlphaComponent(0.03).setFill()
             rect.fill()
         }
     }
 
-    private func draw(_ line: DiffLine, in rect: NSRect, number: UInt32?) {
+    /// `selected`: how strong the selection's colour is, 0 without one.
+    private func draw(_ line: DiffLine, in rect: NSRect, number: UInt32?, selected: CGFloat) {
         let tint: NSColor? = switch line.kind {
         case .added: .systemGreen
         case .removed: .systemRed
         case .context: nil
         }
-        if selected {
-            NSColor.ottoAccent.withAlphaComponent(0.3).setFill()
+        if selected > 0 {
+            NSColor.ottoAccent.withAlphaComponent(selected).setFill()
             rect.fill()
         } else if let tint {
             tint.withAlphaComponent(0.15).setFill()
@@ -901,14 +996,60 @@ final class HunkHeaderView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func configure(title text: String, buttons: [(String, () -> Void)]) {
+    /// Kept while the number of lines changes under a drag.
+    private var copyView: NSHostingView<CopyLines>?
+    /// The width that the buttons take with the copy button's title.
+    private var wide: CGFloat = 0
+
+    /// In a narrow pane the copy button is only its icon, before the titles of the others are cut.
+    private func fit() {
+        guard let copyView, bounds.width > 0 else { return }
+        let iconOnly = wide > bounds.width
+        if copyView.rootView.iconOnly != iconOnly { copyView.rootView.iconOnly = iconOnly }
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        fit()
+    }
+
+    func configure(title text: String, buttons: [(String, () -> Void)], copy: CopyLines? = nil) {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (label, run) in buttons {
             let button = ClosureButton(title: label, run: run)
             stack.addArrangedSubview(button)
         }
+        if let copy {
+            if let copyView { copyView.rootView = copy } else { copyView = NSHostingView(rootView: copy) }
+            stack.addArrangedSubview(copyView!)
+        } else {
+            copyView = nil
+        }
+        if copyView != nil {
+            wide = stack.arrangedSubviews.reduce(stack.edgeInsets.left + stack.edgeInsets.right) { $0 + $1.fittingSize.width + stack.spacing }
+            fit()
+        }
         title.stringValue = text
         stack.addArrangedSubview(title)
+    }
+}
+
+/// Copies the selected lines, above the first of them.
+struct CopyLines: View {
+    let lines: Int
+    /// What is selected: with something else of the same length nothing is copied yet.
+    let rows: IndexSet
+    let side: DiffTable.Coordinator.Side?
+    /// Where the title doesn't fit beside the other buttons.
+    var iconOnly = false
+    let text: () -> String
+    @State private var copied = false
+
+    var body: some View {
+        CopyButton(title: "Copy \(lines) Lines", copied: "Lines copied: \(lines)", iconOnly: iconOnly, small: true, done: $copied, text: text)
+            .help("Copy the selected lines (⌘C)")
+            .onChange(of: rows) { copied = false }
+            .onChange(of: side) { copied = false }
     }
 }
 
@@ -941,6 +1082,7 @@ final class FocusTable: NSTableView {
         switch event.specialKey {
         case .downArrow? where plain && onStep != nil: onStep?(1)
         case .upArrow? where plain && onStep != nil: onStep?(-1)
+        case nil where plain && event.keyCode == 53 && !selectedRowIndexes.isEmpty: deselectAll(nil) // Esc
         default: super.keyDown(with: event)
         }
     }
@@ -956,24 +1098,30 @@ final class FocusTable: NSTableView {
     /// Overridden, a table takes focus on a press also on macOS 27, where it otherwise doesn't and ⌘C goes elsewhere.
     /// `super` returns when the button is up. Only then may the layout follow, or the lines move under the pointer mid-drag.
     override func mouseDown(with event: NSEvent) {
+        let spot = convert(event.locationInWindow, from: nil)
+        onPress?(row(at: spot), spot.x, !event.modifierFlags.isDisjoint(with: [.shift, .command]))
+        plus.isHidden = true // it doesn't follow the pointer during a drag
         dragging = true
         super.mouseDown(with: event)
         dragging = false
         if window?.firstResponder === self { onFocus?() }
     }
 
-    /// What the rows say, for copying; nil when there is nothing to copy.
-    var copyText: ((IndexSet) -> String?)?
+    /// Told where the mouse goes down (row, x, whether it adds to the selection), before the selection changes.
+    var onPress: ((Int, CGFloat, Bool) -> Void)?
+
+    /// What the rows say, for copying: the selected side's lines, or those at an x. Nil when there is nothing to copy.
+    var copyText: ((IndexSet, CGFloat?) -> String?)?
 
     @objc func copy(_ sender: Any?) {
-        guard let text = (sender as? NSMenuItem)?.representedObject as? String ?? copyText?(selectedRowIndexes) else { return }
+        guard let text = (sender as? NSMenuItem)?.representedObject as? String ?? copyText?(selectedRowIndexes, nil) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         guard item.action == #selector(copy(_:)) else { return super.validateUserInterfaceItem(item) }
-        return (item as? NSMenuItem)?.representedObject is String || copyText?(selectedRowIndexes) != nil
+        return (item as? NSMenuItem)?.representedObject is String || copyText?(selectedRowIndexes, nil) != nil
     }
 
     /// Where a comment on the line at a row and x goes; nil when lines take none.
@@ -985,7 +1133,11 @@ final class FocusTable: NSTableView {
     /// Beside the line under the pointer.
     private lazy var plus: NSButton = {
         let label = String(localized: "Comment on This Line…")
-        let button = NSButton(image: NSImage(systemSymbolName: "plus.bubble.fill", accessibilityDescription: label)!, target: self, action: #selector(writeComment))
+        let button = LineButton()
+        button.image = NSImage(systemSymbolName: "plus.bubble.fill", accessibilityDescription: label)
+        button.imagePosition = .imageOnly
+        button.target = self
+        button.action = #selector(writeComment)
         button.isBordered = false
         button.contentTintColor = .ottoAccent
         button.toolTip = label
@@ -1033,7 +1185,7 @@ final class FocusTable: NSTableView {
         let menu = NSMenu()
         // The selection when the click is in it, else the line under the pointer.
         let row = row(at: spot)
-        if row >= 0, let text = copyText?(selectedRowIndexes.contains(row) ? selectedRowIndexes : IndexSet(integer: row)) {
+        if row >= 0, let text = selectedRowIndexes.contains(row) ? copyText?(selectedRowIndexes, nil) : copyText?(IndexSet(integer: row), spot.x) {
             let item = menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = text
@@ -1042,6 +1194,29 @@ final class FocusTable: NSTableView {
             menu.addItem(withTitle: String(localized: "Comment on This Line…"), action: #selector(writeComment), keyEquivalent: "").target = self
         }
         return menu.items.isEmpty ? super.menu(for: event) : menu
+    }
+}
+
+/// A button over a table's lines. It is where one starts to drag over them, just before the code: a drag, and a click
+/// with ⇧ or ⌘, selects lines as if it weren't there. Only a plain click presses it.
+final class LineButton: NSButton {
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled, let window, let table = superview as? NSTableView else { return super.mouseDown(with: event) }
+        guard event.modifierFlags.isDisjoint(with: [.shift, .command]) else { return table.mouseDown(with: event) } // adds to the selection
+        highlight(true)
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            let (from, to) = (event.locationInWindow, next.locationInWindow)
+            if next.type == .leftMouseUp {
+                highlight(false)
+                if bounds.contains(convert(to, from: nil)) { sendAction(action, to: target) }
+                return
+            }
+            guard hypot(to.x - from.x, to.y - from.y) > 3 else { continue }
+            highlight(false)
+            window.postEvent(next, atStart: true)
+            table.mouseDown(with: event)
+            return
+        }
     }
 }
 

@@ -6,6 +6,8 @@ struct CopyButton: View {
     let copied: LocalizedStringResource
     /// Only the icon, where the thing to copy stands beside it.
     var iconOnly = false
+    /// As high as small push buttons, to stand beside them.
+    var small = false
     /// For what stands beside it: true as long as the button shows that it copied.
     @Binding var done: Bool
     let text: () -> String
@@ -23,12 +25,13 @@ struct CopyButton: View {
                     Label { Text(title) } icon: { Image(systemName: "doc.on.doc") }.opacity(done ? 0 : 1)
                     Label { Text(copied) } icon: { Image(systemName: "checkmark") }.opacity(done ? 1 : 0)
                 }
+                .font(small ? .system(size: NSFont.smallSystemFontSize) : .body)
                 .fontWeight(.medium)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
+                .padding(.horizontal, small ? 8 : 12)
+                .frame(height: small ? 20 : 28)
                 .foregroundStyle(done ? Color(nsColor: .ottoPaper) : .primary)
-                .background(Color.primary.opacity(done ? 0.92 : hovering ? 0.16 : 0.09), in: Capsule())
-                .contentShape(Capsule())
+                .background(Color.primary.opacity(done ? 0.92 : hovering ? 0.16 : 0.09), in: shape)
+                .contentShape(shape)
             }
         }
         .buttonStyle(.plain)
@@ -41,6 +44,8 @@ struct CopyButton: View {
             if !Task.isCancelled { withAnimation(.snappy) { done = false } }
         }
     }
+
+    private var shape: AnyShape { small ? AnyShape(.rect(cornerRadius: 6)) : AnyShape(Capsule()) }
 
     private func copy() {
         Self.pasteboard.clearContents()
