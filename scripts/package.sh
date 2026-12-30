@@ -14,8 +14,7 @@ DMG=build/Otto-$VERSION.dmg
 # SwiftPM stamps the binary with the deployment target as its SDK, and macOS then shows it in the
 # look of that old release (small window buttons, no glass toolbar). Stamp the SDK really used.
 STAMP="-Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker $(xcrun --sdk macosx --show-sdk-version)"
-ARCHS=$(uname -m)
-lipo -info App/OttoCoreFFI.xcframework/*/libotto_core.a | grep -q x86_64 && ARCHS="arm64 x86_64"
+ARCHS=$(lipo -archs App/OttoCoreFFI.xcframework/*/libotto_core.a) # those build-core.sh built
 # One architecture at a time: given both, SwiftPM switches to another build system, which doesn't
 # find the Rust library.
 BINS=""
