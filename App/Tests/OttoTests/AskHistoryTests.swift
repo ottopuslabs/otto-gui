@@ -50,6 +50,58 @@ import Testing
         #expect(model.results == nil)
     }
 
+    /// Every request costs, so Return again and again sends one.
+    @Test func theSameQuestionIsSentOnce() async {
+        let folder = RepoModelTests.Folder()
+        let r = folder.repo("a", file: "one.txt")
+        let sent = folder.url.appending(path: "sent")
+        let fake = agent(folder, #"echo x >> '\#(sent.path)'; sleep 0.4; echo '{"answer":"Then.","matches":[{"commit":1,"reason":"it"}]}'"#)
+        func count() -> Int { ((try? String(contentsOf: sent, encoding: .utf8)) ?? "").split(separator: "\n").count }
+        let model = RepoModel()
+        model.installedAgents = [fake]
+        model.open(r.path, remember: false)
+        #expect(await base.until { model.log.count == 1 })
+
+        model.query = "? when"
+        for _ in 1...3 { model.ask(with: fake) }
+        #expect(await base.until { model.asked?.result != nil })
+        model.asked?.closed = true
+        model.ask(with: fake)
+        #expect(model.asked?.closed == false && model.asked?.result != nil, "the answer is back")
+        #expect(count() == 1)
+
+        model.query = "? why"
+        model.ask(with: fake)
+        #expect(await base.until { model.asked?.result != nil })
+        #expect(count() == 2)
+    }
+
+    /// The search from the answer brings its commits back in their order, also from another branch.
+    @Test func theAnswersSearchFindsItsCommitsAgain() async throws {
+        let folder = RepoModelTests.Folder()
+        let r = folder.repo("a", file: "one.txt")
+        r.commit("two.txt"); r.commit("three.txt")
+        let fake = agent(folder, #"echo '{"answer":"Both.","matches":[{"commit":3,"reason":"a"},{"commit":1,"reason":"b"}]}'"#)
+        let model = RepoModel()
+        model.installedAgents = [fake]
+        model.open(r.path, remember: false)
+        #expect(await base.until { model.log.count == 3 })
+        model.query = "? which"
+        model.ask(with: fake)
+        #expect(await base.until { model.asked?.result != nil })
+        let answered = model.results?.map(\.id)
+        let search = try #require(model.asked?.result?.search)
+        #expect(answered?.count == 2)
+
+        r.git("checkout", "-q", "--detach", "HEAD~2")
+        model.query = search
+        #expect(model.asked == nil && model.listsCommits)
+        #expect(await base.until { model.results != nil })
+        #expect(model.results?.map(\.id) == answered)
+        model.query = "sha:abc"
+        #expect(!model.listsCommits)
+    }
+
     @Test func aStoppedOrFailedQuestionLeavesTheHistory() async {
         let folder = RepoModelTests.Folder()
         let r = folder.repo("a", file: "one.txt")

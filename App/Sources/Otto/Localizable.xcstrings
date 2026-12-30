@@ -12744,6 +12744,36 @@
           }
         }
       }
+    },
+    "Asking": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soruluyor"
+          }
+        }
+      }
+    },
+    "Copy Search": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramayı Kopyala"
+          }
+        }
+      }
+    },
+    "Paste it into the search field to see these commits again, without asking": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu commit’leri yeniden sormadan görmek için arama alanına yapıştır"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

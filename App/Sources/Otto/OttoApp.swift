@@ -161,8 +161,10 @@ final class RepoModel {
     /// Search looks through all branches: asked for each time, as it is about the branch in view otherwise.
     var searchesAll = false { didSet { if searchesAll != oldValue { if asked != nil { ask() } else { search() } } } }
     /// The branch a search looks through: the one in view, else the checked-out one, whatever `scope` is.
-    var searchScope: LogScope { searchesAll ? .all : viewed.map { .ref(name: $0.ref) } ?? .current }
-    var searchedName: String { searchesAll ? LogScope.all.title : viewed?.name ?? branch }
+    var searchScope: LogScope { searchesAll || listsCommits ? .all : viewed.map { .ref(name: $0.ref) } ?? .current }
+    var searchedName: String { searchesAll || listsCommits ? LogScope.all.title : viewed?.name ?? branch }
+    /// The search names its commits, as the one copied from an answer does: they are the same on any branch.
+    var listsCommits: Bool { query.range(of: "^ *sha: *[0-9a-fA-F]{7,}([ ,]+[0-9a-fA-F]+)* *$", options: .regularExpression) != nil }
 
     /// The branch being checked out, until what is on screen is of it.
     private(set) var switching: ViewedRef?
@@ -1419,6 +1421,7 @@ private struct Search: ViewModifier {
     func body(content: Content) -> some View {
         content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, authors, or ? to ask")
             .onSubmit(of: .search) { model.ask() } // only what begins with ?; a search follows the typing
+            .background(SearchProgress(running: model.asked != nil && model.asked?.result == nil))
     }
 }
 
@@ -1465,10 +1468,12 @@ struct HistoryStrip: View {
                 if let checkedOut { ViewThatFits(in: .horizontal) { Text(checkedOut).foregroundStyle(.secondary).lineLimit(1); Color.clear.frame(width: 0, height: 0) } }
                 Spacer(minLength: 8)
                 if model.results != nil {
-                    if model.aiBlocker == nil {
+                    if model.aiBlocker == nil, !model.listsCommits {
                         Button("Ask AI") { model.askInstead() }.fixedSize().help("Have an agent find it by what you mean; or start with ? in the search field")
                     }
-                    Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }.fixedSize()
+                    if !model.listsCommits {
+                        Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }.fixedSize()
+                    }
                 } else {
                     if let branch = model.branches.first(where: { ViewedRef($0) == model.viewed }), !branch.isHead {
                         Button("Checkout") { model.checkout(branch) }.disabled(model.busy != nil).fixedSize()

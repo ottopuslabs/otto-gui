@@ -8,11 +8,17 @@ struct HistoryQuestion {
     /// The branch whose history it reads.
     let place: String
     let text: String
+    let scope: LogScope
     var result: HistoryAnswer?
     /// The box with the answer was closed; the commits stay.
     var closed = false
     /// Ends the agent.
     let stop = StopSignal()
+}
+
+extension HistoryAnswer {
+    /// For the search field: lists the same commits in the same order later, without asking again.
+    var search: String? { hits.isEmpty ? nil : "sha:" + hits.map { String($0.row.id.prefix(10)) }.joined(separator: " ") }
 }
 
 extension RepoModel {
@@ -31,13 +37,16 @@ extension RepoModel {
     }
 
     /// Has `agent` (the preferred one if nil) answer the question in the search field. The commits it names
-    /// take the place of the history, like a search's.
+    /// take the place of the history, like a search's. The same question isn't sent twice: Return while it runs does
+    /// nothing, and afterwards it brings back the answer. A question with other words or about other branches is a new one.
     func ask(with agent: AgentKind? = nil) {
         guard let repo, let question, !question.isEmpty else { return }
+        if asked?.text == question, asked?.scope == searchScope { asked?.closed = false; return }
         if let why = aiBlocker { alert = why; return }
         guard let agent = agent ?? preferredAgent else { return }
         endQuestion()
-        let (session, scope) = (HistoryQuestion(agent: agent.name, place: searchedName, text: question), searchScope)
+        let scope = searchScope
+        let session = HistoryQuestion(agent: agent.name, place: searchedName, text: question, scope: scope)
         let today = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         asked = session
         Task.detached {
@@ -66,6 +75,41 @@ extension RepoModel {
     func askInstead() {
         query = "? " + query.trimmingCharacters(in: .whitespaces)
         ask()
+    }
+}
+
+/// Shows in the toolbar's search field that an agent works on the question there: a spinner where the magnifier is.
+/// `searchable` has no place for one, so this finds the field in the window's toolbar.
+struct SearchProgress: NSViewRepresentable {
+    let running: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) { context.coordinator.show(running, in: view.window) }
+
+    @MainActor final class Coordinator {
+        private let spinner = NSProgressIndicator()
+
+        static func field(in window: NSWindow?) -> NSSearchField? {
+            window?.toolbar?.items.lazy.compactMap { ($0 as? NSSearchToolbarItem)?.searchField }.first
+        }
+
+        func show(_ running: Bool, in window: NSWindow?) {
+            guard running != (spinner.superview != nil), let field = Self.field(in: window) else { return }
+            let place = field.searchButtonBounds
+            field.subviews.first { $0 is NSButton && $0.frame == place }?.isHidden = running // the magnifier
+            if running {
+                spinner.style = .spinning
+                spinner.controlSize = .small
+                spinner.setAccessibilityLabel(String(localized: "Asking"))
+                spinner.frame = NSRect(x: place.midX - 8, y: place.midY - 8, width: 16, height: 16)
+                field.addSubview(spinner)
+                spinner.startAnimation(nil)
+            } else {
+                spinner.stopAnimation(nil)
+                spinner.removeFromSuperview()
+            }
+        }
     }
 }
 
@@ -98,6 +142,19 @@ struct AnswerBox: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: min(height, 220)) // as tall as its text, up to that
+                if let search = asked.result?.search {
+                    Divider()
+                    HStack(spacing: 8) {
+                        Text(verbatim: search).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).textSelection(.enabled)
+                        Spacer(minLength: 0)
+                        Button("Copy Search") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(search, forType: .string)
+                        }
+                        .buttonStyle(.link).fixedSize()
+                    }
+                    .help("Paste it into the search field to see these commits again, without asking")
+                }
             }
             .padding(14)
             .frame(maxWidth: 420, alignment: .leading)
@@ -121,11 +178,7 @@ struct QuestionStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                if model.asked != nil, model.asked?.result == nil {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "sparkles").foregroundStyle(.secondary)
-                }
+                Image(systemName: "sparkles").foregroundStyle(.secondary)
                 Text(title).lineLimit(1).truncationMode(.middle).help(title).layoutPriority(1)
                 if let read = model.asked?.result, read.read < read.of {
                     Text("\(Int(read.read)) of \(Int(read.of)) commits read").foregroundStyle(.secondary).lineLimit(1)
