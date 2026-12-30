@@ -231,6 +231,8 @@ final class RepoModel {
     /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
     var pushing: PushRequest?
     @ObservationIgnored var confirmedPush: (seen: Outgoing, force: Bool)?
+    /// Pull was chosen there: it runs once the sheet is gone, which then comes back.
+    @ObservationIgnored var pullsBeforePush = false
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
     /// The sheet with all worktrees is open, those with these paths selected.
@@ -401,7 +403,7 @@ final class RepoModel {
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
-        (pushing, confirmedPush) = (nil, nil)
+        (pushing, confirmedPush, pullsBeforePush) = (nil, nil, false)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
@@ -1245,11 +1247,13 @@ struct RepoView: View {
     private var panes: some View {
         NavigationSplitView(columnVisibility: $sidebar) {
             Sidebar(model: model) { newBranchStart = .some($0) }
+                .frame(minWidth: 200) // the column's own minimum gives way when the window is small
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
                 .toolbar(removing: model.merging == nil ? nil : .sidebarToggle)
         } detail: {
             if let file = model.merging, model.repo != nil {
                 MergePage(model: model, path: file)
+                    .frame(minWidth: 740, minHeight: 430)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8)
                     .navigationTitle(Repositories.name(model.path))
@@ -1262,7 +1266,9 @@ struct RepoView: View {
                         Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
                     }
                 }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottomTrailing) { AnswerBox(model: model) }
+                    // The least the panes fit in: files and diff side by side, below a short history. The window stops there.
+                    .frame(minWidth: 570, maxWidth: .infinity, minHeight: 430, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8) // clear of the toolbar
                     .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
@@ -1334,7 +1340,7 @@ private struct Workspace: View {
         let compact = autoHistory && model.reading
         return GeometryReader { geo in
             let rows = CGFloat((model.results ?? model.log).count + 1) * (model.reasons.isEmpty ? LogView.Coordinator.rowHeight : LogView.Coordinator.tallRowHeight) + 32
-                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.asked?.result?.answer.isEmpty == false ? QuestionStrip.answerHeight : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
+                + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
                 if !focusDetail {

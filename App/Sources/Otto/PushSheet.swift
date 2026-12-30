@@ -27,6 +27,11 @@ extension RepoModel {
 
     /// Once the sheet is gone: an alert that comes up while it closes would be lost.
     func pushConfirmed() {
+        if pullsBeforePush {
+            pullsBeforePush = false
+            // Back to what would go now. After a failed pull its alert is all there is to see.
+            sync("Pulling…", done: "Pulled", { try $0.pull() }, then: { self.pushing = PushRequest() })
+        }
         guard let (seen, force) = confirmedPush else { return }
         confirmedPush = nil
         sync("Pushing…", done: "Pushed") { try $0.pushOutgoing(seen: seen, force: force) }
@@ -47,7 +52,9 @@ struct PushSheet: View {
     @State private var diff: (of: Shown, diff: FileDiff)?
     @State private var steps = DiffSteps()
     @State private var fetching = false
-    private let forced: Bool
+    @AppStorage("pushListWidth") private var listWidth = 330.0
+    /// The most the lists can take and leave the diff enough; from the window's size.
+    @State private var listLimit = 600.0
 
     enum Pick: Hashable { case all, commit(String) }
     /// What the file list is of.
@@ -56,10 +63,12 @@ struct PushSheet: View {
 
     init(model: RepoModel, request: PushRequest) {
         self.model = model
-        forced = request.force
         _force = State(initialValue: request.force)
     }
 
+    /// Without commits to take off the remote a forced push is a plain one.
+    private var forcing: Bool { force && (seen?.missingTotal ?? 0) > 0 }
+    private var nothing: Bool { seen.map { !$0.canPush(force: true) } ?? (problem != nil) }
     private var listed: Listed { Listed(base: seen?.base, head: seen?.head, pick: picked) }
 
     var body: some View {
@@ -81,7 +90,7 @@ struct PushSheet: View {
             Divider()
             buttons.padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .frame(minWidth: 820, idealWidth: 1040, minHeight: 480, idealHeight: 660)
+        .frame(minWidth: 720, idealWidth: 1040, minHeight: 480, idealHeight: 660)
         .background { StepKeys(step: step) }
         // Follows the branch: an agent may commit while the window is open.
         .task(id: model.branches.first { $0.isHead && !$0.remote }) { await load() }
@@ -101,22 +110,31 @@ struct PushSheet: View {
                     .help("The remote doesn't have this branch yet. The push makes it.")
             }
             Spacer(minLength: 12)
-            Text("\(Int(seen.total)) commits").foregroundStyle(.secondary).fixedSize()
+            if fetching { ProgressView().controlSize(.small) }
+            Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { fetch() }.fixedSize()
+                .disabled(fetching).help("What the remote has is shown as of the last fetch")
         }
         .lineLimit(1)
     }
 
     private func warning(_ seen: Outgoing) -> some View {
-        Label {
-            if force {
-                Text("The force push takes the commits listed under \(seen.place) off the remote. It goes through only if nobody pushed since your last fetch, and ⌥⌘Z can’t undo it.")
-            } else {
-                Text("\(seen.place) has commits that aren't here. Pull them first, or force the push and take them off the remote.")
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Group {
+                    if forcing {
+                        Text("The force push takes the commits listed under \(seen.place) off the remote. It goes through only if nobody pushed since your last fetch, and ⌥⌘Z can’t undo it.")
+                    } else {
+                        Text("\(seen.place) has commits that aren't here. Pull them first, or force the push and take them off the remote.")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 14) {
+                    Button("Pull") { pull() }.disabled(fetching || forcing).help("Pull, then see again what will go")
+                    Toggle("Force push (with lease)", isOn: $force).toggleStyle(.checkbox).fixedSize()
+                }
             }
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
-        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -134,12 +152,14 @@ struct PushSheet: View {
                 VStack(spacing: 0) {
                     commits(seen).frame(maxHeight: height(seen)).layoutPriority(1)
                     Divider()
-                    fileList.frame(minHeight: 110)
+                    fileList.frame(minHeight: 134)
                 }
-                .frame(width: 330)
-                Divider()
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 260, maxWidth: listWidth)
+                .layoutPriority(1)
+                SplitHandle(value: Binding(get: { min(listWidth, listLimit) }, set: { listWidth = $0 }), axis: .horizontal, range: 260...listLimit)
+                detail.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
             }
+            .onGeometryChange(for: Double.self) { min(600, max(260, $0.size.width - 390)) } action: { listLimit = $0 }
         }
     }
 
@@ -148,25 +168,41 @@ struct PushSheet: View {
     private func height(_ seen: Outgoing) -> CGFloat {
         let commits = CGFloat(seen.commits.count + seen.missing.count) * 43
         let lines = [seen.total > 1, Int(seen.total) > seen.commits.count, Int(seen.missingTotal) > seen.missing.count]
-        return 24 + commits + CGFloat(lines.count { $0 }) * 24 + (seen.missing.isEmpty ? 0 : 48)
+        return 24 + commits + CGFloat(lines.count { $0 }) * 24 + CGFloat([seen.commits, seen.missing].count { !$0.isEmpty }) * 48
     }
 
     private func commits(_ seen: Outgoing) -> some View {
         List(selection: Binding(get: { picked }, set: { if let new = $0 { picked = new } })) {
-            if seen.total > 1 { Text("All Changes Together").tag(Pick.all) }
-            ForEach(seen.commits, id: \.id) { row($0) }
-            if Int(seen.total) > seen.commits.count { more(Int(seen.total) - seen.commits.count) }
-            if !seen.missing.isEmpty {
+            if forcing { missing(seen) } // first: what is lost must not be out of sight in a small window
+            if !seen.commits.isEmpty {
                 Section {
-                    ForEach(seen.missing, id: \.id) { row($0) }
-                    if Int(seen.missingTotal) > seen.missing.count { more(Int(seen.missingTotal) - seen.missing.count) }
+                    if seen.total > 1 { Text("All Changes Together").tag(Pick.all) }
+                    ForEach(seen.commits, id: \.id) { row($0) }
+                    if Int(seen.total) > seen.commits.count { more(Int(seen.total) - seen.commits.count) }
                 } header: {
+                    Text("\(Int(seen.total)) commits to push")
+                }
+            }
+            if !forcing { missing(seen) }
+        }
+        .scrollContentBackground(.hidden)
+        .accessibilityLabel("Commits")
+    }
+
+    /// The commits only the remote has.
+    @ViewBuilder private func missing(_ seen: Outgoing) -> some View {
+        if !seen.missing.isEmpty {
+            Section {
+                ForEach(seen.missing, id: \.id) { row($0) }
+                if Int(seen.missingTotal) > seen.missing.count { more(Int(seen.missingTotal) - seen.missing.count) }
+            } header: {
+                if forcing {
+                    Text("Will be removed from \(seen.place)").foregroundStyle(.red).lineLimit(1).truncationMode(.middle)
+                } else {
                     Text("Only on \(seen.place)").lineLimit(1).truncationMode(.middle)
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .accessibilityLabel("Commits")
     }
 
     private func more(_ count: Int) -> some View {
@@ -191,6 +227,20 @@ struct PushSheet: View {
     }
 
     private var fileList: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text("\(files.count) files").foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Text(verbatim: "+\(files.reduce(0) { $0 + Int($1.added ?? 0) })").foregroundStyle(.green)
+                Text(verbatim: "−\(files.reduce(0) { $0 + Int($1.removed ?? 0) })").foregroundStyle(.red)
+            }
+            .font(.callout.weight(.medium).monospacedDigit())
+            .padding(.horizontal, 16).padding(.top, 8)
+            files(in: files)
+        }
+    }
+
+    private func files(in files: [FileChange]) -> some View {
         ScrollViewReader { list in
             List(files, id: \.self, selection: $file) { f in
                 FileRow(path: f.path, oldPath: f.oldPath, kind: f.kind, added: f.added, removed: f.removed)
@@ -213,24 +263,21 @@ struct PushSheet: View {
 
     private var buttons: some View {
         HStack(spacing: 12) {
-            if let seen, forced || seen.missingTotal > 0 {
-                Toggle("Force push (with lease)", isOn: $force).toggleStyle(.checkbox).fixedSize()
-            }
-            if seen != nil {
-                Button("Fetch") { fetch() }.disabled(fetching).help("What the remote has is shown as of the last fetch")
-                if fetching { ProgressView().controlSize(.small) }
-            }
             if seen != nil, let problem {
                 Label(problem, systemImage: "exclamationmark.triangle").lineLimit(2).textSelection(.enabled).help(problem)
             }
             Spacer(minLength: 0)
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            // A forced push isn't one Return away.
-            Button(force ? "Force Push" : "Push") { push() }
+            Button(nothing ? "Close" : "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            if !nothing {
+                // A forced push isn't one Return away.
+                Button { push() } label: {
+                    if forcing { Text("Force Push") } else if let total = seen?.total, total > 0 { Text("Push \(Int(total)) Commits") } else { Text("Push") }
+                }
                 .buttonStyle(.ottoProminent)
-                .keyboardShortcut(force ? KeyboardShortcut(.return, modifiers: .command) : .defaultAction)
-                .help(force ? "⌘↩" : "↩")
-                .disabled(seen?.canPush(force: force) != true || fetching)
+                .keyboardShortcut(forcing ? KeyboardShortcut(.return, modifiers: .command) : .defaultAction)
+                .help(forcing ? "⌘↩" : "↩")
+                .disabled(seen?.canPush(force: forcing) != true || fetching)
+            }
         }
     }
 
@@ -314,8 +361,13 @@ struct PushSheet: View {
     }
 
     private func push() {
-        guard let seen, seen.canPush(force: force), !fetching else { return }
-        model.confirmedPush = (seen, force)
+        guard let seen, seen.canPush(force: forcing), !fetching else { return }
+        model.confirmedPush = (seen, forcing)
+        dismiss()
+    }
+
+    private func pull() {
+        model.pullsBeforePush = true
         dismiss()
     }
 }
