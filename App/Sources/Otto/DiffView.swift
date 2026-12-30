@@ -985,7 +985,7 @@ final class DiffLineView: NSView {
             }
         }
         if let mark, let range = mark.range {
-            let color = NSColor.ottoAccent.withAlphaComponent(0.4)
+            let color = NSColor.ottoAccent.withAlphaComponent(0.25)
             text.addAttribute(.backgroundColor, value: color, range: range)
             // The line's end is selected too; this also shows on an empty line.
             if mark.goesOn { text.append(.init(string: " ", attributes: [.font: m.font, .backgroundColor: color, .paragraphStyle: m.paragraph(wrap: wrap)])) }

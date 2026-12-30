@@ -246,11 +246,11 @@ extension DiffTable.Coordinator {
     /// Where the pointer is over text, among the rows on screen.
     func codeRects() -> [CGRect] {
         guard let table else { return [] }
-        let seen = table.rows(in: table.visibleRect), half = (table.bounds.width / 2).rounded()
+        let seen = table.rows(in: table.visibleRect), half = (table.bounds.width / 2).rounded(), gutter = metrics.gutter
         return (seen.location..<NSMaxRange(seen)).flatMap { row -> [CGRect] in
             guard items.indices.contains(row) else { return [] }
             let r = table.rect(ofRow: row)
-            func part(_ from: CGFloat, _ to: CGFloat) -> CGRect { CGRect(x: from + metrics.gutter, y: r.minY, width: max(0, to - from - metrics.gutter), height: r.height) }
+            func part(_ from: CGFloat, _ to: CGFloat) -> CGRect { CGRect(x: from + gutter, y: r.minY, width: max(0, to - from - gutter), height: r.height) }
             return switch items[row] {
             case .line: [part(0, r.maxX)]
             case let .pair(_, p): (p.left == nil ? [] : [part(0, half)]) + (p.right == nil ? [] : [part(half, r.maxX)])
