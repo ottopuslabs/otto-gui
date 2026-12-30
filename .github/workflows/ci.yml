@@ -1,20 +1,33 @@
 name: ci
 on:
-  push:
-    branches: ["**"] # not tags: release.yml tests those
   pull_request:
+  push:
+    branches: [main, "release/**"] # other branches run through their pull request, not twice
+  workflow_dispatch: # by hand, for a branch without a pull request
+
+permissions:
+  contents: read
 
 concurrency: # a newer push makes the older run pointless
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  mac: # one job: GitHub's Macs are scarce, and each job waits for its own
-    runs-on: macos-26-intel # the macOS 26 SDK, as in release.yml; the Apple silicon ones are often all taken
+  core: # no macOS code in there, and Linux machines are faster and never scarce
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo install cargo-llvm-cov --version 0.9.1 --locked
+      - name: Install cargo-llvm-cov
+        env:
+          VERSION: 0.9.1
+          SHA256: b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/llvm-cov.tar.gz" \
+            "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v$VERSION/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/llvm-cov.tar.gz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/llvm-cov.tar.gz" -C ~/.cargo/bin cargo-llvm-cov
       - run: cargo llvm-cov --no-report # the tests
       - name: Line coverage of the core, at least 93%
         run: |
@@ -24,6 +37,19 @@ jobs:
           cat coverage.txt
           { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: ./scripts/package.sh   # universal app + unsigned DMG, keeps packaging working
+
+  mac: # one job: GitHub's Macs are scarce, and each job waits for its own
+    # Needs the macOS 26 SDK, as in release.yml. When the Apple silicon Macs are all taken, set the
+    # repository variable MAC_RUNNER to macos-26-intel (two to three times as slow).
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Core tests on a Mac (not for pull requests)
+        if: github.event_name == 'push'
+        run: cargo test
+      - name: Both architectures (not for pull requests)
+        if: github.event_name == 'push'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: ./scripts/package.sh   # app + unsigned DMG, keeps packaging working
       - run: swift test --package-path App # tests of the app; needs the xcframework package.sh built, no linker flags
