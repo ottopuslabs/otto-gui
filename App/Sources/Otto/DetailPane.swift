@@ -11,6 +11,8 @@ struct DetailPane: View {
     /// Beside the history: the files sit above the diff, with the message next to them.
     var wide = false
     @AppStorage("filesWidth") private var filesWidth = 320.0
+    /// The most the files can take and leave the diff enough; from the pane's size.
+    @State private var filesLimit = 560.0
     @AppStorage("filesHeight") private var filesHeight = 230.0
     @State private var steps = DiffSteps()
     /// The suggestion being edited.
@@ -65,14 +67,14 @@ struct DetailPane: View {
                             CheckpointHeader(model: model, checkpoint: checkpoint, wide: wide)
                                 .layoutPriority(wide ? 0 : 1) // stacked, a summary gets what the files can spare
                         } else if case let .branch(base) = model.history {
-                            BranchHeader(model: model, base: base)
+                            BranchHeader(model: model, base: base, wide: wide)
                         } else if let commit = model.commit { CommitHeader(model: model, commit: commit, wide: wide) }
                         Divider()
                         List(model.listedCommitFiles, id: \.self,
                              selection: Binding(get: { model.commitFile }, set: { model.commitFile = $0; model.reading = true })) { file in
                             FileRow(path: file.path, oldPath: file.oldPath, kind: file.kind, added: file.added, removed: file.removed,
                                     lostTests: model.commitLostTests.of(file.path),
-                                    suggestions: model.suggestions(for: file.path).count, threads: model.threads(for: file.path).count)
+                                    suggestions: model.suggestions(for: file.path).count, threads: model.openThreads(for: file.path).count)
                                 .contextMenu { fileMenu(file) }
                         }
                         .scrollContentBackground(.hidden)
@@ -84,22 +86,26 @@ struct DetailPane: View {
                 .onChange(of: model.selected) { if let row = model.selected { list.scrollTo(RepoModel.Pick(row)) } }
                 .onChange(of: model.commitFile) { if let file = model.commitFile { list.scrollTo(file) } }
             }
-            .frame(width: wide ? nil : filesWidth, height: wide ? filesHeight : nil)
+            // Dragged wide in a large window, the files give way in a small one and get their size back later.
+            .frame(minWidth: wide ? nil : 240, maxWidth: wide ? nil : filesWidth, minHeight: wide ? 160 : nil, maxHeight: wide ? filesHeight : nil)
             .glassPanel()
+            .layoutPriority(1)
             if wide {
-                SplitHandle(value: $filesHeight, axis: .vertical, range: 200...480)
+                SplitHandle(value: Binding(get: { min(filesHeight, filesLimit) }, set: { filesHeight = $0 }), axis: .vertical, range: 160...filesLimit)
             } else {
-                SplitHandle(value: $filesWidth, axis: .horizontal, range: 240...560)
+                SplitHandle(value: Binding(get: { min(filesWidth, filesLimit) }, set: { filesWidth = $0 }), axis: .horizontal, range: 240...filesLimit)
             }
             VStack(spacing: 0) {
                 if let review = model.reviews[model.history] {
                     ReviewBar(model: model, review: review)
                     Divider()
                 }
+                ThreadBar(model: model)
                 diff.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity).paperSheet()
+            .frame(minWidth: 320, maxWidth: .infinity, minHeight: 150, maxHeight: .infinity).paperSheet()
         }
+        .onGeometryChange(for: Double.self) { wide ? min(480, max(160, $0.size.height - 160)) : min(560, max(240, $0.size.width - 330)) } action: { filesLimit = $0 }
         .sheet(item: $editing) { item in SuggestionEditor(item: item) { model.edit(item.id, $0) } }
         .sheet(item: $answering) { thread in
             if let discussion = model.discussion { ReplySheet(model: model, pullRequest: discussion.pullRequest, thread: thread) }
@@ -198,7 +204,7 @@ struct DetailPane: View {
             case .edit: editing = item
             case .dismiss: model.dismiss(item.id)
             }
-        }, reply: { answering = $0 }, comment: model.shownDiscussion == nil ? nil : { line in
+        }, reply: { answering = $0 }, model: model, comment: model.shownDiscussion == nil ? nil : { line in
             let removed = line.kind == .removed
             commenting = NewComment(line: ThreadLine(path: path, line: removed ? line.oldLine : line.newLine, removed: removed, code: line.text, place: .exact))
         })
@@ -374,6 +380,7 @@ struct CommitHeader: View {
     let commit: CommitDetail
     /// Beside the file list, at its height; above it otherwise.
     var wide = false
+    @State private var copied = false
 
     var body: some View {
         let (summary, body) = splitMessage(commit.message)
@@ -409,13 +416,8 @@ struct CommitHeader: View {
                         Text("Commit").foregroundStyle(.secondary)
                         HStack(spacing: 4) {
                             Text(commit.id.prefix(10)).font(.callout.monospaced()).textSelection(.enabled)
-                            Button("Copy", systemImage: "doc.on.doc") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(commit.id, forType: .string)
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("Copy the full commit id")
+                            CopyButton(title: "Copy", copied: "Copied", iconOnly: true, done: $copied) { commit.id }
+                                .help("Copy the full commit id")
                         }
                     }
                     if !commit.parents.isEmpty {

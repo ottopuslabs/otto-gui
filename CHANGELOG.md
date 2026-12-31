@@ -2,6 +2,32 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.8.0
+
+### New
+
+- Review a pull request that is already open, whoever opened it: check its branch out and Otto shows the pull request above your files, with its title, author and number of comments. Review Changes compares it with the branch it goes to; there, comment on lines, answer, or have an agent review it. Post Review… sends your message and the suggestions you kept straight to the pull request, on GitHub and GitLab. Nothing is pushed, and Otto says when the pull request has commits you don't have yet ([#114](https://github.com/ottopuslabs/otto-gui/issues/114))
+- Resolve comments on a pull request from Otto, and reopen them, under their line or in the window with all comments; Post and Resolve answers and resolves in one step. Comments are grouped by whose turn it is, for the one whose pull request it is and for those who review it: a comment waits for you when somebody answered, or when the line you wrote about was changed since. A bar above the diff says how many are open and goes from one to the next across files ([#131](https://github.com/ottopuslabs/otto-gui/issues/131))
+- A review now marks tests that are still there but check less than before, such as a removed assertion or an expected value changed to fit. Their files come first, together with those that lost tests ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- ⇧⌘R reviews with AI what the window shows: the uncommitted changes, a commit, or the branch ([#40](https://github.com/ottopuslabs/otto-gui/issues/40))
+- Ask the history a question: type `?` in the search field and then what you want to know, such as “when did we change the login?”, in any language, and press Return. An agent reads what the commits say about themselves and lists the ones that answer it, each with the reason, and its whole answer appears in a message box over the window, which you can close and open again. Copy Hashes in that box gives them as a search, and shows that it did, such as `sha:1a2b3c4d5e 6f7a8b9c0d`: pasted into the search field, it shows the same commits later without asking again. The search field shows that the agent is at work, and pressing Return again doesn't send the question twice. Ask AI beside a search's results does the same with what you searched for. In a long history Otto first picks the commits that fit by words, files and dates ([#48](https://github.com/ottopuslabs/otto-gui/issues/48), [#127](https://github.com/ottopuslabs/otto-gui/issues/127), [#129](https://github.com/ottopuslabs/otto-gui/issues/129))
+- Draft release notes: right-click a tag, or choose Draft Release Notes… in the Repository menu. An agent reads the commit messages since the version before and writes what users will notice, in the style of your CHANGELOG.md, with links to the issues. You see which commits each line comes from and which are in none, edit the draft, and copy it or insert it into CHANGELOG.md. ⌥⌘Z takes it out again ([#50](https://github.com/ottopuslabs/otto-gui/issues/50))
+- See what will go before a push: Push and ⇧⌘P now open a window with the commits the remote doesn't have yet, their files and diffs, one by one or all together, and the branch they go to. Return pushes exactly what is listed, Esc leaves everything as it is. If the remote has commits you don't have, Otto says so first and offers to pull them right there, and a force push shows which ones it would remove ([#117](https://github.com/ottopuslabs/otto-gui/issues/117), [#126](https://github.com/ottopuslabs/otto-gui/issues/126))
+
+### Changed
+
+- Copy any part of a diff's text, in commits, files and pull requests: select it with the mouse, from a single word to many lines, and press ⌘C. A double-click selects a word and puts a cursor there that the arrow keys move; Esc or a click outside the diff brings back ↑ and ↓ from change to change. Dragging over the line numbers selects whole lines, with a Copy N Lines button above them. Side by side, only the side you drag over is copied, and comments that arrive leave your selection where it is ([#130](https://github.com/ottopuslabs/otto-gui/issues/130))
+
+### Fixed
+
+- When git fails, Otto says in plain words what is in the way and what to do, in your language, and names the files or branches. Anything else shows git's own words without its hints and progress, and Copy Git’s Output has all of them. A pull that stops on conflicts says so and in which files ([#128](https://github.com/ottopuslabs/otto-gui/issues/128))
+- The window no longer gets smaller than its panes fit in, so nothing is cut off at its edge. A file list that was dragged wide gives way in a small window and gets its width back later, and the buttons after a refused push of a new test pool stay inside the window ([#125](https://github.com/ottopuslabs/otto-gui/issues/125))
+- The switch between one column and two above a diff shows which one is chosen: its icon had the colour of the fill behind it, in light and dark mode ([#124](https://github.com/ottopuslabs/otto-gui/issues/124))
+- Resolve All with AI no longer seems to do nothing: it opens the conflicts, where you see the agent work and its proposals arrive in the results. Asking again in a file fills reopened conflicts every time, and when proposals can't be written in, Otto says why ([#119](https://github.com/ottopuslabs/otto-gui/issues/119))
+- Merging by dragging a branch onto another: the toolbar shows that the merge or rebase is running and what came of it, also when there was nothing to merge. One asked for while something else runs waits for its turn. A branch that is open in another worktree is pointed out right after the drop, the question stays open when the list scrolls, and its buttons are just Merge and Rebase ([#121](https://github.com/ottopuslabs/otto-gui/issues/121))
+- Pull works when you and the remote both have new commits and git has no `pull.rebase` or `pull.ff` setting: it merges, as ⌥⌘Z can undo, instead of showing git's explanation of its settings
+- A commit that a hook stops shows what the hook said every time. When the hook ended early, Otto could show “Broken pipe” or quit instead
+
 ## 0.7.0
 
 ### New

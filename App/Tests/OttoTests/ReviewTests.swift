@@ -97,6 +97,13 @@ import Testing
         #expect(model.selected?.path == "d.txt")
         model.bySeverity = false
         #expect(model.listed.map(\.path) == ["b.txt", "c.txt", "d.txt"])
+
+        // A test that checks less goes before everything else, however minor it is said to be.
+        model.bySeverity = true
+        model.review(with: agent(folder, answer([("c.txt", 1, "no longer checks the total"), ("d.txt", 1, "big")])
+            .replacingOccurrences(of: #""high","title":"no longer"#, with: #""low","loosens_test":true,"title":"no longer"#)))
+        #expect(await base.until { model.suggestions(for: "c.txt").first?.comment.loosensTest == true })
+        #expect(model.listed.map(\.path) == ["c.txt", "d.txt", "b.txt"])
     }
 
     @Test func aCheckpointsChangesAreSummarized() async throws {
@@ -192,7 +199,7 @@ import Testing
     }
 
     private func thread(_ id: String, path: String?, line: UInt32? = nil, code: String? = nil, resolved: Bool = false) -> PullRequestThread {
-        PullRequestThread(id: id, at: path.map { ThreadLine(path: $0, line: line, removed: false, code: code, place: .near) }, resolved: resolved, threaded: true,
+        PullRequestThread(id: id, at: path.map { ThreadLine(path: $0, line: line, removed: false, code: code, place: .near) }, resolved: resolved, resolvedBy: nil, settles: "s\(id)", threaded: true,
                           notes: [PullRequestNote(author: "ada", body: "Why?", time: "2026-01-02T03:04:05Z", url: "https://example.com", verdict: nil)])
     }
 
@@ -205,17 +212,108 @@ import Testing
         model.installedAgents = [agent(folder, "exit 1")]
         model.open(a.path, remember: false)
         #expect(await base.until { model.branch == "work" })
-        let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "")
+        let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "", title: "Better b", author: "ada")
         let threads = [thread("1", path: "b.txt", line: 1), thread("2", path: "b.txt", line: 1, resolved: true), thread("3", path: nil), thread("4", path: "gone.txt")]
-        model.discussion = Discussion(pullRequest: pr, threads: threads, cut: false)
+        model.discussion = Discussion(pullRequest: pr, me: "me", threads: threads, cut: false)
         #expect(model.threads(for: "b.txt").isEmpty, "not among uncommitted changes")
+        #expect(PullRequestStrip.shows(model) && model.openPullRequest?.about == "Better b · ada")
         model.history = .branch(base: "main")
         #expect(await base.until { !model.commitFiles.isEmpty })
         #expect(model.threads(for: "b.txt").map(\.id) == ["1"])
+        #expect(!PullRequestStrip.shows(model), "its changes are shown already")
         #expect(model.reveal(threads[0]) && model.revealedThread == "1" && model.commitFile?.path == "b.txt")
         #expect(!model.reveal(threads[3]))
         model.open(folder.repo("other", file: "x.txt").path, remember: false)
         #expect(model.discussion == nil)
+    }
+
+    @Test func aThreadWaitsForWhoeverIsNext() {
+        func turn(_ authors: [String], by author: String, gone: Bool = false, resolved: Bool = false, onLine: Bool = true) -> Turn {
+            let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "", title: "", author: author)
+            let at = ThreadLine(path: "f", line: 1, removed: false, code: nil, place: gone ? .gone : .exact)
+            let notes = authors.map { PullRequestNote(author: $0, body: "x", time: "", url: "", verdict: nil) }
+            let thread = PullRequestThread(id: "1", at: onLine ? at : nil, resolved: resolved, resolvedBy: nil, settles: onLine ? "1" : nil, threaded: true, notes: notes)
+            return Discussion(pullRequest: pr, me: "me", threads: [thread], cut: false).turn(of: thread)
+        }
+        // My pull request: whatever others said last, and what I noted myself.
+        #expect(turn(["ada"], by: "me") == .mine)
+        #expect(turn(["ada", "me"], by: "me") == .others)
+        #expect(turn(["me"], by: "me") == .mine)
+        // Somebody else's, which I review: once it was answered, or the line changed.
+        #expect(turn(["me"], by: "ada") == .others)
+        #expect(turn(["me", "ada"], by: "ada") == .mine)
+        #expect(turn(["me"], by: "ada", gone: true) == .mine)
+        #expect(turn(["bob", "ada"], by: "ada") == .others, "not my conversation")
+        #expect(turn(["me", "ada"], by: "ada", resolved: true) == .resolved)
+        #expect(turn(["ada"], by: "me", onLine: false) == .general)
+    }
+
+    @Test func aResolvedThreadStaysInPlaceUntilTheReaderMovesOn() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        a.git("switch", "-q", "-c", "work")
+        for file in ["b.txt", "c.txt"] { a.write(file); a.git("add", "."); a.git("commit", "-q", "-m", file) }
+        let model = RepoModel()
+        model.installedAgents = [agent(folder, "exit 1")]
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.branch == "work" })
+        let pr = PullRequest(number: 1, url: "", base: "main", branch: "work", head: "", title: "", author: "me")
+        model.discussion = Discussion(pullRequest: pr, me: "me", threads: [thread("1", path: "b.txt", line: 1), thread("2", path: "c.txt", line: 1), thread("3", path: "c.txt", line: 1, resolved: true)], cut: false)
+        model.history = .branch(base: "main")
+        #expect(await base.until { model.commitFiles.count == 2 })
+        #expect(model.openThreads == (all: 2, mine: 2))
+        #expect(await base.until { model.commitDiff != nil })
+        #expect(model.stepThread(1) && model.revealedThread == "1" && !model.reading)
+
+        model.settled("1", true)
+        #expect(model.openThreads == (all: 1, mine: 1))
+        #expect(model.threads(for: "b.txt").first?.resolvedBy == "me" && model.openThreads(for: "b.txt").isEmpty)
+        #expect(model.turn(of: model.threads(for: "b.txt")[0]) == .mine, "it stays in its group")
+        #expect(model.stepThread(1))
+        #expect(await base.until { model.revealedThread == "2" && model.commitFile?.path == "c.txt" })
+        model.settled("1", false)
+        #expect(model.openThreads.all == 2 && model.settledHere.isEmpty)
+        for id in ["1", "2"] { model.settled(id, true) }
+        #expect(!model.stepThread(1), "nothing is open")
+    }
+
+    @Test func threadsAreGoneThroughAsTheyAreOnScreen() {
+        func line(_ kind: LineKind, _ old: UInt32?, _ new: UInt32?, _ text: String) -> DiffLine {
+            DiffLine(kind: kind, oldLine: old, newLine: new, text: text, noEol: false, crlf: false, spans: [])
+        }
+        // The removed line 6 is above the new line 3.
+        let diff = FileDiff(binary: false, truncated: false, hunks: [Hunk(header: "@@", lines: [line(.removed, 6, nil, "old"), line(.added, nil, 3, "new")], split: [])])
+        func on(_ id: String, _ n: UInt32, _ removed: Bool, _ code: String, _ place: LinePlace = .exact) -> PullRequestThread {
+            var t = thread(id, path: "f", line: n)
+            t.at = ThreadLine(path: "f", line: n, removed: removed, code: code, place: place)
+            return t
+        }
+        let threads = [on("new", 3, false, "new"), on("old", 6, true, "old"), on("gone", 9, false, "x", .gone)]
+        #expect(RepoModel.inOrder(threads, in: diff).map(\.id) == ["gone", "old", "new"])
+    }
+
+    @Test func anOpenPullRequestIsComparedWithItsOwnBase() async {
+        let folder = RepoModelTests.Folder()
+        let a = folder.repo("a", file: "one.txt")
+        let remote = folder.url.appending(path: "remote.git").path
+        a.git("init", "-q", "--bare", remote)
+        a.git("remote", "add", "origin", remote)
+        a.git("switch", "-q", "-c", "next")
+        a.commit("two.txt")
+        a.git("switch", "-q", "-c", "work")
+        a.commit("three.txt")
+        a.git("push", "-q", "origin", "main", "next", "work")
+        let model = RepoModel()
+        model.installedAgents = [agent(folder, "exit 1")]
+        model.open(a.path, remember: false)
+        #expect(await base.until { model.branch == "work" })
+        #expect(!PullRequestStrip.shows(model))
+        let pr = PullRequest(number: 1, url: "", base: "next", branch: "work", head: "", title: "", author: "")
+        model.discussion = Discussion(pullRequest: pr, me: "me", threads: [], cut: false)
+        model.showBranchChanges()
+        #expect(await base.until { model.history == .branch(base: "origin/next") && !model.commitFiles.isEmpty })
+        #expect(model.commitFiles.map(\.path) == ["three.txt"])
+        #expect(!model.fetchingPullRequest && model.alert == nil)
     }
 
     @Test func aThreadsCardIsUnderItsLine() {

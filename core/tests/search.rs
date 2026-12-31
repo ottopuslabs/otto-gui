@@ -74,6 +74,13 @@ fn matches_across_fields_and_non_ascii_text() {
     assert_eq!(find(&tip[..10]), ["Ünïcode ✓"]);
     assert_eq!(find(&format!("sha:{}", tip.to_uppercase())), ["Ünïcode ✓"]);
     assert!(find(&format!("msg:{}", &tip[..10])).is_empty());
+    // Several hashes come in the order they are given; what is no hash is left out.
+    let all: Vec<String> = repo.search_commits("sha:0,1,2,3,4,5,6,7,8,9,a,b,c,d,e,f".into(), LogScope::All, 100).unwrap().into_iter().map(|r| r.id).collect();
+    let (first, last) = (&all[0], &all[all.len() - 1]);
+    let listed = |q: String| repo.search_commits(q, LogScope::All, 100).unwrap().into_iter().map(|r| r.id).collect::<Vec<_>>();
+    assert_ne!(first, last);
+    assert_eq!(listed(format!("sha:{} {}", &first[..10], &last[..10])), [first.clone(), last.clone()]);
+    assert_eq!(listed(format!("sha: {}, xyz {}", &last[..10], &first[..10])), [last.clone(), first.clone()]);
     assert!(find("sha:xyz").is_empty() && find("   ").is_empty() && find("sha:").is_empty());
     // A prefix of the word as a hash and a word at once: every field counts.
     let id = git_out(&tmp, &["rev-parse", "main~2"]);

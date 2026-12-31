@@ -6,6 +6,7 @@ use std::path::Path;
 use crate::{
     CoreError, RepoHandle,
     ops::{git, git_write},
+    outgoing::default_remote,
     write::argv,
 };
 
@@ -21,13 +22,17 @@ impl RepoHandle {
         git_write(&self.workdir_path()?, &["fetch", "--all", "--prune"], None).map(drop)
     }
 
-    /// `git pull` with the user's configured strategy. Undoable when it moved HEAD;
+    /// `git pull` with the user's configured strategy, or a merge without one: git itself only explains
+    /// its settings then when both sides have new commits. Undoable when it moved HEAD;
     /// an up-to-date pull leaves no entry. A pull that stops on conflicts returns git's message.
     pub fn pull(&self) -> Result<(), CoreError> {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.workdir_path()?;
         let before = head(&dir)?;
-        git_write(&dir, &["pull"], None)?;
+        let chosen = ["pull.rebase", "pull.ff"].iter().any(|k| git(&dir, &["config", "--get", k], &[]).is_ok());
+        // Not --no-rebase, which would win over the branch's own setting (branch.<name>.rebase).
+        let args: &[&str] = if chosen { &["pull"] } else { &["-c", "pull.rebase=false", "pull"] };
+        git_write(&dir, args, None)?;
         if head(&dir)? != before && !before.is_empty() {
             self.log_op("Pull", vec![argv(&["reset", "--keep", &before])])?;
         }
@@ -44,12 +49,7 @@ impl RepoHandle {
                 args.push("--force-with-lease");
             }
             let has_upstream = git(dir, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], &[]).is_ok();
-            let remotes = git(dir, &["remote"], &[])?;
-            let remote = match remotes.lines().collect::<Vec<_>>()[..] {
-                [] => return Err(CoreError::coded("no_remote", &[], "This repository has no remote to push to")),
-                [only] => only.to_string(),
-                _ => "origin".to_string(),
-            };
+            let remote = default_remote(dir)?;
             if !has_upstream {
                 args.extend(["-u", &remote, "HEAD"]);
             }

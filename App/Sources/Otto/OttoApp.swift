@@ -14,6 +14,8 @@ struct OttoApp: App {
         // From Finder, PATH has the system's folders only. Reading status already runs git-lfs, so add
         // where Homebrew puts it; writes use the login shell's full PATH (core/src/ai.rs).
         setenv("PATH", "\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"):/opt/homebrew/bin:/usr/local/bin", 1)
+        // A hook or an agent may end before it has read all that is sent to it: an error then, not the end of Otto.
+        signal(SIGPIPE, SIG_IGN)
         // Needed when launched via `swift run` without an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()
@@ -157,10 +159,12 @@ final class RepoModel {
     /// What the history shows.
     var logScope: LogScope { viewed.map { .ref(name: $0.ref) } ?? scope }
     /// Search looks through all branches: asked for each time, as it is about the branch in view otherwise.
-    var searchesAll = false { didSet { if searchesAll != oldValue { search() } } }
+    var searchesAll = false { didSet { if searchesAll != oldValue { if asked != nil { ask() } else { search() } } } }
     /// The branch a search looks through: the one in view, else the checked-out one, whatever `scope` is.
-    var searchScope: LogScope { searchesAll ? .all : viewed.map { .ref(name: $0.ref) } ?? .current }
-    var searchedName: String { searchesAll ? LogScope.all.title : viewed?.name ?? branch }
+    var searchScope: LogScope { searchesAll || listsCommits ? .all : viewed.map { .ref(name: $0.ref) } ?? .current }
+    var searchedName: String { searchesAll || listsCommits ? LogScope.all.title : viewed?.name ?? branch }
+    /// The search names its commits, as the one copied from an answer does: they are the same on any branch.
+    var listsCommits: Bool { query.range(of: "^ *sha: *[0-9a-fA-F]{7,}([ ,]+[0-9a-fA-F]+)* *$", options: .regularExpression) != nil }
 
     /// The branch being checked out, until what is on screen is of it.
     private(set) var switching: ViewedRef?
@@ -193,6 +197,7 @@ final class RepoModel {
         didSet {
             guard query != oldValue else { return }
             reading = false
+            endQuestion()
             if query.isEmpty { searchesAll = false } else { showingPlaces = false } // results show in the history
             search()
         }
@@ -202,6 +207,8 @@ final class RepoModel {
     var reading = false
     /// Matching commits while searching; nil shows the full history.
     var results: [LogRow]?
+    /// The question in the search field, once it was asked; `results` are then the commits of its answer.
+    var asked: HistoryQuestion?
     /// Why the last search failed; it then has no results.
     private(set) var searchProblem: String?
     /// The most a search lists.
@@ -223,6 +230,13 @@ final class RepoModel {
     var tidyHint: TidyHint?
     /// The sheet is open in which the uncommitted changes are sorted into commits.
     var splitting = false
+    /// Release notes to write, in a sheet.
+    var writingNotes: NotesRequest?
+    /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
+    var pushing: PushRequest?
+    @ObservationIgnored var confirmedPush: (seen: Outgoing, force: Bool)?
+    /// Pull was chosen there: it runs once the sheet is gone, which then comes back.
+    @ObservationIgnored var pullsBeforePush = false
     /// The list of checkpoints is open, to delete some.
     var managingCheckpoints = false
     /// The sheet with all worktrees is open, those with these paths selected.
@@ -241,6 +255,8 @@ final class RepoModel {
     var writing: [String: StopSignal] = [:]
     /// Name of the running network operation, if any.
     var busy: String?
+    /// Merges and rebases asked for while something else runs: each has its turn after it.
+    private var queued: [@MainActor () -> Void] = []
     /// The operation that just finished, shown briefly in the toolbar.
     var notice: String?
     /// AI agents installed on this machine (looked up once, off the main thread).
@@ -257,8 +273,8 @@ final class RepoModel {
     /// `git config otto.ai` for this repository.
     var aiEnabled = true
     /// AI proposals per conflicted file, waiting for the user's review, with the conflicts they are
-    /// for: a rebase can stop on the same file again.
-    var proposals: [String: (regions: [ConflictRegion], answers: [Proposal])] = [:]
+    /// for: a rebase can stop on the same file again. Each answer has an id: an agent may give the same one twice.
+    var proposals: [String: (regions: [ConflictRegion], answers: [Proposal], id: UUID)] = [:]
     /// Results being edited, per conflicted file.
     var merges: [String: MergeDocument] = [:]
     /// The conflicted file the merge page shows; nil while the window has its normal layout.
@@ -285,11 +301,21 @@ final class RepoModel {
     var discussion: Discussion?
     var discussing = false
     var discussionProblem: String?
+    /// Threads the site is being asked to resolve or reopen, by their ids.
+    var settling: Set<String> = []
+    /// Threads resolved here a moment ago: they stay where they were, folded, until the reader moves on.
+    var settledHere: Set<String> = []
+    /// Bumped when something was written on the pull request: what was asked before that is out of date.
+    @ObservationIgnored var discussionChanges = 0
     var showingDiscussion = false
     @ObservationIgnored var discussionRead: Date?
     /// The thread the reader went to from the window with all of them.
     var revealedThread: String?
     var openingPullRequest = false
+    /// The changes of the open pull request are being fetched to be shown.
+    var fetchingPullRequest = false
+    /// The open pull request a review is being written for, in a sheet.
+    var postingReview: PullRequest?
     /// The page with every branch's place among the environments is shown instead of the history.
     var showingPlaces = false { didSet { if showingPlaces != oldValue { ActivityLog.shared.add(showingPlaces ? "environments page" : "environments page closed") } } }
     /// The test pool being rebuilt; shown on that page.
@@ -376,6 +402,7 @@ final class RepoModel {
     /// `isOpen` false and drops its answer.
     private func close() {
         repo?.cancelSearch()
+        endQuestion()
         rebuild?.discard()
         rebuild = nil
         repo = nil
@@ -385,16 +412,19 @@ final class RepoModel {
         (undoLabel, checkpoints, operation, worktrees, elsewhere, managingWorktrees) = (nil, [], nil, [], nil, nil)
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
-        (tidyHint, tidying, splitting) = (nil, nil, false)
+        (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
+        (pushing, confirmedPush, pullsBeforePush) = (nil, nil, false)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
         (reviews, revealed, openingPullRequest, showingPlaces) = ([:], nil, false, false)
         (discussion, discussing, discussionProblem, showingDiscussion) = (nil, false, nil, false)
-        (discussionRead, revealedThread) = (nil, nil)
+        (discussionRead, revealedThread, fetchingPullRequest, postingReview) = (nil, nil, false, nil)
+        (settling, settledHere) = ([], [])
         (query, results, reading, logLoading, logDone) = ("", nil, false, false, false)
         (viewed, searchesAll, searchProblem, reach, logged) = (nil, false, nil, 0, nil)
         switching = nil
+        queued = []
         (refreshing, waiting, shown) = (false, nil, nil)
     }
 
@@ -635,20 +665,73 @@ final class RepoModel {
     /// Network operation: shows `label` with a spinner and blocks a second one until it finishes.
     func sync(_ label: LocalizedStringResource, done: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Void,
               then success: (@MainActor () -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line) {
+        run(label, work, then: { _ in
+            success?()
+            self.announce(String(localized: done))
+        }, file: file, line: line)
+    }
+
+    /// Runs `work` off the main thread while the toolbar shows `label`, then hands over what it found.
+    private func run<Found: Sendable>(_ label: LocalizedStringResource, _ work: @escaping @Sendable (RepoHandle) throws -> Found,
+                                      then success: @escaping @MainActor (Found) -> Void, file: StaticString, line: UInt) {
         guard busy == nil, let repo else { return }
         ActivityLog.shared.add("sync from \(file):\(line)")
         busy = String(localized: label)
         Task.detached {
             let result = Result { try work(repo) }
             ActivityLog.shared.add("sync ended")
-            if case let .failure(error) = result { await MainActor.run { self.alert = error.message } }
-            let ok = (try? result.get()) != nil
             await MainActor.run {
-                if ok { success?(); self.announce(String(localized: done)) }
+                switch result {
+                case let .success(found): success(found)
+                case let .failure(error):
+                    ActivityLog.shared.add("sync failed: \(error.kind)")
+                    self.alert = error.message
+                }
                 self.busy = nil
                 self.refresh()
+                while self.busy == nil, !self.queued.isEmpty { self.queued.removeFirst()() }
             }
         }
+    }
+
+    /// The two ways to bring branches together.
+    enum Joining { case merge, rebase }
+
+    /// Merges `source` into the local branch `target`, or rebases `target` onto it. Switches to `target`
+    /// first when it isn't checked out. The toolbar says that it runs and what came of it, also when
+    /// there was nothing to do; conflicts have their own banner.
+    func join(_ how: Joining, _ source: String, _ target: String, file: StaticString = #fileID, line: UInt = #line) {
+        guard let repo else { return }
+        if asksElsewhere(target) { return }
+        guard busy == nil else {
+            queued.append { [weak self] in self?.join(how, source, target, file: file, line: line) }
+            return
+        }
+        run(how == .merge ? "Merging…" : "Rebasing…", { repo -> (changed: Bool, undo: String?, stopped: Bool) in
+            // Asked now: `branch` is from the last refresh, and an earlier one in the queue may have switched.
+            if try repo.headName() != target { try repo.checkout(name: target, remote: false) }
+            let before = try repo.headCommit()
+            switch how {
+            case .merge: try repo.merge(branch: source)
+            case .rebase: try repo.rebase(onto: source)
+            }
+            let stopped = try repo.operationState() != nil
+            return (try stopped || repo.headCommit() != before, repo.undoLabel(), stopped)
+        }, then: { [self] end in
+            guard isOpen(repo) else { return }
+            wrote(undo: end.undo)
+            if end.stopped { return }
+            if end.changed { announce(end.undo) }
+            else if how == .merge { announce(String(localized: "\(target) already contains \(source)")) }
+            else { announce(String(localized: "\(target) is already based on \(source)")) }
+        }, file: file, line: line)
+    }
+
+    /// Asks what to do when another worktree has the local branch `name` checked out: it can't be here as well.
+    func asksElsewhere(_ name: String) -> Bool {
+        guard let b = branches.first(where: { !$0.remote && $0.name == name }), let worktree = holder(of: b) else { return false }
+        elsewhere = Elsewhere(branch: b, worktree: worktree)
+        return true
     }
 
     /// Switches to a branch: its row and the toolbar say so while it runs, and the toolbar once it is done.
@@ -868,6 +951,10 @@ final class RepoModel {
     private func search() {
         searchTask?.cancel()
         repo?.cancelSearch() // a walk already running stops; it would only compete for the CPU
+        if question != nil { // waits for Return; an answer stays until the question changes
+            if asked == nil { (results, searchProblem) = (nil, nil) }
+            return
+        }
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, let repo else { (results, searchProblem) = (nil, nil); return }
         let (scope, before) = (searchScope, searchTask)
@@ -912,7 +999,9 @@ final class RepoModel {
     func propose(_ paths: [String], with agent: AgentKind) {
         guard let repo else { return }
         let todo = paths.filter { !proposing.contains($0) }
+        guard !todo.isEmpty else { return }
         proposing.formUnion(todo)
+        ActivityLog.shared.add("AI asked about conflicts, files: \(todo.count)")
         Task.detached {
             await withTaskGroup(of: Void.self) { group in
                 for (i, path) in todo.enumerated() {
@@ -923,14 +1012,39 @@ final class RepoModel {
                             guard self.isOpen(repo) else { return }
                             self.proposing.remove(path)
                             switch result {
-                            case let .success(p): self.proposals[path] = p
-                            case let .failure(e): self.alert = "\(path): \(e.message)"
+                            case let .success((regions, answers)):
+                                ActivityLog.shared.add("AI proposals arrived")
+                                if let why = self.unseen(regions, in: path) { self.alert = why }
+                                self.proposals[path] = (regions, answers, UUID())
+                            case let .failure(e):
+                                ActivityLog.shared.add("AI proposals failed: \(e.kind)")
+                                self.alert = "\(path): \(e.message)"
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    /// Asks for every conflicted file that has conflicts left and no proposals yet, and goes to the merge page:
+    /// the proposals are written into the results there, and nothing of them shows anywhere else.
+    func proposeAll(with agent: AgentKind) {
+        propose(unresolved.filter { proposals[$0] == nil && merges[$0]?.state.left != 0 }, with: agent)
+        if merging == nil { merging = unresolved.first }
+    }
+
+    /// Why proposals for `regions` change nothing in the result begun for `path`, or nil when they do.
+    private func unseen(_ regions: [ConflictRegion], in path: String) -> String? {
+        guard let begun = merges[path] else { return nil }
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        if !begun.fits(regions) {
+            return String(localized: "\(name) changed on disk since it was opened here, so the AI's proposals don't fit what is shown. Choose Reload from Disk in the menu above the file to see them.")
+        }
+        if begun.state.left == 0 {
+            return String(localized: "Every conflict in \(name) already has a result, so the AI's proposals were not written into it. Use AI Proposal above a conflict takes one that differs.")
+        }
+        return nil
     }
 
     /// Has `agent` (the preferred one if nil) write a message for what is staged, into this
@@ -1058,6 +1172,33 @@ struct RepoView: View {
     }
 
     var body: some View {
+        window
+        .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
+        .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.postingReview != nil }, set: { if !$0 { model.postingReview = nil } })) {
+            if let pr = model.postingReview { PostReviewSheet(model: model, pullRequest: pr) }
+        }
+        .task(id: [model.path, model.branch]) { if !model.branch.isEmpty { model.loadDiscussion() } } // for PullRequestStrip
+        .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
+        .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
+        .sheet(item: Bindable(model).pushing, onDismiss: model.pushConfirmed) { PushSheet(model: model, request: $0) }
+        .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }
+        .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
+            model.afterWorktrees?()
+            model.afterWorktrees = nil
+        }) { WorktreesSheet(model: model, picked: model.managingWorktrees ?? []) }
+        .modifier(DeleteBranchDialog(model: model))
+        .modifier(ElsewhereDialog(model: model))
+        .focusedSceneValue(\.repoModel, model)
+        .onDisappear { // the window was closed: nobody can finish a pool that is being built in it
+            model.rebuild?.discard()
+            model.rebuild = nil
+        }
+    }
+
+    /// The panes and the first half of what the window can open. Apart from `body`: in one chain the compiler gives up.
+    private var window: some View {
         panes
         .background { WindowBackdrop().ignoresSafeArea() }
         .background { WindowState(model: model, fullScreen: $fullScreen) }
@@ -1092,6 +1233,12 @@ struct RepoView: View {
         }
         .alert("Git", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
             Button("OK") { model.alert = nil }
+            if let original = GitMessages.original(of: model.alert) {
+                Button("Copy Git’s Output") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(original, forType: .string)
+                }
+            }
         } message: {
             Text(model.alert ?? "")
         }
@@ -1112,32 +1259,18 @@ struct RepoView: View {
         .sheet(isPresented: Binding(get: { model.foreignPick != nil }, set: { if !$0 { model.foreignPick = nil } })) {
             if let pick = model.foreignPick { CherryPickSheet(model: model, pick: pick) }
         }
-        .sheet(isPresented: Bindable(model).openingPullRequest) { PullRequestSheet(model: model) }
-        .sheet(isPresented: Bindable(model).showingDiscussion) { DiscussionSheet(model: model) }
-        .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
-        .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
-        .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
-        .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
-            model.afterWorktrees?()
-            model.afterWorktrees = nil
-        }) { WorktreesSheet(model: model, picked: model.managingWorktrees ?? []) }
-        .modifier(DeleteBranchDialog(model: model))
-        .modifier(ElsewhereDialog(model: model))
-        .focusedSceneValue(\.repoModel, model)
-        .onDisappear { // the window was closed: nobody can finish a pool that is being built in it
-            model.rebuild?.discard()
-            model.rebuild = nil
-        }
     }
 
     private var panes: some View {
         NavigationSplitView(columnVisibility: $sidebar) {
             Sidebar(model: model) { newBranchStart = .some($0) }
+                .frame(minWidth: 200) // the column's own minimum gives way when the window is small
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
                 .toolbar(removing: model.merging == nil ? nil : .sidebarToggle)
         } detail: {
             if let file = model.merging, model.repo != nil {
                 MergePage(model: model, path: file)
+                    .frame(minWidth: 740, minHeight: 430)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8)
                     .navigationTitle(Repositories.name(model.path))
@@ -1150,7 +1283,9 @@ struct RepoView: View {
                         Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
                     }
                 }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottomTrailing) { AnswerBox(model: model) }
+                    // The least the panes fit in: files and diff side by side, below a short history. The window stops there.
+                    .frame(minWidth: 570, maxWidth: .infinity, minHeight: 430, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
                     .padding(.top, 8) // clear of the toolbar
                     .navigationTitle(model.path.isEmpty ? "Otto" : Repositories.name(model.path))
@@ -1221,7 +1356,7 @@ private struct Workspace: View {
     private var stacked: some View {
         let compact = autoHistory && model.reading
         return GeometryReader { geo in
-            let rows = CGFloat((model.results ?? model.log).count + 1) * LogView.Coordinator.rowHeight + 32
+            let rows = CGFloat((model.results ?? model.log).count + 1) * (model.reasons.isEmpty ? LogView.Coordinator.rowHeight : LogView.Coordinator.tallRowHeight) + 32
                 + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
@@ -1275,11 +1410,12 @@ private struct Workspace: View {
                 onFocus: { model.reading = false }, branch: model.branch,
                 detached: !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote },
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
-                act: act) { model.history = $0 }
+                reasons: model.reasons, act: act) { model.history = $0 }
     }
 
     @ViewBuilder private var banner: some View {
         if let op = model.operation { OperationBanner(model: model, state: op).glassPanel().padding(.bottom, 8) }
+        PullRequestStrip(model: model)
     }
 }
 
@@ -1290,7 +1426,9 @@ private struct Search: ViewModifier {
     @Binding var searching: Bool
 
     func body(content: Content) -> some View {
-        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, authors, hashes")
+        content.searchable(text: $model.query, isPresented: $searching, placement: .toolbar, prompt: "Commits, authors, or ? to ask")
+            .onSubmit(of: .search) { model.ask() } // only what begins with ?; a search follows the typing
+            .background(SearchProgress(running: model.asked != nil && model.asked?.result == nil))
     }
 }
 
@@ -1324,10 +1462,12 @@ struct HistoryStrip: View {
     static let height: CGFloat = 30
     let model: RepoModel
 
-    static func shows(_ model: RepoModel) -> Bool { model.results != nil || model.viewed != nil }
+    static func shows(_ model: RepoModel) -> Bool { model.results != nil || model.viewed != nil || model.question != nil }
 
     var body: some View {
-        if Self.shows(model) {
+        if model.question != nil {
+            QuestionStrip(model: model)
+        } else if Self.shows(model) {
             HStack(spacing: 8) {
                 Image(systemName: icon).foregroundStyle(.secondary)
                 Text(title).lineLimit(1).truncationMode(.middle).help(title).layoutPriority(1)
@@ -1335,7 +1475,12 @@ struct HistoryStrip: View {
                 if let checkedOut { ViewThatFits(in: .horizontal) { Text(checkedOut).foregroundStyle(.secondary).lineLimit(1); Color.clear.frame(width: 0, height: 0) } }
                 Spacer(minLength: 8)
                 if model.results != nil {
-                    Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }.fixedSize()
+                    if model.aiBlocker == nil, !model.listsCommits {
+                        Button("Ask AI") { model.askInstead() }.fixedSize().help("Have an agent find it by what you mean; or start with ? in the search field")
+                    }
+                    if !model.listsCommits {
+                        Button(model.searchesAll ? "Search This Branch Only" : "Search All Branches") { model.searchesAll.toggle() }.fixedSize()
+                    }
                 } else {
                     if let branch = model.branches.first(where: { ViewedRef($0) == model.viewed }), !branch.isHead {
                         Button("Checkout") { model.checkout(branch) }.disabled(model.busy != nil).fixedSize()
@@ -1447,10 +1592,11 @@ extension ChangeKind {
 }
 
 extension Error {
-    /// git's own message for core errors, instead of the enum's debug description.
+    /// What went wrong, in words, instead of the enum's debug description.
     var message: String {
         switch self as? CoreError {
-        case let .Git(msg)?, let .Locked(msg)?, let .Agent(msg)?: msg
+        case let .Git(msg)?, let .Locked(msg)?: GitMessages.text(msg)
+        case let .Agent(msg)?: msg
         case let .Coded(code, args, msg)?: CoreMessages.text(code: code, args: args, fallback: msg)
         case nil: localizedDescription
         }

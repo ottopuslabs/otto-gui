@@ -196,7 +196,7 @@ import SwiftUI
             build.proposals[file] = (regions, old.map {
                 $0 == nil ? Proposal(resolution: nil, explanation: "", confidence: .low, error: Self.notInOldPool)
                     : Proposal(resolution: $0, explanation: Self.fromOldPool, confidence: .high, error: nil)
-            })
+            }, UUID())
         }
         build.merging = files.first
         build.refresh()
@@ -809,25 +809,27 @@ private struct PoolDone: View {
                 }
             } actions: {
                 if rebuild.pushed == nil, plan.remote != nil {
-                    if rebuild.isProtected {
+                    VStack(spacing: 12) { // side by side they are wider than a small window
+                        if rebuild.isProtected {
+                            HStack {
+                                TextField("Branch", text: $other).textFieldStyle(.roundedBorder).frame(width: 220)
+                                Button("Push Under This Name") { rebuild.push(as: other) }.buttonStyle(.ottoProminent)
+                                    .disabled(rebuild.working || other.isEmpty || other == plan.branch)
+                            }
+                            .fixedSize()
+                            .onAppear { if other.isEmpty { other = "\(plan.branch)-\(Date().formatted(.iso8601.year().month().day()))" } }
+                        }
                         HStack {
-                            TextField("Branch", text: $other).textFieldStyle(.roundedBorder).frame(width: 220)
-                            Button("Push Under This Name") { rebuild.push(as: other) }.buttonStyle(.ottoProminent)
-                                .disabled(rebuild.working || other.isEmpty || other == plan.branch)
+                            if rebuild.working { ProgressView().controlSize(.small); Button("Stop") { rebuild.stopPush() } }
+                            close("Not Now")
+                            if rebuild.isProtected {
+                                Button("Try Again") { confirming = true }.disabled(rebuild.working)
+                            } else {
+                                Button("Push…") { confirming = true }.buttonStyle(.ottoProminent).disabled(rebuild.working)
+                            }
                         }
                         .fixedSize()
-                        .onAppear { if other.isEmpty { other = "\(plan.branch)-\(Date().formatted(.iso8601.year().month().day()))" } }
                     }
-                    HStack {
-                        if rebuild.working { ProgressView().controlSize(.small); Button("Stop") { rebuild.stopPush() } }
-                        close("Not Now")
-                        if rebuild.isProtected {
-                            Button("Try Again") { confirming = true }.disabled(rebuild.working)
-                        } else {
-                            Button("Push…") { confirming = true }.buttonStyle(.ottoProminent).disabled(rebuild.working)
-                        }
-                    }
-                    .fixedSize()
                 } else if let pushed = rebuild.pushed, pushed != there {
                     HStack {
                         close("Leave It")

@@ -105,13 +105,34 @@ struct Needle<'a> {
     needle: &'a str,
     /// The query as typed, folded: a message can itself begin with "author:".
     whole: &'a str,
-    /// A hash prefix is hex; anything else cannot match the sha.
-    hex: bool,
+    /// The beginnings of hashes: hex, anything else cannot match one. Several after `sha:`.
+    shas: Vec<&'a str>,
 }
 
 impl Needle<'_> {
     fn wants(&self, f: &str) -> bool {
         self.field.is_none_or(|x| x == f)
+    }
+
+    fn position(&self, id: &str) -> Option<usize> {
+        self.shas.iter().position(|sha| id.starts_with(sha))
+    }
+}
+
+/// A row of a list that isn't the history itself: without a graph.
+pub(crate) fn plain_row(text: &Text, id: ObjectId, refs: Option<&Vec<String>>, head: Option<ObjectId>) -> LogRow {
+    let author = text.signature("author");
+    LogRow {
+        id: id.to_string(),
+        summary: text.summary(),
+        author: text.decode(author.name).into_owned(),
+        time: author.time,
+        refs: refs.cloned().unwrap_or_default(),
+        is_head: head == Some(id),
+        col: 0,
+        top: Vec::new(),
+        bottom: Vec::new(),
+        fold: None,
     }
 }
 
@@ -130,7 +151,7 @@ fn scan(
         let text = Text::new(&commit.data);
         let author = text.signature("author");
         let has = |part: &[u8], needle: &str| contains(part, needle, || text.decode(part).into_owned());
-        let hit = (q.wants("sha") && q.hex && id.to_string().starts_with(q.needle))
+        let hit = (!q.shas.is_empty() && q.position(&id.to_string()).is_some())
             || (q.wants("branch") && names.is_some_and(|ns| ns.iter().any(|n| contains(n.as_bytes(), q.needle, || n.clone()))))
             || (q.wants("msg") && has(text.raw_message(), q.needle))
             || (q.wants("author") && (has(author.name, q.needle) || has(author.email, q.needle)))
@@ -138,18 +159,7 @@ fn scan(
         if !hit {
             continue;
         }
-        rows.push(LogRow {
-            id: id.to_string(),
-            summary: text.summary(),
-            author: text.decode(author.name).into_owned(),
-            time: author.time,
-            refs: names.cloned().unwrap_or_default(),
-            is_head: head == Some(id),
-            col: 0,
-            top: Vec::new(),
-            bottom: Vec::new(),
-            fold: None,
-        });
+        rows.push(plain_row(&text, id, names, head));
     }
     Ok(rows)
 }
@@ -159,6 +169,7 @@ impl RepoHandle {
     /// Commits matching `query`, newest first in topo order, at most `limit`. Case-insensitive,
     /// and a line break counts as a space; plain words match the hash prefix, author name or email, the whole message, or a branch or
     /// tag on the commit. `sha:`, `author:`, `msg:` and `branch:` limit it to one field.
+    /// `sha:` takes several hashes, separated by spaces or commas, and lists the commits in that order.
     /// Rows carry no graph (col 0, no edges).
     /// A newer search, or `cancel_search`, stops this one: it returns no rows.
     // ponytail: walks the whole history per query (on all cores); index messages if it gets slow on huge repos.
@@ -179,13 +190,19 @@ impl RepoHandle {
         let refs = ref_names(&r)?;
         // Copied out, so that the mutex is free for log() while this search reads commits.
         let ids = self.with_history(&r, tips, |h| h.ids())?;
-        let (q, refs) = (&Needle { field, hex: needle.bytes().all(|b| b.is_ascii_hexdigit()), needle: &needle, whole: &whole }, &refs);
+        let hex = |s: &&str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
+        let shas: Vec<&str> = match field {
+            Some("sha") => needle.split([' ', ',']).filter(hex).collect(),
+            None => Some(needle.as_str()).filter(hex).into_iter().collect(),
+            _ => vec![],
+        };
+        let (q, refs) = (&Needle { field, shas, needle: &needle, whole: &whole }, &refs);
         // Reading the commits is the cost: each batch of ids is split into slices for one thread
         // each, and the slices' matches are joined in order.
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
         let mut repos: Vec<_> = (0..threads).map(|_| self.repo.to_thread_local()).collect();
         let mut rows = Vec::new();
-        for batch in ids.chunks(SEARCH_BATCH) {
+        'history: for batch in ids.chunks(SEARCH_BATCH) {
             let parts = std::thread::scope(|s| {
                 let jobs: Vec<_> = batch
                     .chunks(batch.len().div_ceil(threads))
@@ -200,9 +217,12 @@ impl RepoHandle {
             for row in parts.into_iter().flatten() {
                 rows.push(row);
                 if rows.len() == limit as usize {
-                    return Ok(rows);
+                    break 'history;
                 }
             }
+        }
+        if q.shas.len() > 1 {
+            rows.sort_by_key(|row| q.position(&row.id).unwrap_or(usize::MAX));
         }
         Ok(rows)
     }

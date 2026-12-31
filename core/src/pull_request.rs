@@ -8,6 +8,7 @@ use crate::{
     branches::delete_on_remote,
     checkpoint::{branch as head_ref, snapshot},
     diff::{FileDiff, LineKind},
+    discussion::{OnSite, answer},
     forge::{Forge, Note, Site, Spot, Tools},
     history::{changes_between, file_diff_between},
     ops::{git, git_until, git_write},
@@ -25,6 +26,9 @@ pub struct PullRequest {
     pub branch: String,
     /// The commit that was pushed.
     pub head: String,
+    pub title: String,
+    /// Who opened it, by their name on the site.
+    pub author: String,
 }
 
 /// What the app needs to ask where a pull request goes.
@@ -285,34 +289,72 @@ fn spot(c: &ReviewComment, diff: &FileDiff) -> Option<Spot> {
     Some(Spot { removed: c.removed, start: if applies { start } else { line }, line, applies })
 }
 
-fn post(repo: &RepoHandle, site: &Site, pr: &PullRequest, comments: &[ReviewComment], agent: &str, signed: bool, stop: &StopSignal) -> Result<u32, CoreError> {
-    let dir = repo.workdir_path()?;
-    fetch(&dir, &site.remote, &pr.base, stop)?;
-    let from = git(&dir, &["merge-base", &format!("{}/{}", site.remote, pr.base), &pr.head], &[])?.trim().to_string();
-    let files = changes_between(&dir, &from, &pr.head)?;
-    let mut notes = Vec::new();
-    for c in comments {
-        let file = files.iter().find(|f| f.path == c.path);
-        let diff = file.map(|f| file_diff_between(&dir, &from, &pr.head, f)).transpose()?;
-        notes.push(Note {
-            path: c.path.clone(),
-            old_path: file.and_then(|f| f.old_path.clone()),
-            line: c.line,
-            words: words(c, signed),
-            code: c.suggestion.clone(),
-            spot: diff.and_then(|d| spot(c, &d)),
-        });
-    }
-    stop.check()?;
-    let summary = |rest: &[&Note]| {
-        let mut out = if signed { format!("{NAME} reviewed this change with {agent}. ") } else { String::new() };
-        out.push_str(&format!("Suggestions: {}.", notes.len()));
+/// What a review says besides its comments, and in whose name.
+struct Cover<'a> {
+    /// The user's own words, above everything else. May be empty.
+    message: &'a str,
+    agent: &'a str,
+    signed: bool,
+}
+
+impl Cover<'_> {
+    fn text(&self, count: usize, rest: &[&Note]) -> String {
+        let mut out = vec![];
+        if !self.message.trim().is_empty() {
+            out.push(self.message.trim().to_string());
+        }
+        if self.signed {
+            out.push(format!("{NAME} reviewed this change with {}. Suggestions: {count}.", self.agent));
+        } else if out.is_empty() {
+            out.push(format!("Suggestions: {count}."));
+        }
+        let mut out = out.join("\n\n");
         for n in rest {
             out.push_str(&format!("\n\n---\n`{}`, line {}\n\n{}", n.path, n.line, n.text(None)));
         }
         out
-    };
-    site.review(pr, &notes, summary, stop)
+    }
+}
+
+/// `line` tells which line of the pull request a comment is on, given its own; None when it isn't there.
+fn post(dir: &Path, site: &Site, pr: &PullRequest, comments: &[ReviewComment], cover: &Cover, stop: &StopSignal, mut line: impl FnMut(&ReviewComment) -> Result<Option<u32>, CoreError>) -> Result<u32, CoreError> {
+    fetch(dir, &site.remote, &pr.base, stop)?;
+    let from = git(dir, &["merge-base", &site.tracking(&pr.base), &pr.head], &[])?.trim().to_string();
+    let files = changes_between(dir, &from, &pr.head)?;
+    let mut notes = Vec::new();
+    for c in comments {
+        let file = files.iter().find(|f| f.path == c.path);
+        let diff = file.map(|f| file_diff_between(dir, &from, &pr.head, f)).transpose()?;
+        let there = line(c)?.map(|line| ReviewComment { line, ..c.clone() });
+        notes.push(Note {
+            path: c.path.clone(),
+            old_path: file.and_then(|f| f.old_path.clone()),
+            line: c.line,
+            words: words(c, cover.signed),
+            code: c.suggestion.clone(),
+            spot: there.zip(diff).and_then(|(c, d)| spot(&c, &d)),
+        });
+    }
+    stop.check()?;
+    site.review(pr, &notes, |rest| cover.text(notes.len(), rest), stop)
+}
+
+/// Posts to a pull request as it is on the site, which may be behind or ahead of the branch here.
+fn post_there(dir: &Path, site: &Site, pr: &PullRequest, base: &str, comments: &[ReviewComment], cover: &Cover, stop: &StopSignal) -> Result<u32, CoreError> {
+    if comments.is_empty() {
+        return answer(site, pr.number, None, cover.message).map(|()| 0);
+    }
+    let mut there = OnSite::read(dir, site, pr, base, stop)?;
+    let pr = PullRequest { head: there.head.clone(), ..pr.clone() };
+    post(dir, site, &pr, comments, cover, stop, |c| there.line_of(c))
+}
+
+/// Fetches both ends of a pull request. Returns what its changes are compared with.
+fn compared_with(dir: &Path, site: &Site, pr: &PullRequest) -> Result<String, CoreError> {
+    for branch in [&pr.base, &pr.branch] {
+        fetch(dir, &site.remote, branch, &StopSignal::new())?;
+    }
+    Ok(format!("{}/{}", site.remote, pr.base))
 }
 
 fn setup(repo: &RepoHandle, tools: &Tools) -> Result<PullRequestSetup, CoreError> {
@@ -355,7 +397,26 @@ impl RepoHandle {
     /// Writes `comments` on the pull request, headed Otto Agent or not (`signed` would be a C keyword). Returns how many are in the
     /// summary's text because their line isn't part of the pull request.
     pub fn post_review(&self, pr: PullRequest, comments: Vec<ReviewComment>, agent: String, as_agent: bool, stop: Arc<StopSignal>) -> Result<u32, CoreError> {
-        post(self, &Site::of(&self.workdir_path()?, &Tools::find())?, &pr, &comments, &agent, as_agent, &stop)
+        let dir = self.workdir_path()?;
+        let cover = Cover { message: "", agent: &agent, signed: as_agent };
+        post(&dir, &Site::of(&dir, &Tools::find())?, &pr, &comments, &cover, &stop, |c| Ok(Some(c.line)))
+    }
+
+    /// Writes `comments` and the user's own `message` on a pull request that is already open, whoever opened it.
+    /// Nothing is pushed. The comments are about the checked-out branch's changes since `base`. Returns how many
+    /// are in the review's text because their line isn't part of the pull request on the site.
+    #[allow(clippy::too_many_arguments)]
+    pub fn review_pull_request(&self, pr: PullRequest, base: String, comments: Vec<ReviewComment>, message: String, agent: String, as_agent: bool, stop: Arc<StopSignal>) -> Result<u32, CoreError> {
+        let dir = self.workdir_path()?;
+        let cover = Cover { message: &message, agent: &agent, signed: as_agent };
+        post_there(&dir, &Site::of(&dir, &Tools::find())?, &pr, &base, &comments, &cover, &stop)
+    }
+
+    /// Brings what the site has of the pull request and the branch it goes to, and names that one ("origin/main"),
+    /// for `branch_files` and a review. The branch here stays where it is.
+    pub fn pull_request_base(&self, pr: PullRequest) -> Result<String, CoreError> {
+        let dir = self.workdir_path()?;
+        compared_with(&dir, &Site::of(&dir, &Tools::find())?, &pr)
     }
 
     /// Closes the pull request without merging it. The site keeps it, with its comments.
@@ -417,7 +478,7 @@ case "$1 $5 $6" in
      echo '{"number":7,"html_url":"https://github.com/you/shop/pull/7","base":{"ref":"main"}}' ;;
   *reviews) n=$(ls "$d" | grep -c '^review'); cat > "$d/review$n"
      if [ -e "$d/picky" ] && ! grep -q '"comments":\[\]' "$d/review$n"; then echo 'gh: Unprocessable Entity (HTTP 422)' >&2; exit 1; fi; echo '{}' ;;
-  *"POST graphql"*) cat > "$d/asked"; cat "$d/threads" ;;
+  *"POST graphql"*) cat > "$d/asked"; if grep -q '"query":"mutation' "$d/asked"; then cat "$d/settled"; else cat "$d/threads"; fi ;;
   *"POST repos/you/shop/pulls/4/comments") cat > "$d/new-comment"; echo '{}' ;;
   *replies|*"POST repos/you/shop/issues"*) echo "$6" > "$d/reply-to"; cat > "$d/reply"; echo '{}' ;;
   *PATCH*) cat > "$d/closed"; echo '{}' ;;
@@ -426,6 +487,8 @@ esac
             let glab = script(&dir.join("glab"), r#"
 case "$1 $5 $6" in
   auth*) [ ! -e "$d/signed-out" ] ;;
+  *"GET user") echo '{"username":"bob"}' ;;
+  *"PUT projects/group%2Fsub%2Fshop/merge_requests/3/discussions/"*) echo "$6" > "$d/settled-at"; cat > "$d/settled"; echo '{}' ;;
   *"GET projects/group%2Fsub%2Fshop") echo '{"default_branch":"main"}' ;;
   *"GET projects/group%2Fsub%2Fshop/merge_requests?"*) cat "$d/mrs" 2>/dev/null || echo '[{"iid":2,"web_url":"fork","target_branch":"main","source_project_id":9,"target_project_id":1}]' ;;
   *"POST projects/group%2Fsub%2Fshop/merge_requests") cat > "$d/made"; echo '{"iid":3,"web_url":"https://gitlab.com/x/3","target_branch":"main"}' ;;
@@ -456,7 +519,15 @@ esac
 
         fn post(&self, pr: &PullRequest, comments: &[ReviewComment], signed: bool) -> u32 {
             let site = Site::of(&self.work, &self.tools).unwrap();
-            post(&self.repo, &site, pr, comments, "Claude", signed, &StopSignal::new()).unwrap()
+            let cover = Cover { message: "", agent: "Claude", signed };
+            post(&self.work, &site, pr, comments, &cover, &StopSignal::new(), |c| Ok(Some(c.line))).unwrap()
+        }
+
+        /// Posts to an open pull request, as `review_pull_request` does.
+        fn review_open(&self, pr: &PullRequest, comments: &[ReviewComment], message: &str, signed: bool) -> Result<u32, CoreError> {
+            let site = Site::of(&self.work, &self.tools).unwrap();
+            let cover = Cover { message, agent: "Claude", signed };
+            post_there(&self.work, &site, pr, "origin/main", comments, &cover, &StopSignal::new())
         }
 
         fn read(&self, file: &str) -> Value {
@@ -523,7 +594,7 @@ esac
 
     fn comment(path: &str, line: u32, code: &str) -> ReviewComment {
         ReviewComment {
-            path: path.into(), line, removed: false, code: code.into(), severity: Severity::High, title: "Ask @ada".into(),
+            path: path.into(), line, removed: false, code: code.into(), severity: Severity::High, loosens_test: false, title: "Ask @ada".into(),
             body: "Use `@Test`".into(), suggestion: None, original: None,
         }
     }
@@ -711,10 +782,10 @@ esac
         let note = |id: u32, time: &str, more: &str| format!(r#"{{"databaseId":{id},"author":{{"login":"ada"}},"body":"b{id}","createdAt":"2026-01-0{time}T00:00:00Z","url":"u/{id}"{more}}}"#);
         let page = r#""pageInfo":{"hasPreviousPage":false}"#;
         let thread = |line: &str, side: &str, resolved: bool, notes: String| {
-            format!(r#"{{"isResolved":{resolved},"path":"a.txt","line":{line},"originalLine":5,"diffSide":"{side}","comments":{{"nodes":[{notes}]}}}}"#)
+            format!(r#"{{"id":"PRRT_{resolved}","isResolved":{resolved},"viewerCanResolve":true,"viewerCanUnresolve":false,"resolvedBy":{{"login":"bob"}},"path":"a.txt","line":{line},"originalLine":5,"diffSide":"{side}","comments":{{"nodes":[{notes}]}}}}"#)
         };
         fs::write(w.dir.join("threads"), format!(
-            r#"{{"data":{{"repository":{{"pullRequest":{{"comments":{{{page},"nodes":[{}]}},"reviews":{{{page},"nodes":[{},{},{}]}},"reviewThreads":{{"pageInfo":{{"hasPreviousPage":true}},"nodes":[{},{},{}]}}}}}}}}}}"#,
+            r#"{{"data":{{"viewer":{{"login":"me"}},"repository":{{"pullRequest":{{"comments":{{{page},"nodes":[{}]}},"reviews":{{{page},"nodes":[{},{},{}]}},"reviewThreads":{{"pageInfo":{{"hasPreviousPage":true}},"nodes":[{},{},{}]}}}}}}}}}}"#,
             note(1, "3", ""),
             note(2, "1", r#","state":"APPROVED""#).replace("b2", ""),
             note(3, "1", r#","state":"COMMENTED""#).replace("b3", ""),
@@ -728,6 +799,8 @@ esac
         let got: Vec<_> = d.threads.iter().map(|t| (t.id.as_str(), t.notes.len(), t.resolved, t.threaded, t.notes[0].author.as_str())).collect();
         assert_eq!(got, [("u/2", 1, false, false, "ada"), ("5", 2, false, true, "ada"), ("u/1", 1, false, false, "ada"), ("7", 1, true, true, "ghost")]);
         assert_eq!(d.threads[0].notes[0].verdict, Some(Verdict::Approved));
+        let settles: Vec<_> = d.threads.iter().map(|t| (t.settles.as_deref(), t.resolved_by.as_deref())).collect();
+        assert_eq!((d.me.as_str(), settles), ("me", vec![(None, None), (Some("PRRT_false"), None), (None, None), (None, Some("bob"))]), "the last one is not the user's to reopen");
         let files = w.repo.branch_files("main".into()).unwrap();
         let diff = w.repo.branch_file_diff("main".into(), files[0].clone()).unwrap();
         let places = place_threads(diff.clone(), d.threads.clone());
@@ -740,6 +813,13 @@ esac
         discussion::answer(&site, 4, None, "All of it").unwrap();
         assert_eq!(fs::read_to_string(w.dir.join("reply-to")).unwrap().trim(), "repos/you/shop/issues/4/comments");
         assert!(discussion::answer(&site, 4, None, " ").is_err() && discussion::answer(&site, 4, Some("5/../6"), "x").is_err());
+
+        fs::write(w.dir.join("settled"), r#"{"data":{"resolveReviewThread":{"thread":{"isResolved":true}}}}"#).unwrap();
+        discussion::settle(&site, 4, "PRRT_false", true).unwrap();
+        assert_eq!(w.read("asked")["variables"], json!({ "id": "PRRT_false" }));
+        assert!(w.read("asked")["query"].as_str().unwrap().contains("resolveReviewThread(input: { threadId: $id })"));
+        fs::write(w.dir.join("settled"), r#"{"data":{"unresolveReviewThread":null},"errors":[{"message":"Not yours"}]}"#).unwrap();
+        assert!(discussion::settle(&site, 4, "PRRT_false", false).unwrap_err().to_string().contains("Not yours"));
 
         // A new one is on the line as it is on the site, whatever was committed here since.
         w.git(&["push", "-q", "origin", "work"]);
@@ -775,7 +855,7 @@ esac
         w.write("b.txt", &("new\n".repeat(6) + &text(1).replacen("f9\n}\n", "f9\n} // end\n", 1)));
         w.git(&["commit", "-q", "-am", "later"]);
         let site = Site::of(&w.work, &w.tools).unwrap();
-        let pr = PullRequest { number: 4, url: "".into(), base: "main".into(), branch: "work".into(), head: w.git(&["rev-parse", "HEAD"]) };
+        let pr = PullRequest { number: 4, url: "".into(), base: "main".into(), branch: "work".into(), head: w.git(&["rev-parse", "HEAD"]), title: "".into(), author: "".into() };
         let at = |line: u32, code: &str| ThreadLine { path: "b.txt".into(), line: Some(line), removed: false, code: Some(code.into()), place: LinePlace::Exact };
         discussion::comment(&w.work, &site, &pr, "main", &at(26, "}"), "x").unwrap();
         assert_eq!(w.read("new-comment")["line"], json!(20));
@@ -823,11 +903,16 @@ esac
         fs::write(w.dir.join("mrs"), r#"[{"iid":3,"web_url":"https://gitlab.com/x/3","target_branch":"main","source_project_id":1,"target_project_id":1}]"#).unwrap();
         fs::write(w.dir.join("threads"), format!(r#"[
             {{"id":"s1","notes":[{{"id":1,"system":true,"body":"added 1 commit","author":{{"username":"ada"}},"created_at":"2026-01-01"}}]}},
-            {{"id":"c2","notes":[{{"id":2,"system":false,"body":"Why?","author":{{"username":"ada"}},"created_at":"2026-01-02","resolvable":true,"resolved":true,
+            {{"id":"c2","notes":[{{"id":2,"system":false,"body":"Why?","author":{{"username":"ada"}},"created_at":"2026-01-02","resolvable":true,"resolved":true,"resolved_by":{{"username":"bob"}},
               "position":{{"new_path":"a.txt","old_path":"a.txt","new_line":3,"old_line":3,"head_sha":"{head}","base_sha":"{head}"}}}}]}},
             {{"id":"d3","notes":[{{"id":3,"system":false,"body":"Fine","author":{{"username":"bob"}},"created_at":"2026-01-03","resolvable":false}}]}}]"#)).unwrap();
         let d = discussion::read(&w.repo, &w.tools).unwrap().unwrap();
         assert_eq!(d.threads.iter().map(|t| (t.id.as_str(), t.resolved)).collect::<Vec<_>>(), [("c2", true), ("d3", false)]);
+        assert_eq!((d.me.as_str(), d.threads[0].resolved_by.as_deref(), d.threads[0].settles.as_deref(), d.threads[1].settles.as_deref()), ("bob", Some("bob"), Some("c2"), None));
+        discussion::settle(&Site::of(&w.work, &w.tools).unwrap(), 3, "c2", false).unwrap();
+        assert_eq!(fs::read_to_string(w.dir.join("settled-at")).unwrap().trim(), "projects/group%2Fsub%2Fshop/merge_requests/3/discussions/c2");
+        assert_eq!(w.read("settled"), json!({ "resolved": false }));
+        assert!(discussion::settle(&Site::of(&w.work, &w.tools).unwrap(), 3, "c2/../x", true).is_err());
         assert_eq!(d.threads[0].at, Some(ThreadLine { path: "a.txt".into(), line: Some(3), removed: false, code: Some("line 3".into()), place: LinePlace::Exact }));
         assert_eq!((d.threads[1].notes[0].url.as_str(), d.cut), ("https://gitlab.com/x/3#note_3", false));
         discussion::answer(&Site::of(&w.work, &w.tools).unwrap(), 3, Some("c2"), "Because").unwrap();
@@ -840,6 +925,82 @@ esac
         discussion::comment(&w.work, &Site::of(&w.work, &w.tools).unwrap(), &d.pull_request, "main", &at, "Here").unwrap();
         let sent = w.review(0);
         assert_eq!((&sent["body"], &sent["position"]["old_line"], &sent["position"]["new_line"]), (&json!("Here"), &json!(4), &json!(4)));
+    }
+
+    #[test]
+    fn an_open_pull_request_is_reviewed_without_a_push() {
+        let w = World::new("review-open");
+        w.git(&["switch", "-q", "-c", "work"]);
+        let text = |fifth: &str| (1..=9).map(|n| if n == 5 { format!("{fifth}\n") } else { format!("line {n}\n") }).collect::<String>();
+        w.write("a.txt", &text("new 5"));
+        w.write("same.txt", "}\nx\n}\n");
+        w.git(&["add", "-A"]);
+        w.git(&["commit", "-q", "-m", "change"]);
+        // The site is one commit ahead: two lines more on top.
+        let reviewed = w.git(&["rev-parse", "HEAD"]);
+        w.write("a.txt", &format!("top\ntop\n{}", text("new 5")));
+        w.git(&["commit", "-q", "-am", "by a colleague"]);
+        w.git(&["push", "-q", "origin", "work"]);
+        let there = w.git(&["rev-parse", "HEAD"]);
+        w.git(&["reset", "-q", "--hard", &reviewed]);
+        w.git(&["update-ref", "refs/remotes/origin/work", &reviewed]);
+        fs::write(w.dir.join("open"), r#"[{"number":4,"html_url":"u4","title":"Better a","user":{"login":"ada"},"base":{"ref":"main","repo":{"id":1}},"head":{"repo":{"id":1}}}]"#).unwrap();
+        let site = Site::of(&w.work, &w.tools).unwrap();
+        let pr = site.open_for("work", &reviewed).unwrap().unwrap();
+        assert_eq!((pr.title.as_str(), pr.author.as_str()), ("Better a", "ada"));
+        assert_eq!(compared_with(&w.work, &site, &pr).unwrap(), "origin/main");
+        assert_eq!(w.git(&["rev-parse", "origin/work"]), there, "so that the app can tell that there is more");
+
+        let before = w.state();
+        assert_eq!(w.review_open(&pr, &[comment("a.txt", 5, "new 5")], " Nice, @ada \n", true).unwrap(), 0);
+        let r = w.review(0);
+        assert_eq!((&r["commit_id"], &r["event"]), (&json!(there), &json!("COMMENT")));
+        assert_eq!((&r["comments"][0]["path"], &r["comments"][0]["line"]), (&json!("a.txt"), &json!(7)));
+        assert_eq!(r["body"], json!("Nice, @ada\n\n🐙 **Otto Agent** reviewed this change with Claude. Suggestions: 1."));
+
+        // The branch here is ahead now. What isn't on the site goes in the text, never to a line that only looks the same.
+        w.write("same.txt", "}\nx\n}\ny\n}\n");
+        w.git(&["commit", "-q", "-am", "mine"]);
+        assert_eq!(w.review_open(&pr, &[comment("same.txt", 5, "}"), comment("a.txt", 5, "new 5")], "Two things", false).unwrap(), 1);
+        let r = w.review(1);
+        assert_eq!(r["comments"].as_array().unwrap().len(), 1);
+        let body = r["body"].as_str().unwrap();
+        assert!(body.starts_with("Two things\n\n---\n`same.txt`, line 5") && !body.contains("Otto"), "{body}");
+
+        // Without suggestions it is a message; without either it is nothing.
+        assert_eq!(w.review_open(&pr, &[], "Looks good", true).unwrap(), 0);
+        assert_eq!(w.read("reply"), json!({ "body": "Looks good" }));
+        assert!(matches!(w.review_open(&pr, &[], " ", true), Err(CoreError::Coded { code, .. }) if code == "reply_empty"));
+
+        w.git(&["reset", "-q", "--hard", &reviewed]);
+        assert_eq!(w.state(), before);
+        assert!(w.git(&["ls-remote", "origin", "work"]).starts_with(&there), "nothing is pushed");
+        assert_eq!(w.repo.undo_label(), None);
+    }
+
+    #[test]
+    fn an_open_merge_request_is_reviewed_without_a_push() {
+        let w = World::at("review-open-gitlab", "git@gitlab.com:group/sub/shop.git");
+        // It goes to another branch than the default one.
+        w.git(&["switch", "-q", "-c", "next"]);
+        w.write("next.txt", "next\n");
+        w.git(&["add", "-A"]);
+        w.git(&["commit", "-q", "-m", "next"]);
+        w.git(&["push", "-q", "origin", "next"]);
+        w.git(&["switch", "-q", "-c", "work"]);
+        w.write("a.txt", "one\n");
+        w.git(&["commit", "-q", "-am", "change"]);
+        w.git(&["push", "-q", "origin", "work"]);
+        fs::write(w.dir.join("mrs"), r#"[{"iid":3,"web_url":"u3","title":"Work","author":{"username":"ada"},"target_branch":"next","source_project_id":1,"target_project_id":1}]"#).unwrap();
+        let site = Site::of(&w.work, &w.tools).unwrap();
+        let pr = site.open_for("work", "").unwrap().unwrap();
+        assert_eq!((pr.title.as_str(), pr.author.as_str()), ("Work", "ada"));
+        let base = compared_with(&w.work, &site, &pr).unwrap();
+        assert_eq!(base, "origin/next");
+        assert_eq!(w.repo.branch_files(base).unwrap().iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["a.txt"]);
+        assert_eq!(w.review_open(&pr, &[comment("a.txt", 1, "one")], "Thanks", true).unwrap(), 0);
+        assert_eq!(w.review(0)["position"]["new_line"], json!(1));
+        assert!(w.read("note")["body"].as_str().unwrap().starts_with("Thanks\n\n🐙 **Otto Agent**"));
     }
 
     #[test]

@@ -197,6 +197,11 @@ impl Site {
         self.cli()?.json(&args, &request.to_string())
     }
 
+    /// Who is signed in, on GitLab.
+    pub fn user(&self) -> Result<Value, CoreError> {
+        self.cli()?.json(&["api", "--hostname", self.at().0, "--method", "GET", "user"], "")
+    }
+
     pub fn default_base(&self) -> Result<String, CoreError> {
         Ok(self.api("GET", "", None)?["default_branch"].as_str().unwrap_or("main").to_string())
     }
@@ -206,12 +211,15 @@ impl Site {
             Forge::GitLab => (&v["iid"], &v["web_url"], &v["target_branch"]),
             _ => (&v["number"], &v["html_url"], &v["base"]["ref"]),
         };
+        let author = if self.forge == Forge::GitLab { &v["author"]["username"] } else { &v["user"]["login"] };
         Some(PullRequest {
             number: number.as_u64()? as u32,
             url: url.as_str()?.into(),
             base: base.as_str()?.into(),
             branch: branch.into(),
             head: head.into(),
+            title: v["title"].as_str().unwrap_or("").into(),
+            author: author.as_str().unwrap_or("").into(),
         })
     }
 

@@ -55,7 +55,7 @@ fn uncommitted_changes_are_reviewed_and_nothing_changes() {
     let agent = reviewer(&tmp, "review-ok", &answer(&[
         comment("new.txt", 1, "new", "N", ""),
         comment("a.txt", 30, "old", "O", ""),
-        comment("a.txt", 20, "new", "C", ""),
+        comment("a.txt", 20, "new", "C", r#","loosens_test":true"#),
         comment("a.txt", 22, "new", "near", ""),
         comment("a.txt", 400, "new", "no such line", ""),
         comment("b.txt", 1, "new", "no such file", ""),
@@ -72,6 +72,7 @@ fn uncommitted_changes_are_reviewed_and_nothing_changes() {
         ("new.txt", 1, false, "fresh", "N"),
     ]);
     assert_eq!(r.comments[0].severity, Severity::High);
+    assert_eq!(r.comments.iter().map(|c| c.loosens_test).collect::<Vec<_>>(), [true, false, false, false]);
     let request = sent(&tmp);
     for wanted in ["### File `a.txt`", "   20 + changed 20\n", "   30 - line 30\n", "### File `new.txt`", "    1 + fresh\n", "only for the language:\ninit\n"] {
         assert!(request.contains(wanted), "{wanted:?} is not in:\n{request}");
@@ -226,7 +227,7 @@ fn an_unusable_answer_is_an_error_not_a_clean_review() {
 fn comments_follow_their_line() {
     let (tmp, repo) = changed("review-place");
     let c = |line, removed, code: &str| ReviewComment {
-        path: "a.txt".into(), line, removed, code: code.into(), severity: Severity::Low, title: "t".into(), body: "".into(),
+        path: "a.txt".into(), line, removed, code: code.into(), severity: Severity::Low, loosens_test: false, title: "t".into(), body: "".into(),
         suggestion: None, original: None,
     };
     // Five lines were added above since the review.

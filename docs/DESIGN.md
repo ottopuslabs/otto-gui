@@ -167,7 +167,7 @@ Kurallar:
 - **`core/` içinde macOS'a özel kod olmaz.** `notify` zaten FSEvents, inotify ve ReadDirectoryChangesW'yi kapsıyor. git CLI ve agent CLI'ları üç platformda da var.
 - **UI'dan bağımsız mantık core'da durur:** graph lane hesaplaması, hunk bölme ve splice, conflict doğrulama, view-model struct'ları (`ChangeRow`, `LogRow`, `ConflictHunk`). Swift tarafı yalnızca çizer ve olay iletir. Böylece ikinci shell sadece görünüm katmanından ibaret olur.
 - **Path'ler `PathBuf` / gix path tipleriyle tutulur**, `/` varsayımı yapılmaz. CRLF dönüşümünü git'e bırakırız. Windows'ta agent ikili dosyası `claude.cmd` / `codex.cmd` olarak çözülür (`which` crate ile).
-- **CI şimdilik yalnız macOS'ta çalışır**, çünkü uygulama yalnız orada var. Linux ya da Windows gündeme gelince `ubuntu-latest` ve `windows-latest` geri eklenir.
+- **CI, core'u Linux'ta, uygulamayı macOS'ta sınar.** Core testleri `main`'de ve sürümlerde macOS'ta da çalışır. Windows gündeme gelince `windows-latest` eklenir.
 - **Gerçekçi maliyet:** iş yükünün yaklaşık yarısı UI. İkinci platform, core'u değil UI shell'i yeniden yazmak demek.
 
 ## 5. Ölçek ve güvenilirlik
@@ -207,7 +207,7 @@ Kurallar:
 - **Gerçek uçtan uca test (elle):** iki branch'te aynı fonksiyonu değiştiren bir fixture repo hazırlanır. Uygulamada merge başlatılır, "Hepsini AI ile çöz" çalıştırılır (gerçek `claude`), öneriler kabul edilir, `git log`, `git status` ve build kontrol edilir.
 - **Performans:** büyük bir açık kaynak repo (örn. `rust-lang/rust` klonu) üzerinde açılış, status ve log süreleri `os_signpost` + Instruments ile tablodaki hedeflere karşı ölçülür.
 - **CI** (GitHub Actions):
-  - `cargo test` ve `cargo clippy -D warnings`: macOS'ta.
+  - `cargo test` ve `cargo clippy -D warnings`: Linux'ta; testler `main`'de ve sürümlerde macOS'ta da.
   - `xcodebuild test`: yalnız macOS'ta, birkaç XCUITest smoke testi.
 
 ## 9. Uygulamada plandan sapmalar

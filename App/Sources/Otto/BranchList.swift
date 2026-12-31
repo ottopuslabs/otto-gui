@@ -37,6 +37,15 @@ struct BranchList: View {
             }
             .listStyle(.sidebar)
         }
+        // Here, not on the row: the dialog would close with it when it scrolls away or its folder closes.
+        .confirmationDialog(dropTitle, isPresented: Binding(get: { drop != nil }, set: { if !$0 { drop = nil } })) {
+            if let (source, target) = drop {
+                Button("Merge") { model.join(.merge, source, target) }
+                Button("Rebase") { model.join(.rebase, source, target) }
+            }
+        } message: {
+            Text(dropMessage)
+        }
         .onChange(of: model.path, initial: true) { _, path in
             (filter, closed) = ("", ClosedFolders.load(path))
         }
@@ -87,7 +96,9 @@ struct BranchList: View {
                     .draggable(tag.name)
                     .contextMenu {
                         Button("New Branch from \(tag.name)…") { newBranch(tag.name) }
-                        Button("Merge \(tag.name) into \(model.branch)") { model.perform { try $0.merge(branch: tag.name) } }
+                        Button("Merge \(tag.name) into \(model.branch)") { model.join(.merge, tag.name, model.branch) }
+                        Divider()
+                        Button("Draft Release Notes…") { model.writeNotes(for: tag) }
                     }
             }
             if searching, tree.worktrees.isEmpty, tree.pinned.isEmpty, tree.local.isEmpty, tree.remote.isEmpty, tree.tags.isEmpty, stashes.isEmpty {
@@ -150,18 +161,10 @@ struct BranchList: View {
         .draggable(b.name)
         .dropDestination(for: String.self) { names, _ in
             guard !b.remote, let source = names.first, source != b.name else { return false }
-            drop = (source, b.name)
+            if !model.asksElsewhere(b.name) { drop = (source, b.name) } // else it says where the branch is
             return true
         } isTargeted: { inside in
             if !b.remote { dropTarget = inside ? b.name : (dropTarget == b.name ? nil : dropTarget) }
-        }
-        .confirmationDialog(dropTitle, isPresented: Binding(get: { drop?.target == b.name }, set: { if !$0 { drop = nil } })) {
-            if let (source, target) = drop {
-                Button("Merge \(source) into \(target)") { run(target) { try $0.merge(branch: source) } }
-                Button("Rebase \(target) onto \(source)") { run(target) { try $0.rebase(onto: source) } }
-            }
-        } message: {
-            Text(dropMessage)
         }
         .contextMenu {
             if let holder {
@@ -173,8 +176,8 @@ struct BranchList: View {
             Button(model.pins.contains(Pins.key(b)) ? "Unpin" : "Pin") { withAnimation { model.togglePin(Pins.key(b)) } }
             if !b.isHead {
                 Divider()
-                Button("Merge \(b.name) into \(model.branch)") { model.perform { try $0.merge(branch: b.name) } }
-                Button("Rebase \(model.branch) onto \(b.name)") { model.perform { try $0.rebase(onto: b.name) } }
+                Button("Merge \(b.name) into \(model.branch)") { model.join(.merge, b.name, model.branch) }
+                Button("Rebase \(model.branch) onto \(b.name)") { model.join(.rebase, b.name, model.branch) }
             }
             if !b.remote {
                 Divider()
@@ -219,24 +222,17 @@ struct BranchList: View {
     private var dropTitle: String { drop.map { "\($0.source) → \($0.target)" } ?? "" }
 
     private var dropMessage: String {
-        guard let drop, drop.target != model.branch else { return String(localized: "Both steps can be undone with ⌥⌘Z.") }
-        return model.rows.isEmpty
-            ? String(localized: "Otto switches to \(drop.target) first. Each step can be undone with ⌥⌘Z.")
-            : String(localized: "Otto switches to \(drop.target) first. You have uncommitted changes: git refuses to switch if they would be overwritten. Each step can be undone with ⌥⌘Z.")
+        guard let drop else { return "" }
+        return String(localized: "Merge brings \(drop.source) into \(drop.target).")
+            + "\n" + String(localized: "Rebase puts the commits of \(drop.target) on top of \(drop.source).")
+            + "\n\n" + undoMessage(drop.target)
     }
 
-    /// Switches to `target` when it isn't checked out, then runs `work` (merge or rebase) there.
-    private func run(_ target: String, _ work: @escaping @Sendable (RepoHandle) throws -> Void) {
-        let needsSwitch = target != model.branch
-        if needsSwitch, let b = model.branches.first(where: { !$0.remote && $0.name == target }), model.holder(of: b) != nil {
-            drop = nil
-            return model.checkout(b) // says where it is
-        }
-        model.perform { repo in
-            if needsSwitch { try repo.checkout(name: target, remote: false) }
-            try work(repo)
-        }
-        drop = nil
+    private func undoMessage(_ target: String) -> String {
+        guard target != model.branch else { return String(localized: "Both steps can be undone with ⌥⌘Z.") }
+        return model.rows.isEmpty
+            ? String(localized: "Otto switches to \(target) first. Each step can be undone with ⌥⌘Z.")
+            : String(localized: "Otto switches to \(target) first. You have uncommitted changes: git refuses to switch if they would be overwritten. Each step can be undone with ⌥⌘Z.")
     }
 }
 

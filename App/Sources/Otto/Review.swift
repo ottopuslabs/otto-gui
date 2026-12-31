@@ -33,6 +33,8 @@ struct Suggestions {
     var revealed: AnyHashable?
     var act: (ReviewItem, SuggestionAction) -> Void = { _, _ in }
     var reply: (PullRequestThread) -> Void = { _ in }
+    /// Resolves threads and knows whose turn it is.
+    var model: RepoModel?
     /// Starts a thread on a line; nil where there is no pull request to do that on.
     var comment: ((DiffLine) -> Void)?
 }
@@ -104,11 +106,11 @@ extension RepoModel {
 
     private var shownPaths: Set<String> { Set(history == .uncommitted ? rows.map(\.path) : commitFiles.map(\.path)) }
 
-    /// Files that lost tests, then those with suggestions by the most serious one, then the rest.
+    /// Files that lost tests or have one loosened, then those with suggestions by the most serious one, then the rest.
     func inReviewOrder<T>(_ files: [T], path: (T) -> String) -> [T] {
         guard bySeverity, let items = reviews[history]?.items, !items.isEmpty else { return files }
         var ranks: [String: Int] = [:]
-        for item in items { ranks[item.comment.path] = min(ranks[item.comment.path] ?? 4, item.comment.severity.rank) }
+        for item in items { ranks[item.comment.path] = min(ranks[item.comment.path] ?? 4, item.comment.rank) }
         for test in history == .uncommitted ? lostTests : commitLostTests { ranks[test.path] = 0 }
         let ranked = files.map { ($0, ranks[path($0)] ?? 4) }
         return (0...4).flatMap { rank in ranked.filter { $0.1 == rank }.map(\.0) }
@@ -138,9 +140,10 @@ extension RepoModel {
         revealed = items[next].id
     }
 
-    /// Shows what the checked-out branch changed since it left the default one.
+    /// Shows what the checked-out branch changed since it left the one its pull request goes to, or the default one.
     func showBranchChanges() {
         guard let repo else { return }
+        if openPullRequest != nil { return showPullRequest() }
         Task.detached {
             let base = try? repo.defaultBase()
             await MainActor.run {
@@ -167,7 +170,7 @@ struct ReviewMenu: View {
         } label: {
             Label("Review with AI", systemImage: "sparkles").softMenuIcon()
         }
-        .help(model.aiBlocker ?? String(localized: "Have an agent review these changes, or open a pull request"))
+        .help(model.aiBlocker ?? String(localized: "Have an agent review these changes (⇧⌘R), or open a pull request"))
     }
 
     private var title: LocalizedStringKey {
@@ -201,19 +204,19 @@ struct ReviewLanguagePicker: View {
     }
 }
 
-/// Above the files the branch changed.
+/// Above the files the branch changed, or beside them.
 struct BranchHeader: View {
     let model: RepoModel
     let base: String
+    /// Beside the file list, at its height: the words scroll then, the buttons stay in sight.
+    var wide = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Changes on \(model.branch)").font(.headline).textSelection(.enabled)
-                Text("Everything committed since it left the branch below.").font(.callout).foregroundStyle(.secondary)
-            }
-            Picker("Compared with", selection: Binding(get: { base }, set: { model.history = .branch(base: $0) })) {
-                ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
+            if wide {
+                ScrollView { words.frame(maxWidth: .infinity, alignment: .topLeading) }.scrollBounceBehavior(.basedOnSize)
+            } else {
+                words
             }
             HStack {
                 Button("Review with AI") { model.review() }
@@ -225,6 +228,21 @@ struct BranchHeader: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Changes on \(model.branch)").font(.headline).textSelection(.enabled)
+                    .lineLimit(wide ? 2 : nil).truncationMode(.middle).help(model.branch)
+                if !wide { Text("Everything committed since it left the branch below.").font(.callout).foregroundStyle(.secondary) }
+            }
+            NewerCommitsNote(model: model) // first, or it is out of sight where the words scroll
+            Picker("Compared with", selection: Binding(get: { base }, set: { model.history = .branch(base: $0) })) {
+                ForEach(names, id: \.self) { Text(verbatim: $0).tag($0) }
+            }
+            PullRequestInfo(model: model)
+        }
     }
 
     private var names: [String] {
@@ -271,13 +289,13 @@ struct ReviewBar: View {
                         Button("Keep All") { model.keepAll() }.fixedSize()
                             .disabled(!review.items.contains { $0.state == .open })
                             .help("Keep every suggestion for the pull request")
-                        Button("Open Pull Request…") { model.openingPullRequest = true }.fixedSize().disabled(model.operation != nil)
+                        submit.fixedSize()
                     } else {
                         Menu("More", systemImage: "ellipsis") {
                             Button("Keep All") { model.keepAll() }.disabled(!review.items.contains { $0.state == .open })
-                            Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
+                            submit
                         }
-                        .labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize().help("Keep every suggestion, or open a pull request")
+                        .labelStyle(.iconOnly).menuIndicator(.hidden).fixedSize().help("Keep every suggestion, or post them")
                     }
                 }
                 Button("Review Again", systemImage: "arrow.clockwise") { model.review() }
@@ -286,6 +304,16 @@ struct ReviewBar: View {
                 Button("Close Review", systemImage: "xmark") { model.closeReview() }
                     .labelStyle(.iconOnly).help("Close the review and drop its suggestions")
             }
+        }
+    }
+
+    /// Where the kept suggestions go: to the pull request that is open, else to a new one.
+    @ViewBuilder private var submit: some View {
+        if let pr = model.shownDiscussion?.pullRequest {
+            Button("Post Review…") { model.postingReview = pr }
+                .help("Post the suggestions you kept to pull request #\(String(pr.number)). Nothing is pushed.")
+        } else {
+            Button("Open Pull Request…") { model.openingPullRequest = true }.disabled(model.operation != nil)
         }
     }
 
@@ -335,6 +363,11 @@ struct SuggestionCard: View {
                     .foregroundStyle(Color.ink(on: Color(nsColor: c.severity.tint)))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color(nsColor: c.severity.tint), in: Capsule())
+                if c.loosensTest {
+                    Label("Loosened test", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.orange).fixedSize()
+                        .help("This test is still there, but checks less than before")
+                }
                 Text(verbatim: c.title).fontWeight(.semibold).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -380,6 +413,11 @@ struct SuggestionCard: View {
     }
 }
 
+extension ReviewComment {
+    /// Loosened tests rank with the lost ones: everything looks green after them.
+    var rank: Int { loosensTest ? 0 : severity.rank }
+}
+
 extension Severity {
     var name: String {
         switch self {
@@ -389,7 +427,7 @@ extension Severity {
         }
     }
 
-    /// 0 is for lost tests, 4 for nothing to say.
+    /// 0 is for lost and loosened tests, 4 for nothing to say.
     var rank: Int { switch self { case .high: 1; case .medium: 2; case .low: 3 } }
 
     var tint: NSColor {
