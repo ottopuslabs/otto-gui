@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Which app opens files: the repository's own choice, else the one in Settings, else macOS's
-/// default for the file type.
+/// default for the file type if that shows files and doesn't run them.
 enum Editor {
     static let key = "editor"
 
@@ -26,10 +26,28 @@ enum Editor {
     /// `app` is the repository's choice; empty means the app-wide one.
     static func open(_ file: URL, with app: String) {
         let app = app.isEmpty ? UserDefaults.standard.string(forKey: key) ?? "" : app
-        guard !app.isEmpty else { NSWorkspace.shared.open(file); return }
-        NSWorkspace.shared.open([file], withApplicationAt: URL(fileURLWithPath: app), configuration: .init()) { _, error in
+        // What a link leads to, as macOS would open that.
+        let file = file.resolvingSymlinksInPath()
+        guard let app = app.isEmpty ? automatic(for: file) : URL(fileURLWithPath: app) else { return }
+        NSWorkspace.shared.open([file], withApplicationAt: app, configuration: .init()) { _, error in
             if let error { DispatchQueue.main.async { _ = NSAlert(error: error).runModal() } }
         }
+    }
+
+    /// The app for `file` when none was chosen.
+    private static func automatic(for file: URL) -> URL? {
+        let workspace = NSWorkspace.shared
+        let app = workspace.urlForApplication(toOpen: file)
+        let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType
+        if let app, onlyShows(type, app: Bundle(url: app)?.bundleIdentifier) { return app }
+        return workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit")
+    }
+
+    /// Whether opening a file of this type in this app can't run it: scripts and programs would start.
+    static func onlyShows(_ type: UTType?, app: String?) -> Bool {
+        if let app, known.contains(app) { return true }
+        guard let type else { return false }
+        return [.image, .audiovisualContent, .pdf, .spreadsheet, .presentation, .folder].contains { type.conforms(to: $0) }
     }
 
     @MainActor static func browse() -> String? {

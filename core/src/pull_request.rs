@@ -4,7 +4,7 @@
 use std::{path::Path, sync::Arc};
 
 use crate::{
-    CoreError, RepoHandle,
+    CoreError, RepoHandle, ai,
     branches::delete_on_remote,
     checkpoint::{branch as head_ref, snapshot},
     diff::{FileDiff, LineKind},
@@ -86,12 +86,14 @@ pub enum PullRequestOutcome {
     Stopped { remote: String, branch: String, head: String, created: bool },
 }
 
+/// The repository's own template. It goes to agents and into the pull request, so not from just anywhere.
 pub(crate) fn template(dir: &Path) -> String {
+    let rules = ai::ottoignore(dir);
     let named = |folder: &str| {
         let files = std::fs::read_dir(dir.join(folder)).ok()?;
-        files.flatten().map(|f| f.path()).find(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("pull_request_template.md")))
+        files.flatten().map(|f| f.file_name()).find(|n| n.eq_ignore_ascii_case("pull_request_template.md")).map(|n| Path::new(folder).join(n))
     };
-    [".github", ".", "docs"].into_iter().find_map(named).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
+    [".github", ".", "docs"].into_iter().find_map(named).and_then(|p| ai::repo_text(dir, &p, &rules)).unwrap_or_default()
 }
 
 pub(crate) fn head(dir: &Path) -> Result<String, CoreError> {
@@ -696,6 +698,17 @@ esac
         fs::create_dir_all(w.work.join(".github")).unwrap();
         w.write(".github/PULL_REQUEST_TEMPLATE.md", "## Why\n");
         assert_eq!(template(&w.work), "## Why\n");
+        // A link is followed within the repository only.
+        fs::remove_file(w.work.join(".github/PULL_REQUEST_TEMPLATE.md")).unwrap();
+        w.write("template.md", "## What\n");
+        for (to, text) in [("../template.md", "## What\n"), ("../../elsewhere.md", "")] {
+            fs::write(w.dir.join("elsewhere.md"), "not of this repository").unwrap();
+            let link = w.work.join(".github/pull_request_template.md");
+            std::os::unix::fs::symlink(to, &link).unwrap();
+            assert!(link.exists(), "{to}");
+            assert_eq!(template(&w.work), text, "{to}");
+            fs::remove_file(link).unwrap();
+        }
     }
 
     #[test]
