@@ -22,15 +22,34 @@ pub struct ModelServer {
     pub ollama: bool,
 }
 
+/// The host in an address without its scheme.
+fn host(rest: &str) -> &str {
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or_default();
+    host.strip_prefix('[').map_or_else(|| host.split(':').next().unwrap_or_default(), |v6| v6.split(']').next().unwrap_or_default())
+}
+
+fn is_local(rest: &str) -> bool {
+    matches!(host(rest), "localhost" | "127.0.0.1" | "::1")
+}
+
+/// Another machine in the user's own network, which rarely has a certificate.
+fn is_near(rest: &str) -> bool {
+    let host = host(rest);
+    host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_private() || ip.is_loopback()) || host.ends_with(".local") || !host.contains(['.', ':'])
+}
+
 impl ModelServer {
     /// The address requests start with: people paste it with or without the scheme, the version or the endpoint.
-    fn base(&self) -> Result<String, CoreError> {
+    /// Without a scheme it is http only on this Mac, or without a `key` in the local network: nothing is
+    /// sent readable over a network unless the user typed http.
+    fn base(&self, key: &str) -> Result<String, CoreError> {
         let bad = || CoreError::coded("server_address", &[&self.address], format!("“{}” is not the address of a server. It looks like http://localhost:8080/v1", self.address));
         let typed = self.address.trim();
         if typed.is_empty() || typed.contains(|c: char| c.is_whitespace() || c.is_control()) {
             return Err(bad());
         }
-        let full = if typed.contains("://") { typed.to_string() } else { format!("http://{typed}") };
+        let full = if typed.contains("://") { typed.to_string() } else { format!("{}://{typed}", if is_local(typed) || key.is_empty() && is_near(typed) { "http" } else { "https" }) };
         let mut base = full.trim_end_matches('/');
         base = base.strip_suffix("/chat/completions").unwrap_or(base);
         let (scheme, rest) = base.split_once("://").ok_or_else(bad)?;
@@ -46,15 +65,11 @@ impl ModelServer {
 
     /// On this Mac, where a model may first have to be loaded and then writes slowly.
     pub(crate) fn local(&self) -> bool {
-        self.base().is_ok_and(|base| {
-            let host = base.split_once("://").map_or("", |(_, rest)| rest.split('/').next().unwrap_or_default());
-            let host = host.rsplit('@').next().unwrap_or_default();
-            host.starts_with("[::1]") || matches!(host.split(':').next(), Some("localhost" | "127.0.0.1"))
-        })
+        self.base("").is_ok_and(|base| is_local(base.split_once("://").map_or("", |(_, rest)| rest)))
     }
 
     pub(crate) fn models(&self, key: &str) -> Result<Vec<AgentModel>, CoreError> {
-        let base = self.base()?;
+        let base = self.base(key)?;
         let url = if self.ollama { format!("{base}/api/tags") } else { format!("{base}/models") };
         let list = self.request(&url, key, None, Duration::from_secs(20), &StopSignal::new())?.accepted(self, key)?;
         let (list, id) = if self.ollama { (&list["models"], "name") } else { (&list["data"], "id") };
@@ -75,7 +90,7 @@ impl ModelServer {
         if setup.model.is_empty() {
             return Err(CoreError::coded("no_model", &[&self.name], format!("Choose a model for {} in Settings", self.name)));
         }
-        let base = self.base()?;
+        let base = self.base(&setup.api_key)?;
         let post = |url: &str, body: &Value| self.request(url, &setup.api_key, Some(body), timeout, stop);
         let (text, ended) = if self.ollama {
             let mut body = ollama_request(setup, prompt, schema);
@@ -257,7 +272,28 @@ mod tests {
     }
 
     fn base(address: &str, ollama: bool) -> Option<String> {
-        ModelServer { name: String::new(), address: address.into(), ollama }.base().ok()
+        ModelServer { name: String::new(), address: address.into(), ollama }.base("").ok()
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_is_encrypted_beyond_the_local_network() {
+        let at = |address: &str, key: &str| ModelServer { name: String::new(), address: address.into(), ollama: false }.base(key).unwrap();
+        for (typed, open, with_key) in [
+            ("api.x.test/v1", "https", "https"),
+            ("8.8.8.8:8080", "https", "https"),
+            ("localhost.evil.test", "https", "https"),
+            ("localhost@evil.test", "https", "https"),
+            ("evil.test?@localhost", "https", "https"),
+            ("192.168.1.5:11434", "http", "https"),
+            ("studio.local:1234", "http", "https"),
+            ("studio:1234", "http", "https"),
+            ("localhost:8080", "http", "http"),
+            ("[::1]:8080", "http", "http"),
+            ("http://api.x.test/v1", "http", "http"), // as typed
+        ] {
+            assert!(at(typed, "").starts_with(&format!("{open}://")), "{typed}");
+            assert!(at(typed, "k").starts_with(&format!("{with_key}://")), "{typed} with a key");
+        }
     }
 
     #[test]

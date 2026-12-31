@@ -148,9 +148,9 @@ fn check_schema() -> Value {
 fn repo_rules(dir: &Path, ottoignore: &str) -> String {
     let mut texts: Vec<String> = Vec::new();
     for name in REPO_RULES {
-        let text = std::fs::read_to_string(dir.join(name)).unwrap_or_default().trim().chars().take(MAX_RULES).collect();
+        let text = ai::repo_text(dir, Path::new(name), ottoignore).unwrap_or_default().trim().chars().take(MAX_RULES).collect();
         // One is often a link to the other.
-        if ai::excluded(ottoignore, name).is_none() && !texts.contains(&text) && !text.is_empty() {
+        if !texts.contains(&text) && !text.is_empty() {
             texts.push(text);
         }
     }

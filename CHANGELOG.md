@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.8.1
+
+### Fixed
+
+- Security improvements in AI requests and in Open in Editor. Updating is recommended
+
 ## 0.8.0
 
 ### New

@@ -184,6 +184,31 @@ fn only_confirmed_findings_are_shown_and_the_repositorys_rules_are_sent() {
 }
 
 #[test]
+fn the_rules_come_from_the_repositorys_own_files() {
+    let (tmp, repo) = changed("review-own-rules");
+    let agent = || fake_agent("review-own-rules", &format!("cat > '{}'\necho '{{\"comments\":[]}}'", tmp.with_extension("sent").display()));
+    let elsewhere = tmp.with_extension("elsewhere");
+    fs::write(&elsewhere, "from elsewhere").unwrap();
+    fs::write(tmp.join(".env"), "kept back").unwrap();
+    fs::write(tmp.join("mine.txt"), "kept by me").unwrap();
+    fs::write(tmp.join(".ottoignore"), "mine.txt\n").unwrap();
+    fs::create_dir_all(tmp.join("docs")).unwrap();
+    fs::write(tmp.join("docs/rules.md"), "Never use tabs.").unwrap();
+    for (to, sends) in [(elsewhere.to_str().unwrap(), false), (".env", false), ("mine.txt", false), (".git/config", false), ("docs/rules.md", true)] {
+        std::os::unix::fs::symlink(to, tmp.join("AGENTS.md")).unwrap();
+        assert!(tmp.join("AGENTS.md").exists(), "{to}");
+        repo.review(ReviewTarget::Uncommitted, None, agent(), Default::default()).unwrap();
+        let all = sent(&tmp);
+        assert!(all.contains("fresh"), "{to}: the change itself is sent");
+        assert_eq!(all.contains("<repository-rules>\nNever use tabs."), sends, "{to}");
+        assert_eq!(all.contains("<repository-rules>\n"), sends, "{to}");
+        fs::remove_file(tmp.join("AGENTS.md")).unwrap();
+    }
+    fs::remove_file(elsewhere).unwrap();
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
 fn a_large_change_is_several_requests_and_a_huge_file_is_cut() {
     let tmp = fresh_repo("review-large");
     commit_file(&tmp, "a.txt", "a\n", "init");

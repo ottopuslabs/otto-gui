@@ -323,6 +323,20 @@ pub(crate) fn excluded(ottoignore: &str, path: &str) -> Option<String> {
     excluded_by(DENY, path).or_else(|| excluded_by(ottoignore, path))
 }
 
+/// The text of the repository's own file `path`, or None when agents may not have it. A link counts as
+/// what it leads to: that has to be a file of the repository too, and not one kept from agents.
+pub(crate) fn repo_text(workdir: &Path, path: &Path, ottoignore: &str) -> Option<String> {
+    let root = workdir.canonicalize().ok()?;
+    let file = workdir.join(path).canonicalize().ok()?;
+    let inside = file.strip_prefix(&root).ok()?;
+    let names = [path, inside].map(|p| p.to_string_lossy().replace('\\', "/"));
+    let git_folder = inside.components().any(|c| c.as_os_str().eq_ignore_ascii_case(".git"));
+    if git_folder || !file.is_file() || names.iter().any(|n| excluded(ottoignore, n).is_some()) {
+        return None;
+    }
+    std::fs::read_to_string(file).ok()
+}
+
 /// Sends `prompt` to `agent` and returns its JSON answer, which the agent is asked to shape by `schema`.
 pub(crate) fn ask(agent: &AgentKind, prompt: &str, schema: &Value) -> Result<Value, CoreError> {
     ask_with_timeout(agent, prompt, schema, TIMEOUT, &StopSignal::new())
