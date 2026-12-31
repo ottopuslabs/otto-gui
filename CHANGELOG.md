@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### Changed
+
+- A new version of Otto is announced at the bottom of the sidebar, above your name, instead of by an arrow in the toolbar that looked like Pull. With the sidebar hidden it is in the toolbar, now with its text ([#133](https://github.com/ottopuslabs/otto-gui/issues/133))
+
 ## 0.8.0
 
 ### New
