@@ -230,8 +230,8 @@ final class RepoModel {
     var tidyHint: TidyHint?
     /// The sheet is open in which the uncommitted changes are sorted into commits.
     var splitting = false
-    /// The sheet is open in which the user says what should happen, in plain words.
-    var telling = false
+    /// What the user says should happen, in plain words, while the panel for it is open under the history.
+    var telling: PlainWords? { didSet { if telling !== oldValue { oldValue?.forget() } } }
     /// Release notes to write, in a sheet.
     var writingNotes: NotesRequest?
     /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
@@ -415,7 +415,7 @@ final class RepoModel {
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
-        (pushing, confirmedPush, pullsBeforePush, telling) = (nil, nil, false, false)
+        (pushing, confirmedPush, pullsBeforePush, telling) = (nil, nil, false, nil)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
@@ -1182,7 +1182,6 @@ struct RepoView: View {
         }
         .task(id: [model.path, model.branch]) { if !model.branch.isEmpty { model.loadDiscussion() } } // for PullRequestStrip
         .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
-        .sheet(isPresented: Bindable(model).telling) { PlainWordsSheet(model: model) }
         .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
         .sheet(item: Bindable(model).pushing, onDismiss: model.pushConfirmed) { PushSheet(model: model, request: $0) }
         .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }
@@ -1286,7 +1285,7 @@ struct RepoView: View {
                         Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
                     }
                 }
-                    .overlay(alignment: .bottomTrailing) { AnswerBox(model: model) }
+                    .overlay(alignment: .bottomTrailing) { if model.telling == nil { AnswerBox(model: model) } }
                     // The least the panes fit in: files and diff side by side, below a short history. The window stops there.
                     .frame(minWidth: 570, maxWidth: .infinity, minHeight: 430, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
@@ -1326,10 +1325,14 @@ private struct Workspace: View {
     /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
     @AppStorage("autoHistory") private var autoHistory = true
 
+    /// The history has the place to itself, over the panel for an operation in plain words.
+    private var telling: Bool { model.telling != nil }
+
     private func act(_ action: CommitAction) {
         switch action {
         case let .open(id):
             model.history = .commit(id)
+            if telling { return } // the history stays in sight while it shows what the steps do
             withAnimation(.snappy) { focusDetail = true }
         case let .cherryPick(ids): model.cherryPick(ids)
         case let .tidy(ids): model.tidy(ids)
@@ -1348,30 +1351,41 @@ private struct Workspace: View {
             ScrollView { AddRepository(model: model, welcome: true).frame(maxWidth: .infinity) }
                 .defaultScrollAnchor(.center)
         } else {
-            switch layout {
-            case .stacked: stacked
-            case .columns: columns
+            VStack(spacing: 10) {
+                switch layout {
+                case .stacked: stacked
+                case .columns: columns
+                }
+                if let words = model.telling {
+                    PlainWordsPanel(model: model, words: words).id(ObjectIdentifier(words))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(.snappy(duration: 0.25), value: telling)
         }
     }
 
     /// History above, files and diff below.
     private var stacked: some View {
-        let compact = autoHistory && model.reading
+        let compact = autoHistory && model.reading && !telling
         return GeometryReader { geo in
             let rows = CGFloat((model.results ?? model.log).count + 1) * (model.reasons.isEmpty ? LogView.Coordinator.rowHeight : LogView.Coordinator.tallRowHeight) + 32
                 + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
-                if !focusDetail {
+                if !focusDetail || telling {
                     history(compact: compact)
-                        .frame(height: compact ? min(150, height) : height)
+                        .frame(height: telling ? geo.size.height : compact ? min(150, height) : height)
                         .glassPanel()
-                    // From the height on screen, and no further than it can go: the handle never runs ahead of the panel.
-                    SplitHandle(value: Binding(get: { height }, set: { historyHeight = $0 }), axis: .vertical, range: 120...limit) { model.reading = false }
                 }
-                banner
-                DetailPane(model: model)
+                if !telling {
+                    if !focusDetail {
+                        // From the height on screen, and no further than it can go: the handle never runs ahead of the panel.
+                        SplitHandle(value: Binding(get: { height }, set: { historyHeight = $0 }), axis: .vertical, range: 120...limit) { model.reading = false }
+                    }
+                    banner
+                    DetailPane(model: model)
+                }
             }
         }
         .animation(.snappy(duration: 0.25), value: compact)
@@ -1382,15 +1396,19 @@ private struct Workspace: View {
         GeometryReader { geo in
             let limit = max(260, min(620, geo.size.width - 520)) // room for the diff
             HStack(spacing: 0) {
-                if !focusDetail {
+                if !focusDetail || telling {
                     history(twoLine: true)
-                        .frame(width: max(220, min(historyWidth, geo.size.width - 520)))
+                        .frame(width: telling ? geo.size.width : max(220, min(historyWidth, geo.size.width - 520)))
                         .glassPanel()
+                }
+                if !focusDetail, !telling {
                     SplitHandle(value: Binding(get: { min(historyWidth, limit) }, set: { historyWidth = $0 }), axis: .horizontal, range: 260...limit)
                 }
-                VStack(spacing: 0) {
-                    banner
-                    DetailPane(model: model, wide: true)
+                if !telling {
+                    VStack(spacing: 0) {
+                        banner
+                        DetailPane(model: model, wide: true)
+                    }
                 }
             }
         }
@@ -1408,12 +1426,15 @@ private struct Workspace: View {
     }
 
     private func log(compact: Bool, twoLine: Bool) -> some View {
-        LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
-                compact: compact, twoLine: twoLine, loadMore: model.results == nil ? model.loadMoreLog : {},
-                onFocus: { model.reading = false }, branch: model.branch,
-                detached: !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote },
+        let preview = model.telling?.preview
+        let detached = !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote }
+        return LogView(rows: preview?.rows ?? model.results ?? model.log, uncommitted: preview?.changes.map(Int.init) ?? model.rows.count, selection: model.history,
+                compact: compact, twoLine: twoLine, loadMore: preview == nil && model.results == nil ? model.loadMoreLog : {},
+                onFocus: { model.reading = false }, branch: preview?.branch ?? model.branch,
+                detached: preview.map { $0.branch.isEmpty } ?? detached,
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
-                reasons: model.reasons, act: act) { model.history = $0 }
+                reasons: preview == nil ? model.reasons : [:], coming: Set(preview?.coming ?? []), leaving: Set(preview?.leaving ?? []),
+                act: act) { model.history = $0 }
     }
 
     @ViewBuilder private var banner: some View {

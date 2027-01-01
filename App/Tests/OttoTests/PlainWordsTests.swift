@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import OttoCore
 import Testing
 @testable import Otto
@@ -7,10 +7,11 @@ import Testing
 @MainActor @Suite(.serialized) struct PlainWordsTests {
     private let base = RepoModelTests()
 
-    private func agent(_ folder: RepoModelTests.Folder, steps: [String], leftOut: String = "") -> AgentKind {
+    /// Answers with these steps, and with `message` when it is asked for one.
+    private func agent(_ folder: RepoModelTests.Folder, steps: [String], leftOut: String = "", message: String = "") -> AgentKind {
         let script = folder.url.appending(path: "agent.sh")
         let answer = #"{"summary":"It happens.","left_out":"\#(leftOut)","steps":[\#(steps.joined(separator: ","))]}"#
-        try! "#!/bin/sh\ncat > /dev/null\ncat <<'JSON'\n\(answer)\nJSON\n".write(to: script, atomically: true, encoding: .utf8)
+        try! "#!/bin/sh\nif grep -c 'Write a git commit message' > /dev/null; then\ncat <<'JSON'\n{\"subject\":\"\(message)\",\"body\":\"\"}\nJSON\nelse\ncat <<'JSON'\n\(answer)\nJSON\nfi\n".write(to: script, atomically: true, encoding: .utf8)
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         return .custom(command: script.path)
     }
@@ -42,8 +43,13 @@ import Testing
         #expect(await base.until { words.plan != nil })
         #expect(words.plan?.steps.map(\.action.title) == ["Create branch work and check it out", "Commit all changes"])
         #expect(model.branch == "main" && !words.canRun, "nobody gave the commit a message yet")
-        words.write("add two", in: 1)
+        #expect(await base.until { words.writing == nil })
+        #expect(!words.canRun, "an empty one is none")
+        words.write("add two", in: 1, model)
         #expect(words.canRun)
+        #expect(await base.until { words.preview?.rows.first?.summary == "add two" })
+        #expect(words.preview?.rows.first?.refs == ["work"] && words.preview?.coming.count == 1 && words.preview?.branch == "work" && words.preview?.changes == 0)
+        #expect(model.log.first?.summary != "add two", "only shown")
 
         var finished = false
         words.start(model) { finished = true }
@@ -51,6 +57,44 @@ import Testing
         #expect(words.place(1) == .done && model.undoLabel == "“commit it on a new branch”")
         model.perform { _ = try $0.undo() }
         #expect(await base.until { model.branch == "main" && model.branches.count == 1 && model.rows.map(\.path) == ["two.txt"] })
+    }
+
+    @Test func theAgentWritesTheMessageAndTheBranchCanBeRenamed() async {
+        let folder = RepoModelTests.Folder()
+        let r = folder.repo("a", file: "one.txt")
+        r.write("two.txt")
+        let fake = agent(folder, steps: [step("create_branch", name: "work", mode: "switch"), step("commit", mode: "all")], message: "Add two")
+        let model = await open(r, fake)
+        let words = PlainWords()
+        words.text = "commit it on a new branch"
+        words.ask(model, with: fake)
+        #expect(await base.until { words.canRun })
+        #expect(words.plan?.steps[1].action.message == "Add two")
+        words.rename(0, to: "ma in", model)
+        #expect(!words.canRun && words.name(0) == "ma in")
+        #expect(await base.until { words.nameProblem != nil })
+        words.rename(0, to: "main", model)
+        #expect(await base.until { words.nameProblem?.contains("main") == true && !words.canRun })
+        words.rename(0, to: "better", model)
+        #expect(await base.until { words.canRun && words.preview?.branch == "better" })
+        #expect(words.nameProblem == nil && words.plan?.steps[1].action.message == "Add two")
+        words.forget()
+        #expect(words.plan == nil && words.preview == nil)
+    }
+
+    @Test func aPreviewMarksWhatComesAndGoes() {
+        func row(_ id: String, _ summary: String) -> LogRow {
+            LogRow(id: id, summary: summary, author: "", time: 0, refs: [], isHead: false, col: 0, top: [], bottom: [], fold: nil)
+        }
+        let (c, table) = LogViewTests.table([row("1", ""), row("2", "old")])
+        (c.coming, c.leaving) = (["1"], ["2"])
+        func text(_ row: Int, _ column: String) -> NSAttributedString? {
+            (c.tableView(table, viewFor: table.tableColumn(withIdentifier: .init(column)) ?? NSTableColumn(identifier: .init(column)), row: row) as? NSTableCellView)?.textField?.attributedStringValue
+        }
+        #expect(text(1, "summary")?.string == "No message yet" && text(1, "date")?.string == "to come" && text(1, "sha")?.string == "")
+        #expect(text(2, "summary")?.attribute(.strikethroughStyle, at: 0, effectiveRange: nil) != nil && text(2, "date")?.string == "goes")
+        #expect(!c.tableView(table, shouldSelectRow: 1) && c.tableView(table, shouldSelectRow: 2) && c.tableView(table, shouldSelectRow: 0))
+        #expect((c.tableView(table, rowViewForRow: 1) as? MonoRowView)?.tint == NSColor.Fill.green && (c.tableView(table, rowViewForRow: 0) as? MonoRowView)?.tint == nil)
     }
 
     @Test func otherWordsDropTheSteps() async {

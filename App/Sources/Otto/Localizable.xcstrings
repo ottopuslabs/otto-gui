@@ -2568,12 +2568,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nGit in plain words: what you typed, names of branches, tags and stashes, how many files have changes, and commit messages, no file names or contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you post them to a pull request.": {
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nGit in plain words: what you typed, names of branches, tags and stashes, how many files have changes, and commit messages; when a commit needs a message, its changes too.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you post them to a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nDüz cümleyle git: yazdıkların, branch, tag ve stash adları, kaç dosyada değişiklik olduğu ve commit mesajları; dosya adı ve içeriği yok.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca sen bir pull request’e gönderdiğinde Mac’inden çıkar."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nDüz cümleyle git: yazdıkların, branch, tag ve stash adları, kaç dosyada değişiklik olduğu ve commit mesajları; bir commit’e mesaj gerekiyorsa değişiklikleri de.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca sen bir pull request’e gönderdiğinde Mac’inden çıkar."
           }
         }
       }
@@ -12650,36 +12650,6 @@
         }
       }
     },
-    "No steps": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adım çıkmadı"
-          }
-        }
-      }
-    },
-    "For example:": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Örneğin:"
-          }
-        }
-      }
-    },
-    "You see every step before anything runs. Your words, names of branches, tags and stashes, and commit messages are sent, no file names or contents.": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hiçbir şey yapılmadan önce her adımı görürsün. Yazdıkların, branch, tag ve stash adları ile commit mesajları gönderilir; dosya adı ve içeriği gönderilmez."
-          }
-        }
-      }
-    },
     "Step %lld stopped on conflicts. Close this and resolve them; the steps after it did not run.": {
       "localizations": {
         "tr": {
@@ -12750,52 +12720,166 @@
         }
       }
     },
-    "Run %lld Steps": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Run %lld Step"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Run %lld Steps"
-                }
-              }
-            }
-          }
-        },
-        "tr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Adımı Çalıştır (%lld)"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Adımı Çalıştır"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Show Steps": {
+    "Tell Otto What to Do": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adımları Göster"
+            "value": "Otto’ya ne yapacağını söyle"
+          }
+        }
+      }
+    },
+    "Create branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch oluştur:"
+          }
+        }
+      }
+    },
+    "at %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(%@ üzerinde)"
+          }
+        }
+      }
+    },
+    "and check it out": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ve ona geç"
+          }
+        }
+      }
+    },
+    "New name of %@:": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ için yeni ad:"
+          }
+        }
+      }
+    },
+    "AI is writing a message…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI mesajı yazıyor…"
+          }
+        }
+      }
+    },
+    "You see the result before anything runs. Your words, commit messages and names of branches, tags and stashes are sent, and the changes when a commit needs a message.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey çalışmadan önce sonucu görürsün. Yazdıkların, commit mesajları ve branch, tag ve stash adları gönderilir; bir commit’e mesaj gerekiyorsa değişiklikler de."
+          }
+        }
+      }
+    },
+    "The commit needs a message.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’in mesajı eksik."
+          }
+        }
+      }
+    },
+    "Above is how the history will look. ⌥⌘Z undoes all of it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yukarıda geçmişin nasıl görüneceği var. ⌥⌘Z hepsini geri alır."
+          }
+        }
+      }
+    },
+    "What the pull brings is known once it has run.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull’un ne getireceği, çalışınca belli olur."
+          }
+        }
+      }
+    },
+    "Do It": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yap"
+          }
+        }
+      }
+    },
+    "to come": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yapılacak"
+          }
+        }
+      }
+    },
+    "goes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gidecek"
+          }
+        }
+      }
+    },
+    "core.branch_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” can't be a branch's name."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” branch adı olamaz."
+          }
+        }
+      }
+    },
+    "core.branch_taken": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is a branch %@ already."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ adında bir branch zaten var."
           }
         }
       }

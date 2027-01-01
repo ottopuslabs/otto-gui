@@ -1,8 +1,8 @@
 import OttoCore
 import SwiftUI
 
-/// A git operation the user describes in their own words: what was typed, the steps an agent makes of it,
-/// and how far they got. Nothing runs before the user has seen the steps and agreed.
+/// A git operation the user describes in their own words: what was typed, the steps an agent makes of it, the
+/// history as they will leave it, and how far they got. Nothing runs before the user has seen that and agreed.
 @MainActor @Observable
 final class PlainWords {
     var text = "" {
@@ -13,12 +13,23 @@ final class PlainWords {
     private(set) var problem: String?
     private(set) var asking = false
     private(set) var working = false
+    /// The history as the steps leave it, shown in place of the real one.
+    private(set) var preview: GitPreview?
+    /// The step whose commit message the agent is writing.
+    private(set) var writing: Int?
+    /// Names of new branches as they are typed, by step, until the plan has them; and why it can't.
+    private var names: [Int: String] = [:]
+    private(set) var nameProblem: String?
+    /// Grows when ⌘K is pressed again: the keyboard goes back to the words.
+    var called = 0
     private var stop = StopSignal()
+    private var stopWriting = StopSignal()
+    private var update: Task<Void, Never>?
 
     private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     var canAsk: Bool { !typed.isEmpty && !asking && !working && plan == nil }
     /// There are steps, none has run, and every new commit has a message.
-    var canRun: Bool { plan?.steps.isEmpty == false && plan?.steps.contains(where: \.needsMessage) == false && run == nil && !working }
+    var canRun: Bool { plan?.steps.isEmpty == false && plan?.steps.contains(where: \.needsMessage) == false && names.isEmpty && run == nil && !working }
 
     /// Where step `n` is after the run.
     enum Place { case waiting, done, stopped }
@@ -30,7 +41,10 @@ final class PlainWords {
     /// Ends the agent and drops what it said.
     func forget() {
         stop.stop()
+        stopWriting.stop()
+        update?.cancel()
         (plan, run, problem, asking) = (nil, nil, nil, false)
+        (preview, writing, names, nameProblem) = (nil, nil, [:], nil)
     }
 
     func ask(_ model: RepoModel, with agent: AgentKind? = nil) {
@@ -51,6 +65,8 @@ final class PlainWords {
                 case let .success(plan):
                     ActivityLog.shared.add("plain words: \(plan.steps.count) steps")
                     self.plan = plan
+                    self.look(model)
+                    self.writeMessages(model, with: agent)
                 case let .failure(e):
                     ActivityLog.shared.add("plain words failed: \(e.kind)")
                     self.problem = e.message
@@ -59,15 +75,78 @@ final class PlainWords {
         }
     }
 
-    func write(_ message: String, in step: Int) {
-        guard let action = plan?.steps[step].action else { return }
+    /// The user's message for a commit or stash. Theirs wins over the one being written.
+    func write(_ message: String, in step: Int, _ model: RepoModel) {
+        guard let action = plan?.steps[step].action, action.message != message else { return }
+        if writing == step { stopWriting.stop(); writing = nil }
         plan?.steps[step].action = action.saying(message)
+        look(model, after: .milliseconds(200))
+    }
+
+    /// Has the agent write the messages nobody gave, from the changes that are committed. Where they are only
+    /// known once earlier steps have run, the user writes it.
+    private func writeMessages(_ model: RepoModel, with agent: AgentKind) {
+        guard let repo = model.repo, let plan, let n = plan.steps.firstIndex(where: { $0.needsMessage && ($0.files > 0 || $0.count > 0) }) else { return }
+        let stop = StopSignal()
+        (stopWriting, writing) = (stop, n)
+        Task.detached {
+            let result = Result { try repo.suggestStepMessage(plan: plan, step: UInt32(n), agent: agent.ready(), stop: stop) }
+            await MainActor.run {
+                guard !stop.stopped(), self.writing == n, let action = self.plan?.steps[n].action else { return }
+                self.writing = nil
+                switch result {
+                case let .success(message):
+                    self.plan?.steps[n].action = action.saying(message)
+                    self.look(model)
+                    self.writeMessages(model, with: agent)
+                case let .failure(e): self.problem = e.message
+                }
+            }
+        }
+    }
+
+    func name(_ step: Int) -> String { names[step] ?? plan?.steps[step].action.newBranch ?? "" }
+
+    /// Another name for the branch a step makes, once the user stops typing.
+    func rename(_ step: Int, to name: String, _ model: RepoModel) {
+        guard self.name(step) != name else { return }
+        names[step] = name
+        look(model, after: .milliseconds(250))
+    }
+
+    /// Takes over typed names and works out the history again.
+    private func look(_ model: RepoModel, after delay: Duration = .zero) {
+        update?.cancel()
+        guard let repo = model.repo else { return }
+        let scope = model.logScope
+        update = Task {
+            if delay != .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let plan, run == nil, !working else { return }
+            let names = names
+            let result = await Task.detached { () -> Result<(GitPlan, GitPreview), Error> in
+                Result {
+                    let named = try names.sorted { $0.key < $1.key }.reduce(plan) { try repo.renameInGitPlan(plan: $0, step: UInt32($1.key), name: $1.value) }
+                    return (named, try repo.previewGitPlan(plan: named, scope: scope, limit: RepoModel.logPage))
+                }
+            }.value
+            guard !Task.isCancelled, self.names == names, run == nil, !working else { return }
+            guard self.plan == plan else { look(model); return } // a message came in meanwhile
+            switch result {
+            case let .success((named, preview)):
+                (self.plan, self.preview, self.names, nameProblem) = (named, preview, [:], nil)
+            case let .failure(e):
+                // Without names it is only the picture that is missing: the steps are still right.
+                if names.isEmpty { preview = nil; ActivityLog.shared.add("plain words: no preview, \(e.kind)") } else { nameProblem = e.message }
+            }
+        }
     }
 
     /// Runs the steps. `finished` is called when all of them went through; else the steps show where it stopped.
     func start(_ model: RepoModel, finished: @escaping @MainActor () -> Void) {
         guard let repo = model.repo, let plan, canRun else { return }
+        update?.cancel()
         (working, problem) = (true, nil)
+        let before = model.log
         Task.detached {
             let result = Result { try repo.runGitPlan(plan: plan) }
             let label = repo.undoLabel()
@@ -84,7 +163,16 @@ final class PlainWords {
                     }
                     self.run = run
                     self.problem = run.problem?.message
-                    if done { finished() }
+                    if done {
+                        // The real history takes the preview's place, without the old one in between.
+                        let moves = self.preview.map { !$0.coming.isEmpty || !$0.leaving.isEmpty } == true
+                        Task {
+                            for _ in 0..<30 where moves && model.isOpen(repo) && model.log == before { try? await Task.sleep(for: .milliseconds(50)) }
+                            finished()
+                        }
+                    } else {
+                        self.preview = nil
+                    }
                 case let .failure(e): self.problem = e.message
                 }
                 model.refresh()
@@ -112,10 +200,17 @@ extension GitAction {
         }
     }
 
+    /// The branch it makes, or the new name it gives one.
+    var newBranch: String? {
+        switch self { case let .createBranch(name, _, _): name; case let .renameBranch(_, name): name; default: nil }
+    }
+
+    /// A commit's id is shown short, a name whole.
+    static func short(_ target: String) -> String { target.count == 40 && target.allSatisfy(\.isHexDigit) ? String(target.prefix(7)) : target }
+
     /// What it does, in Otto's words, not the agent's.
     var title: String {
-        /// A commit's id is shown short, a name whole.
-        func short(_ target: String) -> String { target.count == 40 && target.allSatisfy(\.isHexDigit) ? String(target.prefix(7)) : target }
+        let short = Self.short
         switch self {
         case let .checkout(branch, _): return String(localized: "Check out \(branch)")
         case let .createBranch(name, nil, checkout):
@@ -178,132 +273,158 @@ extension StepWarning {
 }
 
 extension RepoModel {
-    /// Opens the sheet for an operation in plain words (⌘K). Asks before whether there is an agent.
+    /// Opens the panel for an operation in plain words (⌘K). Asks before whether there is an agent.
     func tellOtto() {
-        if let why = aiBlocker { alert = why } else { telling = true }
+        if let why = aiBlocker { alert = why } else if let telling { telling.called += 1 } else { telling = PlainWords() }
     }
 
     var canTellOtto: Bool { repo != nil && error == nil && operation == nil && !showingPlaces }
 }
 
-struct PlainWordsSheet: View {
+/// Under the history, which shows how the steps will leave it: what to do, the steps in a line each, and the go-ahead.
+struct PlainWordsPanel: View {
     let model: RepoModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var words = PlainWords()
-    @FocusState private var typing: Bool
+    let words: PlainWords
+    @FocusState private var focus: Field?
+    @State private var height: CGFloat = 0
+
+    private enum Field: Hashable { case words, message(Int), name(Int) }
 
     private static let examples: [LocalizedStringResource] = [
         "Squash the last three commits", "Move the last commit to a new branch", "Undo the last merge but keep the files",
     ]
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "sparkles").foregroundStyle(.secondary)
+                Image(systemName: "sparkles").foregroundStyle(.secondary).frame(width: 18)
                 TextField("What should happen?", text: Bindable(words).text, prompt: Text("Say what should happen, in any language"), axis: .vertical)
                     .textFieldStyle(.plain).font(.title3).lineLimit(1...4)
-                    .focused($typing)
+                    .focused($focus, equals: .words)
                     .disabled(words.working || words.run != nil)
-                    .onSubmit { words.ask(model) }
+                    .onSubmit(go)
                 if words.asking { ProgressView().controlSize(.small) }
             }
-            .padding(.horizontal, 20).padding(.vertical, 16)
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            if words.plan != nil || words.problem != nil || words.text.isEmpty {
+                Divider()
+                ScrollView {
+                    middle.padding(.horizontal, 16).padding(.vertical, 11)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(height, 190)) // as tall as the steps, up to that
+            }
             Divider()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            buttons.padding(.horizontal, 20).padding(.vertical, 12)
+            footer.padding(.horizontal, 16).padding(.vertical, 10)
         }
-        .frame(width: 560, height: 480)
-        .interactiveDismissDisabled(words.working)
-        .onAppear { typing = true }
-        .onDisappear { words.forget() }
+        .frame(maxWidth: 660)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color(nsColor: .ottoPanel), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color(nsColor: .ottoPaper), in: RoundedRectangle(cornerRadius: 14)) // the panel's colour is see-through
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(nsColor: .separatorColor)) }
+        .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tell Otto What to Do")
+        .onAppear { DispatchQueue.main.async { focus = .words } }
+        .onChange(of: words.called) { focus = .words }
+        .onChange(of: words.plan == nil) { _, none in // straight to what is missing
+            if !none, let n = words.plan?.steps.firstIndex(where: \.needsMessage) { focus = .message(n) }
+        }
     }
 
-    @ViewBuilder private var content: some View {
-        if let plan = words.plan {
-            steps(plan)
-        } else if words.asking {
-            Text("\(model.preferredAgent?.name ?? "AI") is working out the steps. Nothing changes yet.").foregroundStyle(.secondary)
-        } else if let problem = words.problem {
-            ContentUnavailableView {
-                Label("No steps", systemImage: "exclamationmark.triangle")
-            } description: {
-                ScrollView { Text(problem).textSelection(.enabled) }
-            } actions: {
-                Button("Try Again") { words.ask(model) }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("For example:").foregroundStyle(.secondary)
+    /// ↩: first the steps, then the go-ahead.
+    private func go() {
+        if words.plan == nil { words.ask(model) } else { words.start(model, finished: close) }
+    }
+
+    private func close() { model.telling = nil }
+
+    @ViewBuilder private var middle: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let plan = words.plan {
+                ForEach(Array(plan.steps.enumerated()), id: \.offset) { n, step in row(n, step) }
+                if !plan.leftOut.isEmpty { note(plan.leftOut, "info.circle") }
+                if let run = words.run, run.conflicts {
+                    note(String(localized: "Step \(Int(run.done) + 1) stopped on conflicts. Close this and resolve them; the steps after it did not run."))
+                } else if let problem = words.problem {
+                    note(words.run.map { String(localized: "Step \(Int($0.done) + 1) failed, and the steps after it did not run.") + "\n" + problem } ?? problem)
+                }
+            } else if let problem = words.problem {
+                note(problem)
+            } else {
                 ForEach(Self.examples, id: \.key) { example in
                     Button { words.text = String(localized: example); words.ask(model) } label: { Text(example) }.buttonStyle(.link)
                 }
-                Spacer()
-                Text("You see every step before anything runs. Your words, names of branches, tags and stashes, and commit messages are sent, no file names or contents.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 26)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
-    private func steps(_ plan: GitPlan) -> some View {
-        Form {
-            Section {
-                if !plan.summary.isEmpty { Text(verbatim: plan.summary).textSelection(.enabled) }
-                if !plan.leftOut.isEmpty {
-                    Label { Text(verbatim: plan.leftOut).textSelection(.enabled) } icon: { Image(systemName: "info.circle") }
-                }
-                if let run = words.run, run.conflicts {
-                    warning(String(localized: "Step \(Int(run.done) + 1) stopped on conflicts. Close this and resolve them; the steps after it did not run."))
-                } else if let problem = words.problem {
-                    warning(words.run.map { String(localized: "Step \(Int($0.done) + 1) failed, and the steps after it did not run.") + "\n" + problem } ?? problem)
-                }
-            }
-            ForEach(Array(plan.steps.enumerated()), id: \.offset) { n, step in
-                Section { row(n, step) }
-            }
+    private func note(_ text: String, _ icon: String = "exclamationmark.triangle") -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 18)
+            Text(verbatim: text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
-        .formStyle(.grouped)
-    }
-
-    private func warning(_ text: String) -> some View {
-        Label { Text(verbatim: text).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle") }
     }
 
     private func row(_ n: Int, _ step: GitStep) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 mark(n)
-                Text(verbatim: step.action.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                if step.files > 0 { Text("\(Int(step.files)) files").foregroundStyle(.secondary).fixedSize() }
+                switch step.action {
+                case let .createBranch(_, start, checkout):
+                    Text("Create branch").fixedSize()
+                    name(n, step)
+                    if let start { Text("at \(GitAction.short(start))").foregroundStyle(.secondary).lineLimit(1) }
+                    if checkout { Text("and check it out").foregroundStyle(.secondary).fixedSize() }
+                case let .renameBranch(old, _):
+                    Text("New name of \(old):").lineLimit(1).truncationMode(.middle)
+                    name(n, step)
+                default:
+                    Text(verbatim: step.action.title).lineLimit(2).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                }
+                if let message = step.action.message {
+                    TextField("Message", text: Binding(get: { message }, set: { words.write($0, in: n, model) }), prompt: Text(prompt(n, step)), axis: .vertical)
+                        .labelsHidden().textFieldStyle(.roundedBorder).lineLimit(1...5).frame(minWidth: 160)
+                        .focused($focus, equals: .message(n))
+                        .disabled(locked)
+                        .onSubmit(go)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                if step.files > 0 { Text("\(Int(step.files)) files").foregroundStyle(.secondary).fixedSize().help(files(step)) }
             }
             Group {
-                if let effect = step.action.effect { Text(verbatim: effect).foregroundStyle(.secondary) }
-                if let id = step.action.stash, let stash = model.stashes.first(where: { $0.id == id }) {
-                    Text(verbatim: stash.message).foregroundStyle(.secondary).lineLimit(1)
-                }
-                ForEach(step.commits, id: \.id) { commit in
-                    HStack(spacing: 8) {
-                        Text(verbatim: String(commit.id.prefix(7))).font(.callout.monospaced()).foregroundStyle(.secondary)
-                        Text(verbatim: commit.summary).lineLimit(1).help(commit.summary)
-                    }
-                }
-                if Int(step.count) > step.commits.count { Text("and \(Int(step.count) - step.commits.count) more").foregroundStyle(.secondary) }
-                if let message = step.action.message {
-                    TextField("Message", text: Binding(get: { message }, set: { words.write($0, in: n) }), prompt: Text(prompt(step)), axis: .vertical)
-                        .labelsHidden().textFieldStyle(.roundedBorder).lineLimit(1...6)
-                        .disabled(words.working || words.run != nil)
-                }
-                ForEach(step.warnings, id: \.self) { warning($0.text) }
+                if let effect = step.action.effect { Text(verbatim: effect) }
+                if let id = step.action.stash, let stash = model.stashes.first(where: { $0.id == id }) { Text(verbatim: stash.message).lineLimit(1) }
             }
-            .padding(.leading, 26)
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
+            ForEach(step.warnings, id: \.self) { note($0.text) }
         }
     }
 
-    private func prompt(_ step: GitStep) -> String {
-        switch step.action {
+    private var locked: Bool { words.working || words.run != nil }
+
+    private func name(_ n: Int, _ step: GitStep) -> some View {
+        TextField("Branch name", text: Binding(get: { words.name(n) }, set: { words.rename(n, to: $0, model) }))
+            .labelsHidden().textFieldStyle(.roundedBorder).frame(minWidth: 120, maxWidth: 240)
+            .focused($focus, equals: .name(n))
+            .disabled(locked)
+            .onSubmit(go)
+    }
+
+    /// Which ones they are, for the pointer: the agent isn't told, but the user can see.
+    private func files(_ step: GitStep) -> String {
+        let stagedOnly = switch step.action { case .commit(_, false), .amend(_, false): true; default: false }
+        let paths = Set(model.rows.filter { $0.staged || !stagedOnly }.map(\.path)).sorted()
+        return (paths.prefix(20) + (paths.count > 20 ? ["…"] : [])).joined(separator: "\n")
+    }
+
+    private func prompt(_ n: Int, _ step: GitStep) -> String {
+        if words.writing == n { return String(localized: "AI is writing a message…") }
+        return switch step.action {
         case .amend: String(localized: "Keeps its message")
         case .stash: String(localized: "Message (optional)")
         default: String(localized: "Write a message for this commit")
@@ -322,34 +443,49 @@ struct PlainWordsSheet: View {
         .frame(width: 18)
     }
 
-    private var buttons: some View {
-        HStack {
-            if words.working { ProgressView().controlSize(.small) }
-            if let run = words.run, run.done > 0 || run.conflicts {
+    /// What is going on, or why it can't go on.
+    private var hint: String {
+        guard let plan = words.plan else {
+            if words.asking { return String(localized: "\(model.preferredAgent?.name ?? "AI") is working out the steps. Nothing changes yet.") }
+            return String(localized: "You see the result before anything runs. Your words, commit messages and names of branches, tags and stashes are sent, and the changes when a commit needs a message.")
+        }
+        if words.run != nil || plan.steps.isEmpty { return "" }
+        if let problem = words.nameProblem { return problem }
+        if words.writing != nil { return String(localized: "AI is writing a message…") }
+        if plan.steps.contains(where: \.needsMessage) { return String(localized: "The commit needs a message.") }
+        if let preview = words.preview, !preview.coming.isEmpty || !preview.leaving.isEmpty {
+            return String(localized: "Above is how the history will look. ⌥⌘Z undoes all of it.")
+        }
+        if plan.steps.contains(where: { $0.action == .pull }) { return String(localized: "What the pull brings is known once it has run.") }
+        return String(localized: "⌥⌘Z undoes all of it.")
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            if words.working || words.writing != nil { ProgressView().controlSize(.small) }
+            if let run = words.run, run.done > 0 || run.conflicts, Int(run.done) < words.plan?.steps.count ?? 0 {
                 Button("Undo What Was Done") {
                     model.perform { _ = try $0.undo() }
-                    dismiss()
+                    close()
                 }
-            } else if words.canRun {
-                Text("⌥⌘Z undoes all of it.").foregroundStyle(.secondary)
             }
-            Spacer()
+            Text(verbatim: hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
             if words.run != nil {
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.ottoProminent)
+                Button("Close", action: close).keyboardShortcut(.cancelAction)
             } else {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(words.working)
-                if let plan = words.plan, !plan.steps.isEmpty {
-                    Button("Run \(plan.steps.count) Steps") { words.start(model) { dismiss() } }
-                        .buttonStyle(.ottoProminent)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(!words.canRun)
-                        .help("⌘↩")
-                } else {
-                    Button("Show Steps") { words.ask(model) }
-                        .buttonStyle(.ottoProminent)
-                        .disabled(!words.canAsk)
+                Button("Cancel", action: close).keyboardShortcut(.cancelAction).disabled(words.working).fixedSize()
+                if words.plan == nil {
+                    Button(action: go) { label("Show") }.buttonStyle(.ottoProminent).keyboardShortcut(.defaultAction).disabled(!words.canAsk)
+                } else if words.plan?.steps.isEmpty == false {
+                    Button(action: go) { label("Do It") }.buttonStyle(.ottoProminent).keyboardShortcut(.defaultAction).disabled(!words.canRun)
                 }
             }
         }
+        .frame(minHeight: 22)
+    }
+
+    private func label(_ title: LocalizedStringKey) -> some View {
+        HStack(spacing: 5) { Text(title); Image(systemName: "return").imageScale(.small).accessibilityHidden(true) }.fixedSize()
     }
 }
