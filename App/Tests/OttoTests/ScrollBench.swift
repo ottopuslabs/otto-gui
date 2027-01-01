@@ -89,17 +89,28 @@ struct ScrollBench {
         for (i, text) in code.prefix(20_000).enumerated() {
             if i % 6 == 0 {
                 old += 1
-                lines.append(DiffLine(kind: .removed, oldLine: old, newLine: nil, text: text, spans: [], noEol: false))
+                lines.append(DiffLine(kind: .removed, oldLine: old, newLine: nil, text: text, noEol: false, crlf: false, spans: []))
                 new += 1
-                lines.append(DiffLine(kind: .added, oldLine: nil, newLine: new, text: text + " /* changed */", spans: [Span(start: UInt32(text.utf8.count), len: 14)], noEol: false))
+                lines.append(DiffLine(kind: .added, oldLine: nil, newLine: new, text: text + " /* changed */", noEol: false, crlf: false, spans: [Span(start: UInt32(text.utf8.count), len: 14)]))
             } else {
                 (old, new) = (old + 1, new + 1)
                 // Every tenth line longer than the pane, for wrapping.
-                lines.append(DiffLine(kind: .context, oldLine: old, newLine: new, text: i % 10 == 1 ? String(repeating: text + " ", count: 6) : text, spans: [], noEol: false))
+                lines.append(DiffLine(kind: .context, oldLine: old, newLine: new, text: i % 10 == 1 ? String(repeating: text + " ", count: 6) : text, noEol: false, crlf: false, spans: []))
             }
         }
-        let hunks = stride(from: 0, to: lines.count, by: 200).map { Hunk(header: "@@ -1,1 +1,1 @@", lines: Array(lines[$0..<min($0 + 200, lines.count)])) }
-        return FileDiff(hunks: hunks, binary: false, truncated: false)
+        let hunks = stride(from: 0, to: lines.count, by: 210).map { start in
+            let part = Array(lines[start..<min(start + 210, lines.count)])
+            var split: [SplitRow] = []
+            for (i, line) in part.enumerated() {
+                switch line.kind {
+                case .removed: split.append(SplitRow(left: UInt32(i), right: i + 1 < part.count ? UInt32(i + 1) : nil)) // the added one follows
+                case .added: if i == 0 { split.append(SplitRow(left: nil, right: 0)) }
+                case .context: split.append(SplitRow(left: UInt32(i), right: UInt32(i)))
+                }
+            }
+            return Hunk(header: "@@ -1,1 +1,1 @@", lines: part, split: split)
+        }
+        return FileDiff(binary: false, truncated: false, hunks: hunks)
     }
 
     @Test func diff() async throws {
