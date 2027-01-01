@@ -15,6 +15,17 @@ struct HookFailure: Identifiable {
     /// Ends the agent.
     var stop = StopSignal()
 
+    /// `text` with what stands between backticks set as code. No other Markdown: a link in there would be the agent's.
+    static func withCode(_ text: String) -> AttributedString {
+        let parts = text.components(separatedBy: "`")
+        guard parts.count % 2 == 1 else { return AttributedString(text) } // one without its pair
+        return parts.enumerated().reduce(into: AttributedString()) { all, part in
+            var piece = AttributedString(part.element)
+            if part.offset % 2 == 1 { piece.inlinePresentationIntent = .code }
+            all += piece
+        }
+    }
+
     /// For the user's own agent, which can change the files. In English, as the output is.
     var prompt: String {
         var parts = ["The \(hook) hook of this repository stopped my commit. Fix what it found, without skipping the hook or turning a check off."]
@@ -131,12 +142,12 @@ struct HookSheet: View {
 
     private func content(_ explanation: HookExplanation) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: explanation.text).textSelection(.enabled)
+            Text(HookFailure.withCode(explanation.text)).textSelection(.enabled)
             ForEach(Array(explanation.steps.enumerated()), id: \.offset) { n, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: "\(n + 1).").monospacedDigit().foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: step.text).textSelection(.enabled)
+                        Text(HookFailure.withCode(step.text)).textSelection(.enabled)
                         if let path = step.path, let place = step.place {
                             Button { model.openInEditor(path) } label: {
                                 Label { Text(verbatim: place).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: "doc.text") }
@@ -168,7 +179,7 @@ struct HookSheet: View {
         }
         .defaultScrollAnchor(.topLeading)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: min(220, CGFloat(failure.output.components(separatedBy: "\n").count) * 17 + 24))
+        .frame(height: min(220, CGFloat(failure.output.components(separatedBy: "\n").count) * 16 + 20))
         .background(Color(nsColor: .ottoPaper), in: RoundedRectangle(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)) }
         .accessibilityLabel("Output of the hook")

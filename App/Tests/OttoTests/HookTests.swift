@@ -69,6 +69,14 @@ import Testing
         #expect(model.hookFailure?.problem == nil)
     }
 
+    @Test func onlyBackticksAreMarkup() {
+        let text = HookFailure.withCode("Delete `log()` in [a](https://example.com)")
+        #expect(String(text.characters) == "Delete log() in [a](https://example.com)")
+        #expect(text.runs.filter { $0.inlinePresentationIntent == .code }.map { String(text[$0.range].characters) } == ["log()"])
+        #expect(text.runs.allSatisfy { $0.link == nil })
+        #expect(String(HookFailure.withCode("a ` b").characters) == "a ` b")
+    }
+
     @Test func thePromptForAnAgentHasTheOutputAndTheSteps() {
         var failure = HookFailure(hook: "pre-commit", output: "a.ts\n  2:3 error")
         #expect(failure.prompt.contains("The pre-commit hook") && failure.prompt.hasSuffix("    a.ts\n      2:3 error"))

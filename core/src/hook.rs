@@ -240,7 +240,7 @@ impl RepoHandle {
             }
         }
 
-        let mut request = format!("{EXPLAIN}- Write text and the steps' texts in {language}, whatever language the output is in.\n\nHook: {hook}\n\nOutput:\n<output>\n{}\n</output>\n", shortened(said.join("\n").trim()));
+        let mut request = format!("{EXPLAIN}- Write text and the steps' texts in {language}, whatever language the output is in. Address the developer in the familiar form if it has one (in Turkish \"sen\": \"sil\", not \"silin\"). Put code in single backticks, and use no other Markdown.\n\nHook: {hook}\n\nOutput:\n<output>\n{}\n</output>\n", shortened(said.join("\n").trim()));
         if hook.ends_with("commit-msg") {
             // Git keeps the message of the commit that failed.
             let message = std::fs::read_to_string(self.git_dir_path().join("COMMIT_EDITMSG")).unwrap_or_default();
