@@ -194,13 +194,13 @@ fn cut(text: &str, most: usize) -> String {
 }
 
 /// The id of the commit `rev` names, if there is one.
-fn commit_id(dir: &Path, rev: &str) -> Option<String> {
+pub(crate) fn commit_id(dir: &Path, rev: &str) -> Option<String> {
     let id = git(dir, &["rev-parse", "-q", "--verify", "--end-of-options", &format!("{rev}^{{commit}}")], &[]).ok()?;
     Some(id.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 /// The full name of the branch, remote branch or tag `name`, looked for in this order.
-fn full_name(dir: &Path, name: &str) -> Option<String> {
+pub(crate) fn full_name(dir: &Path, name: &str) -> Option<String> {
     ["refs/heads/", "refs/remotes/", "refs/tags/"].map(|p| format!("{p}{name}")).into_iter().find(|r| git(dir, &["show-ref", "--verify", "-q", r], &[]).is_ok())
 }
 

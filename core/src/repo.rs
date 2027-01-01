@@ -104,7 +104,7 @@ pub struct RepoHandle {
     /// last: a search can look through another branch than the history shows.
     history: Mutex<Vec<History>>,
     /// What `set_folds` asked for: fold every merged branch, and the ones toggled from that.
-    folds: Mutex<(bool, HashSet<ObjectId>)>,
+    pub(crate) folds: Mutex<(bool, HashSet<ObjectId>)>,
     /// Bumped by every search and by `cancel_search`; a running search that sees a newer value stops.
     pub(crate) search_generation: AtomicU64,
     /// What `branch_places` last read (see presence.rs).
@@ -352,7 +352,7 @@ fn hidden(full_name: &str) -> bool {
 
 /// The commits other worktrees are on without a branch: no ref leads to them, yet somebody, often an
 /// agent, works there. Read from the files, as opening each worktree takes far longer.
-fn detached_heads(r: &gix::Repository) -> Vec<ObjectId> {
+pub(crate) fn detached_heads(r: &gix::Repository) -> Vec<ObjectId> {
     let common = r.common_dir();
     let linked = std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|d| d.path());
     let mut heads: Vec<ObjectId> = std::iter::once(common.to_path_buf())
@@ -381,7 +381,7 @@ pub(crate) fn ref_commits(r: &gix::Repository) -> Result<Vec<(String, String, Ob
     Ok(commits)
 }
 
-fn names_of(commits: Vec<(String, String, ObjectId)>) -> HashMap<ObjectId, Vec<String>> {
+pub(crate) fn names_of(commits: Vec<(String, String, ObjectId)>) -> HashMap<ObjectId, Vec<String>> {
     let mut names: HashMap<ObjectId, Vec<String>> = HashMap::new();
     for (_, short, id) in commits {
         names.entry(id).or_default().push(short);
@@ -389,7 +389,7 @@ fn names_of(commits: Vec<(String, String, ObjectId)>) -> HashMap<ObjectId, Vec<S
     names
 }
 
-fn tips_of(r: &gix::Repository, commits: &[(String, String, ObjectId)], head: Option<ObjectId>, scope: &LogScope) -> Vec<ObjectId> {
+pub(crate) fn tips_of(r: &gix::Repository, commits: &[(String, String, ObjectId)], head: Option<ObjectId>, scope: &LogScope) -> Vec<ObjectId> {
     if let LogScope::Ref { name } = scope {
         let named = commits.iter().find(|(full, ..)| full == name).map(|(.., id)| *id);
         let detached = || ObjectId::from_hex(name.as_bytes()).ok().filter(|id| detached_heads(r).contains(id));

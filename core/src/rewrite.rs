@@ -61,8 +61,20 @@ pub struct PickOptions {
     pub note_source: bool,
 }
 
+/// `ids` by date, and by descent where that is the same: a rebase makes many commits in one second.
+pub(crate) fn oldest_first(dir: &Path, ids: &[String]) -> Result<Vec<String>, CoreError> {
+    let args: Vec<&str> = ["log", "--no-show-signature", "--no-walk=sorted", "--reverse", "--format=%ct %H"].into_iter().chain(ids.iter().map(String::as_str)).collect();
+    let dated = git(dir, &args, &[])?;
+    let mut sorted: Vec<(&str, &str)> = Vec::new();
+    for (time, id) in dated.lines().filter_map(|l| l.split_once(' ')) {
+        let younger = |(t, other): &(&str, &str)| *t == time && git(dir, &["merge-base", "--is-ancestor", id, other], &[]).is_ok();
+        sorted.insert(sorted.iter().position(younger).unwrap_or(sorted.len()), (time, id));
+    }
+    Ok(sorted.into_iter().map(|(_, id)| id.to_string()).collect())
+}
+
 /// The empty tree: the "parent" of a root commit.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// Undo for an operation that changes the index and the working tree: put the index back,
 /// then the files under `paths` as checkpoint `cp` has them (removing ones it doesn't have).
@@ -217,12 +229,9 @@ impl RepoHandle {
         let git_dir = self.git_dir_path();
         let op = if ids.len() == 1 { format!("Cherry-pick {}", short(&ids[0])) } else { format!("Cherry-pick {} Commits", ids.len()) };
         self.mutate(&op, |dir| {
-            let mut args = vec!["rev-list", "--no-walk=sorted", "--reverse"];
-            args.extend(ids.iter().map(String::as_str));
-            let ordered = git(dir, &args, &[])?;
+            let mut picks = oldest_first(dir, &ids)?;
             let before = head(dir)?;
             none_in_progress(&git_dir)?;
-            let mut picks: Vec<String> = ordered.lines().map(String::from).collect();
             let mut pick = vec!["cherry-pick"];
             if options.take_over {
                 let others = foreign(dir, &picks)?;
