@@ -257,4 +257,93 @@ import Testing
         // A conflict's first line a quarter down is so in both, however long it is.
         #expect(C.aligned(750, from: long, to: short) == 700 && C.aligned(700, from: short, to: long) == 750)
     }
+
+    // MARK: What only one side changed
+
+    /// Ours changed the first line, theirs put one in behind the conflict and took one out, and ours indented the last.
+    nonisolated static func changed(_ region: ConflictRegion = region("o1\no2\n", "t1\n")) -> ConflictFile {
+        let texts = ["ONE\nx\n", "new\ny\nz\n  end\n"]
+        return ConflictFile(source: texts.joined(), texts: texts, regions: [region], changes: [
+            SideChange(side: .ours, text: 0, at: 0, before: "1\n", after: "ONE\n"),
+            SideChange(side: .theirs, text: 1, at: 0, before: "", after: "new\n"),
+            SideChange(side: .theirs, text: 1, at: 6, before: "gone\n", after: ""),
+            SideChange(side: .ours, text: 1, at: 8, before: "end\n", after: "  end\n"),
+        ])
+    }
+
+    @Test func eachSideIsShownAsItIsAndTheyStayLevel() {
+        let (d, c) = Self.editor(Self.changed())
+        #expect(d.text == "ONE\nx\n\nnew\ny\nz\n  end\n" && d.state.left == 1)
+        #expect(c.ours.code.string == "ONE\nx\no1\no2\ny\ngone\nz\n  end\n")
+        #expect(c.theirs.code.string == "1\nx\nt1\nnew\ny\nz\nend\n")
+        #expect(c.ours.blocks.map(\.minY) == c.theirs.blocks.map(\.minY))
+        #expect(c.ours.blocks.map(\.height) == c.theirs.blocks.map(\.height))
+        let row = DiffMetrics.rowHeight
+        #expect(c.ours.blocks.map(\.height) == [row, CodePane.actionHeight + 2 * row, row, row, row])
+        #expect(c.result.blocks[3].height == 0)
+    }
+
+    @Test func allChangesAreIgnoredAndTakenInOneStepWithoutTheConflict() {
+        let (d, _) = Self.editor(Self.changed())
+        let whole = d.text
+        d.takeAll(false, ignoringSpace: false)
+        #expect(d.text == "1\nx\n\ny\ngone\nz\nend\n" && d.state.open == [true] && d.content(0) == "\n")
+        #expect(d.pending(false, ignoringSpace: false).isEmpty)
+        d.undo.undo()
+        #expect(d.text == whole && d.pending(true, ignoringSpace: false).isEmpty)
+        d.undo.redo()
+        d.takeAll(true, from: .theirs, ignoringSpace: false)
+        #expect(d.text == "1\nx\n\nnew\ny\nz\nend\n")
+        d.takeAll(true, ignoringSpace: false)
+        #expect(d.text == whole && d.state.left == 1)
+        step(d) { d.accept(0, "") } // the conflict and the change behind it then begin at the same place
+        step(d) { d.take(change: 1, false) }
+        step(d) { d.take(change: 1, true) }
+        step(d) { d.accept(0, "t1\n") }
+        #expect(d.text == "ONE\nx\nt1\nnew\ny\nz\n  end\n" && d.content(0) == "t1\n" && d.taken(1) == .yes)
+    }
+
+    @Test func aChangeEditedByHandIsLeftAlone() {
+        let (d, c) = Self.editor(Self.changed())
+        step(d) { c.result.code.insertText("my ", replacementRange: NSRange(location: 0, length: 0)) }
+        #expect(d.taken(0) == .edited && d.state.left == 1)
+        d.takeAll(false, ignoringSpace: false)
+        #expect(d.text == "my ONE\nx\n\ny\ngone\nz\nend\n")
+        step(d) { d.take(change: 0, false) } // its own button still does
+        #expect(d.text == "1\nx\n\ny\ngone\nz\nend\n")
+    }
+
+    @Test func whitespaceCanBeLeftOutOfIt() {
+        let (d, c) = Self.editor(Self.changed(Self.region("if a {\n", "  if a  {\n\n")))
+        #expect(d.marked(ignoringSpace: false) == [0, 1, 2, 3] && d.marked(ignoringSpace: true) == [0, 1, 2])
+        #expect(d.pending(true, ignoringSpace: false).isEmpty)
+        c.update(labels: ("main", "feature"), proposals: nil, showBase: false, ignoreSpace: true)
+        #expect(d.state.left == 1) // looking away decides nothing
+        d.takeAll(true, ignoringSpace: true)
+        #expect(d.state.left == 0 && d.content(0) == "if a {\n")
+        d.takeAll(false, ignoringSpace: true)
+        #expect(d.text == "1\nx\nif a {\ny\ngone\nz\n  end\n") // what isn't shown isn't touched
+    }
+
+    @Test func aSideThatChangedOnlyWhitespaceGivesWay() {
+        func resolved(_ ours: String, _ base: String?, _ theirs: String) -> String? {
+            Whitespace.resolution(ConflictRegion(ours: ours, base: base, theirs: theirs, oursLabel: "", theirsLabel: "", before: "", after: ""))
+        }
+        #expect(resolved("\ta\n", "a\n", "b\n") == "b\n" && resolved("b\n", "a\n", "a \n") == "b\n")
+        #expect(resolved("\ta\n", nil, "b\n") == nil && resolved("c\n", "a\n", "b\n") == nil)
+        #expect(resolved("a\r\n", nil, "a\n") == "a\r\n")
+        #expect(resolved("// a\nb\n", nil, "// a b\n") == nil) // a line break can mean something
+    }
+
+    @Test func onlyChangesInSightHaveButtons() {
+        let lines = (0..<300).map { "line \($0)\n" }
+        var at = 0
+        let changes = lines.map { line in
+            defer { at += (line as NSString).length }
+            return SideChange(side: .theirs, text: 0, at: UInt32(at), before: "old\n", after: line)
+        }
+        let (_, c) = Self.editor(ConflictFile(source: "", texts: [lines.joined(), ""], regions: [Self.region("o\n", "t\n")], changes: changes))
+        func buttons(_ pane: CodePane) -> [NSView] { pane.code.subviews.filter { $0 is NSHostingView<AnyView> && $0.frame.height == DiffMetrics.rowHeight } }
+        #expect((1..<40).contains(buttons(c.theirs).count) && buttons(c.ours).isEmpty && buttons(c.result).isEmpty)
+    }
 }
