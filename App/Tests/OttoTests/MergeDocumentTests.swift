@@ -346,4 +346,17 @@ import Testing
         func buttons(_ pane: CodePane) -> [NSView] { pane.code.subviews.filter { $0 is NSHostingView<AnyView> && $0.frame.height == DiffMetrics.rowHeight } }
         #expect((1..<40).contains(buttons(c.theirs).count) && buttons(c.ours).isEmpty && buttons(c.result).isEmpty)
     }
+
+    /// A window often gets its size after the file was opened.
+    @Test func theFirstConflictIsAQuarterDownAlsoWhenTheWindowGrows() async throws {
+        let lines = (1...200).map { "line \($0)\n" }.joined()
+        let d = MergeDocument(path: "f.ts", file: ConflictFile(source: "", texts: [lines, lines], regions: [Self.region("o\n", "t\n")]))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: MergeEditor(document: d, labels: ("main", "feature"), proposals: nil, showBase: false))
+        #expect(await RepoModelTests().until { (d.view?.enclosingScrollView?.contentView.bounds.minY ?? 0) > 1000 })
+        window.setContentSize(NSSize(width: 900, height: 800))
+        let view = try #require(d.view as? CodeView), clip = try #require(view.enclosingScrollView).contentView
+        #expect(await RepoModelTests().until { clip.bounds.height > 300 && abs(view.pane!.blocks[0].minY - clip.bounds.minY - clip.bounds.height / 4) <= 1 })
+    }
 }

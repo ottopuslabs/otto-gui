@@ -11,6 +11,8 @@ struct ConflictView: View {
     @State private var document: MergeDocument?
     @State private var loadError: String?
     @State private var showBase = false
+    /// How wide the header is: in a narrow window its words give way, so that the file's name stays.
+    @State private var width: CGFloat = 1000
     @AppStorage(Whitespace.key) private var ignoreSpace = false
 
     private var regions: [ConflictRegion] { document?.file.regions ?? [] }
@@ -30,6 +32,7 @@ struct ConflictView: View {
             }
         }
         .background(Color(nsColor: .ottoPaper))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: path) { await load() }
         .onAppear { steps.conflict = { go($0) } }
         .onDisappear { steps.conflict = nil }
@@ -62,7 +65,8 @@ struct ConflictView: View {
             }
             .layoutPriority(1)
             .help(path)
-            Text(left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left"))
+            let count = left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left")
+            Group { if width < 640, left > 0 { Text(verbatim: "\(left) / \(regions.count)").help(count).accessibilityLabel(count) } else { Text(count) } }
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(left == 0 ? Color.green : .secondary)
                 .lineLimit(1)
@@ -141,12 +145,14 @@ struct ConflictView: View {
                 .disabled(!take && there.isEmpty)
                 .help(take ? String(localized: "Changes only one side made that are not in the result: \(missing.count)")
                     : String(localized: "Changes only one side made that are in the result: \(there.count)"))
-                ViewThatFits(in: .horizontal) { // the words give way first in a narrow window
-                    menu.labelStyle(.titleAndIcon).fixedSize()
-                    menu.labelStyle(.iconOnly).fixedSize()
-                }
+                words(menu, from: 880)
             }
         }
+    }
+
+    /// A button with its text, or only its icon when the header is narrower than `least`.
+    @ViewBuilder private func words(_ button: some View, from least: CGFloat) -> some View {
+        if width < least { button.labelStyle(.iconOnly).fixedSize() } else { button.labelStyle(.titleAndIcon).fixedSize() }
     }
 
     private func option(_ title: LocalizedStringKey, _ take: Bool, _ side: Side?) -> some View {
@@ -162,7 +168,7 @@ struct ConflictView: View {
             }
             .fixedSize()
         } else {
-            Menu {
+            words(Menu {
                 ForEach(model.agents, id: \.name) { a in
                     Button("Resolve with \(a.name)") {
                         model.preferredAgentName = a.name
@@ -173,8 +179,7 @@ struct ConflictView: View {
                 Label("Resolve with AI", systemImage: "sparkles")
             } primaryAction: {
                 if let a = model.preferredAgent { model.propose([path], with: a) }
-            }
-            .fixedSize()
+            }, from: 740)
             .help(model.aiBlocker ?? String(localized: "Ask \(model.preferredAgent?.name ?? "AI") for a proposal per conflict; you review before anything is staged"))
             .disabled(model.aiBlocker != nil)
         }

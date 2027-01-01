@@ -31,6 +31,8 @@ struct MergeEditor: NSViewRepresentable {
         private let places: [Int]
         private var syncing = false
         private var shown: Int?
+        /// Where the result was scrolled to for the conflict it opened at, until something else happens.
+        private var landed: CGFloat?
         private var observers: [NSObjectProtocol] = []
 
         private var sides: [CodePane] { [ours, base, theirs].compactMap { $0 }.filter { $0.superview != nil } }
@@ -107,7 +109,7 @@ struct MergeEditor: NSViewRepresentable {
                 let first = shown == nil
                 shown = document.current
                 if first { // not laid out yet
-                    DispatchQueue.main.async { [weak self] in self.map { $0.show($0.document.current, animated: false) } }
+                    DispatchQueue.main.async { [weak self] in self?.land() }
                 } else if !holdsCaret(document.current) {
                     show(document.current, animated: true)
                 }
@@ -179,6 +181,7 @@ struct MergeEditor: NSViewRepresentable {
         func undoManager(for view: NSTextView) -> UndoManager? { document.undo }
 
         func textDidChange(_ notification: Notification) {
+            landed = nil
             result.colorEdited()
             refresh()
             if document.undo.isUndoing || document.undo.isRedoing { // it selects what it brought back, over the band
@@ -198,6 +201,21 @@ struct MergeEditor: NSViewRepresentable {
         }
 
         // MARK: Scrolling
+
+        private func land() {
+            show(document.current, animated: false)
+            scrolled(result)
+            landed = result.scroll.contentView.bounds.minY
+        }
+
+        /// The window may get its size only after the file was opened: what is a quarter down is elsewhere then.
+        func splitViewDidResizeSubviews(_ notification: Notification) {
+            guard notification.object as? NSSplitView === outer, landed != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let landed = self.landed else { return }
+                if self.result.scroll.contentView.bounds.minY == landed { self.land() } else { self.landed = nil }
+            }
+        }
 
         /// Scrolls conflict `i` to the upper third of the result; the sides follow.
         private func show(_ i: Int, animated: Bool) {
@@ -841,7 +859,7 @@ private struct ChangeActions: View {
         .labelStyle(.titleAndIcon)
         .buttonStyle(InlineAction())
         .foregroundStyle(.secondary)
-        .background(Color(nsColor: .ottoPaper).opacity(0.85), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .background(Color(nsColor: .ottoPaper), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         .fixedSize()
     }
 }
