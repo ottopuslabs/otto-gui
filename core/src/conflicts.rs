@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::{
     CoreError, RepoHandle,
+    hook::git_commit,
     ops::{git, git_write},
     write::argv,
 };
@@ -360,8 +361,8 @@ impl RepoHandle {
             };
             let result = match kind {
                 // strip: without an editor git would leave its "# Conflicts:" list in the message.
-                OperationKind::Merge => git_write(dir, &["commit", "--no-edit", "--cleanup=strip"], None),
-                _ => git_write(dir, &[verb(kind), "--continue"], None),
+                OperationKind::Merge => git_commit(dir, &["commit", "--no-edit", "--cleanup=strip"], None),
+                _ => git_commit(dir, &[verb(kind), "--continue"], None),
             };
             conflicts_are_fine(dir, result)?;
             // Finished: undoable back to `before`. Stopped again: abort is the way out.

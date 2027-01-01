@@ -4,6 +4,10 @@ User-visible changes per version. The release workflow uses the matching section
 
 ## 0.9.0
 
+### New
+
+- When a hook such as pre-commit or commit-msg stops a commit, a window says which one it was and shows all it said. Explain with AI tells in a few sentences why, and what to do: in which file and line, or with which command. A click opens the file in your editor, and Copy as Prompt hands the whole thing to your own agent. Files in .ottoignore stay on your Mac here too, with the lines about them ([#45](https://github.com/ottopuslabs/otto-gui/issues/45))
+
 ### Changed
 
 - A new version of Otto is announced at the bottom of the sidebar, above your name, instead of by an arrow in the toolbar that looked like Pull. With the sidebar hidden it is in the toolbar, now with its text ([#133](https://github.com/ottopuslabs/otto-gui/issues/133))

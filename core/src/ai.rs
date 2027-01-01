@@ -586,7 +586,7 @@ pub(crate) fn extract_json(text: &str) -> Option<Value> {
     })
 }
 
-fn tempdir() -> Result<PathBuf, CoreError> {
+pub(crate) fn tempdir() -> Result<PathBuf, CoreError> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!("otto-agent-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
