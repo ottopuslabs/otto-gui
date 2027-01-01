@@ -49,7 +49,7 @@ import Testing
 
     @Test func lanesGoDownUnbroken() {
         let cell = GraphCell()
-        let image = Self.drawn(Self.row(1, col: 1, lanes: [0, 1, 2, 8]), width: 120)
+        let image = Self.drawn(Self.row(1, col: 1, lanes: [0, 1, 2, 8]), width: 140)
         for lane in [0, 2, 8] as [UInt32] {
             let colors = (0..<24).map { image.colorAt(x: Int(cell.x(lane)), y: $0) }
             #expect(colors.allSatisfy { ($0?.alphaComponent ?? 0) > 0.9 }, "lane \(lane)")

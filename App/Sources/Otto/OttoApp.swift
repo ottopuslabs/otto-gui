@@ -519,11 +519,11 @@ final class RepoModel {
         let aiEnabled: Bool, tags: [TagRow]?, checkpoints: [Checkpoint]?, hint: TidyHint?
         let refs: UInt64?, moved: Bool
         /// What was asked for, and `writes` when it was.
-        let scope: LogScope, loaded: UInt32, limit: UInt32, writes: Int
+        let scope: LogScope, history: HistorySelection, loaded: UInt32, limit: UInt32, writes: Int
     }
 
     private func beginReading(_ repo: RepoHandle) -> Task<Reading, Never> {
-        let (scope, shown, reach, writes) = (logScope, shown, reach, writes)
+        let (scope, shown, reach, writes, selection) = (logScope, shown, reach, writes, history)
         // As many rows as are loaded: one page only would throw a reader far down back to the top.
         let loaded = scope == logged ? UInt32(log.count) : 0
         let limit = max(Self.logPage, loaded, reach)
@@ -546,7 +546,8 @@ final class RepoModel {
             async let tidy = moved ? (try? repo.tidyHint()) ?? nil : nil
             return await Reading(name: name, status: status, log: history, operation: state, undoLabel: undo, stashes: stashList,
                                  branches: branchList, worktrees: worktreeList, aiEnabled: ai, tags: tagList, checkpoints: checkpointList,
-                                 hint: tidy, refs: refs, moved: moved, scope: scope, loaded: loaded, limit: limit, writes: writes)
+                                 hint: tidy, refs: refs, moved: moved, scope: scope, history: selection, loaded: loaded,
+                                 limit: limit, writes: writes)
         }
     }
 
@@ -566,9 +567,11 @@ final class RepoModel {
         self.stashes = stashes
         if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
         if moved { offer(read.hint) }
-        // Applied with its removal, deleted, or taken by another tool: back to the changes.
-        if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
-        if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
+        // Applied with its removal, deleted, or taken by another tool: back to the changes. One chosen while
+        // this was read may be newer than what was found; the next read knows it.
+        let known = history == read.history
+        if known, case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
+        if known, case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
         do {
             let (branch, (rows, lostTests), log) = (try branch.get(), try found.get(), try log?.get())
             if branch != self.branch { // another branch has other changes
@@ -581,7 +584,7 @@ final class RepoModel {
             let switched = !self.branch.isEmpty && branch != self.branch
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // A view ends with its branch, and with a checkout, which is about the branch checked out.
-            if let viewed, let tags, switched || !viewed.exists(branches, tags, worktrees) { self.viewed = nil }
+            if let viewed, let tags, switched || scope == logScope && !viewed.exists(branches, tags, worktrees) { self.viewed = nil }
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
             if log != nil, scope != logScope {
