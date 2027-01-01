@@ -78,6 +78,7 @@ struct MergeEditor: NSViewRepresentable {
                 observers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: pane.scroll.contentView, queue: nil) { [weak self, weak pane] _ in
                     MainActor.assumeIsolated { if let self, let pane { self.scrolled(pane) } }
                 })
+                pane.keyPressed = { [weak self] in self?.landed = nil } // Page Down scrolls without either of these
                 for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] {
                     observers.append(NotificationCenter.default.addObserver(forName: name, object: pane.scroll, queue: nil) { [weak self] _ in
                         MainActor.assumeIsolated { self?.landed = nil }
@@ -343,6 +344,7 @@ final class CodePane: NSView, NSLayoutManagerDelegate {
     private var buttons: [Int: (taken: MergeDocument.Taken, host: NSHostingView<AnyView>)] = [:]
     /// Takes the change at an item, or ignores it.
     var take: ((Int, Bool) -> Void)?
+    var keyPressed: (() -> Void)?
 
     private let items: [MergeItem]
     /// Of each item, as is what follows.
@@ -670,6 +672,11 @@ final class CodeView: NSTextView {
         guard let window else { return super.accessibilityHitTest(point) }
         let at = convert(window.convertPoint(fromScreen: point), from: nil)
         return subviews.first { $0 is NSHostingView<AnyView> && $0.frame.contains(at) }?.accessibilityHitTest(point) ?? super.accessibilityHitTest(point)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        pane?.keyPressed?()
+        super.keyDown(with: event)
     }
 
     override func insertNewline(_ sender: Any?) { insertText(eol ?? "\n", replacementRange: selectedRange()) }

@@ -361,5 +361,15 @@ import Testing
         window.setContentSize(NSSize(width: 900, height: 800))
         let view = try #require(d.view as? CodeView), clip = try #require(view.enclosingScrollView).contentView
         #expect(await RepoModelTests().until { clip.bounds.height > 300 && abs(view.pane!.blocks[0].minY - clip.bounds.minY - clip.bounds.height / 4) <= 1 })
+
+        // Once somebody went elsewhere, it stays there.
+        let before = clip.bounds.minY, key = String(UnicodeScalar(NSPageDownFunctionKey)!)
+        window.makeFirstResponder(view)
+        view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.function], timestamp: 0, windowNumber: window.windowNumber,
+                                                         context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 121)))
+        #expect(await RepoModelTests().until { clip.bounds.minY > before + 200 })
+        window.setContentSize(NSSize(width: 900, height: 600))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(clip.bounds.minY > before + 200)
     }
 }
