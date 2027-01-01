@@ -97,6 +97,26 @@ import Testing
         #expect((c.tableView(table, rowViewForRow: 1) as? MonoRowView)?.tint == NSColor.Fill.green && (c.tableView(table, rowViewForRow: 0) as? MonoRowView)?.tint == nil)
     }
 
+    @Test func escInTheHistoryClosesThePanelBeforeItDropsTheSelection() throws {
+        let (c, rows) = LogViewTests.table([LogViewTests.row(1)])
+        let table = FocusTable()
+        table.addTableColumn(NSTableColumn(identifier: .init("summary")))
+        (table.dataSource, table.delegate) = (c, c)
+        (c.table, c.syncing) = (table, true)
+        table.reloadData()
+        table.selectRowIndexes([1], byExtendingSelection: false)
+        let esc = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        var closed = 0
+        table.onEscape = { closed += 1 }
+        table.keyDown(with: esc)
+        #expect(closed == 1 && table.selectedRowIndexes == [1])
+        table.onEscape = nil
+        table.keyDown(with: esc)
+        #expect(closed == 1 && table.selectedRowIndexes.isEmpty)
+        _ = rows
+    }
+
     @Test func otherWordsDropTheSteps() async {
         let folder = RepoModelTests.Folder()
         let r = folder.repo("a", file: "one.txt")

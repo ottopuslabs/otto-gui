@@ -1127,6 +1127,8 @@ final class FocusTable: NSTableView {
     var onFocus: (() -> Void)?
     /// ↑ and ↓ without modifiers, when set.
     var onStep: ((Int) -> Void)?
+    /// Esc, when something else than the selection is to end.
+    var onEscape: (() -> Void)?
 
     /// The text in the lines, selected with the mouse or walked through with a cursor.
     weak var text: DiffTable.Coordinator?
@@ -1200,6 +1202,7 @@ final class FocusTable: NSTableView {
         switch event.specialKey {
         case .downArrow? where plain && onStep != nil: onStep?(1)
         case .upArrow? where plain && onStep != nil: onStep?(-1)
+        case nil where plain && event.keyCode == 53 && onEscape != nil: onEscape?()
         case nil where plain && event.keyCode == 53 && !selectedRowIndexes.isEmpty: deselectAll(nil) // Esc
         default: super.keyDown(with: event)
         }

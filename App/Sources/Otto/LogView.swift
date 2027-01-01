@@ -28,6 +28,7 @@ struct LogView: NSViewRepresentable {
     var twoLine = false
     let loadMore: () -> Void
     var onFocus: () -> Void = {}
+    var onEscape: (() -> Void)?
     /// The branch commits are cherry-picked onto / reset; shown in the menu.
     var branch = ""
     /// No branch is checked out; the working tree's row says so.
@@ -125,6 +126,7 @@ struct LogView: NSViewRepresentable {
         (c.branch, c.detached) = (branch, detached)
         guard let table = c.table else { return }
         (table as? FocusTable)?.onFocus = onFocus
+        (table as? FocusTable)?.onEscape = onEscape
         if c.compact != compact {
             c.compact = compact
             // After the height animation, bring the selected commit back into the smaller view.

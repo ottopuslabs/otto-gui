@@ -1430,7 +1430,8 @@ private struct Workspace: View {
         let detached = !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote }
         return LogView(rows: preview?.rows ?? model.results ?? model.log, uncommitted: preview?.changes.map(Int.init) ?? model.rows.count, selection: model.history,
                 compact: compact, twoLine: twoLine, loadMore: preview == nil && model.results == nil ? model.loadMoreLog : {},
-                onFocus: { model.reading = false }, branch: preview?.branch ?? model.branch,
+                onFocus: { model.reading = false },
+                onEscape: telling ? { if model.telling?.working == false { model.telling = nil } } : nil, branch: preview?.branch ?? model.branch,
                 detached: preview.map { $0.branch.isEmpty } ?? detached,
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
                 reasons: preview == nil ? model.reasons : [:], coming: Set(preview?.coming ?? []), leaving: Set(preview?.leaving ?? []),
