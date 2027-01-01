@@ -2568,12 +2568,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you post them to a pull request.": {
+    "Commit messages: the staged diff and recent commit subjects.\nHooks that stop a commit: what the hook said, the names of the staged files, the staged changes of those it names, and the commit message if the hook checks that.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you post them to a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca sen bir pull request’e gönderdiğinde Mac’inden çıkar."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nCommit’i durduran hook’lar: hook’un çıktısı, stage’lenmiş dosyaların adları, çıktıda adı geçenlerin stage’lenmiş değişiklikleri ve hook commit mesajını denetliyorsa mesaj.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca sen bir pull request’e gönderdiğinde Mac’inden çıkar."
           }
         }
       }
@@ -13081,6 +13081,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seçili satırları kopyala (⌘C)"
+          }
+        }
+      }
+    },
+    "The %@ hook stopped the commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hook’u commit’i durdurdu"
+          }
+        }
+      }
+    },
+    "Nothing was committed. Your changes and your message are still there.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit yapılmadı. Değişikliklerin ve mesajın duruyor."
+          }
+        }
+      }
+    },
+    "%@ is reading the output…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ çıktıyı okuyor…"
+          }
+        }
+      }
+    },
+    "Explain with AI": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI ile Açıkla"
+          }
+        }
+      }
+    },
+    "Sends the output and the staged changes of the files it names.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çıktıyı ve adı geçen dosyaların stage’lenmiş değişikliklerini gönderir."
+          }
+        }
+      }
+    },
+    "Copy Output": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çıktıyı Kopyala"
+          }
+        }
+      }
+    },
+    "Copy as Prompt": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt Olarak Kopyala"
+          }
+        }
+      }
+    },
+    "Copy what happened as a task for your own agent": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olanı kendi ajanına verilecek bir görev olarak kopyala"
+          }
+        }
+      }
+    },
+    "Output of the hook": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hook’un çıktısı"
           }
         }
       }

@@ -232,6 +232,8 @@ final class RepoModel {
     var splitting = false
     /// Release notes to write, in a sheet.
     var writingNotes: NotesRequest?
+    /// The hook that stopped the last commit, while its sheet is open.
+    var hookFailure: HookFailure? { didSet { if oldValue?.id != hookFailure?.id { oldValue?.stop.stop() } } }
     /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
     var pushing: PushRequest?
     @ObservationIgnored var confirmedPush: (seen: Outgoing, force: Bool)?
@@ -403,6 +405,7 @@ final class RepoModel {
     private func close() {
         repo?.cancelSearch()
         endQuestion()
+        hookFailure = nil
         rebuild?.discard()
         rebuild = nil
         repo = nil
@@ -602,7 +605,13 @@ final class RepoModel {
                 }
             } catch {
                 ActivityLog.shared.add("not written: \(error.kind)")
-                await MainActor.run { self.alert = error.message }
+                await MainActor.run {
+                    if case let .Hook(hook, output)? = error as? CoreError, self.isOpen(repo) {
+                        self.hookFailure = HookFailure(hook: hook, output: output)
+                    } else {
+                        self.alert = error.message
+                    }
+                }
             }
             await MainActor.run { self.refresh() }
         }
@@ -1183,6 +1192,7 @@ struct RepoView: View {
         .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
         .sheet(item: Bindable(model).pushing, onDismiss: model.pushConfirmed) { PushSheet(model: model, request: $0) }
         .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }
+        .sheet(item: Bindable(model).hookFailure) { HookSheet(model: model, failure: $0) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
             model.afterWorktrees?()
@@ -1596,6 +1606,8 @@ extension Error {
     var message: String {
         switch self as? CoreError {
         case let .Git(msg)?, let .Locked(msg)?: GitMessages.text(msg)
+        // Not through `text`: words such as "timed out" are the hook's own here.
+        case let .Hook(hook, msg)?: String(localized: "The \(hook) hook stopped the commit") + "\n\n" + GitMessages.cleaned(msg)
         case let .Agent(msg)?: msg
         case let .Coded(code, args, msg)?: CoreMessages.text(code: code, args: args, fallback: msg)
         case nil: localizedDescription

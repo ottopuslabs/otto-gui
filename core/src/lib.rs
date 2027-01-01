@@ -16,6 +16,7 @@ mod environments;
 mod forge;
 mod graph;
 mod history;
+mod hook;
 mod oplog;
 mod ops;
 mod order;
@@ -54,6 +55,7 @@ pub use discussion::{Discussion, PullRequestNote, PullRequestThread, ThreadLine,
 pub use environments::{AppEnvironment, EnvironmentSource, EnvironmentPick};
 pub use forge::Forge;
 pub use history::{CommitDetail, FileChange};
+pub use hook::{HookExplanation, HookStep};
 pub use outgoing::Outgoing;
 pub use pool::{PoolAdvice, PoolChoice, PoolItem, PoolItemKind, PoolPlan, PoolReason, PoolReplaced, PoolStep};
 pub use presence::{BranchPlaces, EnvironmentCell, EnvironmentColumn, PlacedBranch, Presence, PresenceReason};
@@ -78,6 +80,9 @@ uniffi::setup_scaffolding!();
 pub enum CoreError {
     #[error("{msg}")]
     Git { msg: String },
+    /// A hook of the repository stopped the commit; `msg` is what it said.
+    #[error("{msg}")]
+    Hook { hook: String, msg: String },
     /// Another process (an agent, a terminal) is writing to the repository; try again shortly.
     #[error("Another process is writing to this repository: {msg}")]
     Locked { msg: String },

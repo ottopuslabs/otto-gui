@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- When a hook such as pre-commit or commit-msg stops a commit, a window says which one it was and shows all it said. Explain with AI tells in a few sentences why, and what to do: in which file and line, or with which command. A click opens the file in your editor, and Copy as Prompt hands the whole thing to your own agent. Files in .ottoignore stay on your Mac here too, with the lines about them ([#45](https://github.com/ottopuslabs/otto-gui/issues/45))
+
 ## 0.8.1
 
 ### Fixed
