@@ -578,6 +578,7 @@ final class RepoModel {
             ActivityLog.shared.add("read: \(rows.count) files, \(self.log.count) commits, \(branches.count) branches, \(worktrees.count) worktrees"
                 + (operation == nil ? "" : ", operation in progress"))
             reselect(in: rows)
+            ActivityLog.shared.showsFirstRepository()
         } catch {
             ActivityLog.shared.add("not read: \(error.kind)")
             self.error = error.message
