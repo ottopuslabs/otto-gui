@@ -6,7 +6,7 @@ mod common;
 use std::{fs, path::PathBuf};
 
 use common::*;
-use otto_core::{OperationKind, RepoHandle, Side};
+use otto_core::{ConflictFile, OperationKind, RepoHandle, Side};
 
 /// main and `feature` both start from `files`; then `feature` runs `theirs` and main `ours`.
 fn diverge(name: &str, files: &[(&str, &str)], theirs: impl Fn(&std::path::Path), ours: impl Fn(&std::path::Path)) -> (PathBuf, std::sync::Arc<RepoHandle>) {
@@ -266,4 +266,43 @@ fn undoing_a_resolved_deletion_stops_at_a_later_commit() {
     assert!(repo.undo().is_err());
     assert!(!tmp.join("f").exists());
     assert_eq!(git_out(&tmp, &["ls-files", "-u"]), "");
+}
+
+/// The file with every conflict decided for `side`, and what the other side changed by itself taken out.
+fn without_the_others_changes(file: &ConflictFile, side: Side) -> String {
+    let mut out = String::new();
+    for (t, text) in file.texts.iter().enumerate() {
+        let text: Vec<u16> = text.encode_utf16().collect();
+        let mut from = 0;
+        for c in file.changes.iter().filter(|c| c.text as usize == t) {
+            let to = c.at as usize + c.after.encode_utf16().count();
+            assert_eq!(String::from_utf16(&text[c.at as usize..to]).unwrap(), c.after);
+            if c.side != side {
+                out += &String::from_utf16(&text[from..c.at as usize]).unwrap();
+                out += &c.before;
+                from = to;
+            }
+        }
+        out += &String::from_utf16(&text[from..]).unwrap();
+        out += file.regions.get(t).map_or("", |r| if side == Side::Ours { &r.ours } else { &r.theirs });
+    }
+    out
+}
+
+#[test]
+fn what_one_side_changed_outside_the_conflicts_can_be_told_and_left_out() {
+    let base = "1\r\n2\r\nshared\r\n4\r\n5\r\n6\r\n7";
+    let (tmp, repo) = diverge(
+        "cf-sides",
+        &[(".gitattributes", "*.txt text eol=crlf\n"), ("f.txt", base)],
+        |d| fs::write(d.join("f.txt"), "1\r\n2\r\nfeature\r\n4\r\n5\r\nnew\r\n6\r\n7").unwrap(),
+        |d| fs::write(d.join("f.txt"), "one\r\n2\r\nmain\r\n4\r\n6\r\n7").unwrap(),
+    );
+    repo.merge("feature".into()).unwrap();
+    let file = repo.conflict_file("f.txt".into()).unwrap();
+    assert_eq!(without_the_others_changes(&file, Side::Ours), "one\r\n2\r\nmain\r\n4\r\n6\r\n7");
+    assert_eq!(without_the_others_changes(&file, Side::Theirs), "1\r\n2\r\nfeature\r\n4\r\n5\r\nnew\r\n6\r\n7");
+    let first = &file.changes[0];
+    assert_eq!((first.side, first.before.as_str(), first.after.as_str()), (Side::Ours, "1\r\n", "one\r\n"));
+    fs::remove_dir_all(&tmp).unwrap();
 }

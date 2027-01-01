@@ -7,6 +7,8 @@ User-visible changes per version. The release workflow uses the matching section
 ### New
 
 - When a hook such as pre-commit or commit-msg stops a commit, a window says which one it was and shows all it said. Explain with AI tells in a few sentences why, and what to do: in which file and line, or with which command. A click opens the file in your editor, and Copy as Prompt hands the whole thing to your own agent. Files in .ottoignore stay on your Mac here too, with the lines about them ([#45](https://github.com/ottopuslabs/otto-gui/issues/45))
+- In a conflicted file, see what each side changed outside the conflicts, in that side's colour, and take or ignore each change with one click. Take Non-Conflicting and Ignore Non-Conflicting do it for all of them at once, from both sides or from one, and never touch a conflict. Each side now shows its own version of the file, and ⌘Z takes every step back ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
+- Ignore Whitespace, in the same page's menu, hides changes that are only spaces, indentation or empty lines. A conflict about nothing else is marked Only whitespace, and Take Non-Conflicting decides it too ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
 
 ### Changed
 

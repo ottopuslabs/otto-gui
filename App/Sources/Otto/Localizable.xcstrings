@@ -1,6 +1,156 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Take Non-Conflicting": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çakışmayanları Al"
+          }
+        }
+      }
+    },
+    "Ignore Non-Conflicting": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çakışmayanları Yok Say"
+          }
+        }
+      }
+    },
+    "Take All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Al"
+          }
+        }
+      }
+    },
+    "Take All from %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şuradan Tümünü Al: %@"
+          }
+        }
+      }
+    },
+    "Ignore All": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Yok Say"
+          }
+        }
+      }
+    },
+    "Ignore All from %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şunun Tümünü Yok Say: %@"
+          }
+        }
+      }
+    },
+    "Changes only one side made that are not in the result: %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca bir tarafın yaptığı ve sonuçta olmayan değişiklikler: %lld"
+          }
+        }
+      }
+    },
+    "Changes only one side made that are in the result: %lld": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca bir tarafın yaptığı ve sonuçta olan değişiklikler: %lld"
+          }
+        }
+      }
+    },
+    "Ignore Whitespace": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boşluk Farklarını Gizle"
+          }
+        }
+      }
+    },
+    "Take": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al"
+          }
+        }
+      }
+    },
+    "Ignore": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yok Say"
+          }
+        }
+      }
+    },
+    "Take this change into the result": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu değişikliği sonuca al"
+          }
+        }
+      }
+    },
+    "Leave this change out of the result": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu değişikliği sonuca alma"
+          }
+        }
+      }
+    },
+    "Only whitespace": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca boşluk farkı"
+          }
+        }
+      }
+    },
+    "Take Non-Conflicting decides this one too": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çakışmayanları Al bunu da çözer"
+          }
+        }
+      }
+    },
     "Your Turn": {
       "localizations": {
         "tr": {

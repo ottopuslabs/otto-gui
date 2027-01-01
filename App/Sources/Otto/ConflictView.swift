@@ -11,6 +11,9 @@ struct ConflictView: View {
     @State private var document: MergeDocument?
     @State private var loadError: String?
     @State private var showBase = false
+    /// How wide the header is: in a narrow window its words give way, so that the file's name stays.
+    @State private var width: CGFloat = 1000
+    @AppStorage(Whitespace.key) private var ignoreSpace = false
 
     private var regions: [ConflictRegion] { document?.file.regions ?? [] }
     private var left: Int { document?.state.left ?? 0 }
@@ -22,13 +25,14 @@ struct ConflictView: View {
             if let loadError {
                 ContentUnavailableView("Can't show conflicts", systemImage: "exclamationmark.triangle", description: Text(loadError))
             } else if let document {
-                MergeEditor(document: document, labels: labels, proposals: proposals, showBase: showBase)
+                MergeEditor(document: document, labels: labels, proposals: proposals, showBase: showBase, ignoreSpace: ignoreSpace)
                     .id(ObjectIdentifier(document))
             } else {
                 Color.clear
             }
         }
         .background(Color(nsColor: .ottoPaper))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: path) { await load() }
         .onAppear { steps.conflict = { go($0) } }
         .onDisappear { steps.conflict = nil }
@@ -61,7 +65,8 @@ struct ConflictView: View {
             }
             .layoutPriority(1)
             .help(path)
-            Text(left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left"))
+            let count = left == 0 ? String(localized: "All conflicts resolved") : String(localized: "\(left) of \(regions.count) conflicts left")
+            Group { if width < 640, left > 0 { Text(verbatim: "\(left) / \(regions.count)").help(count).accessibilityLabel(count) } else { Text(count) } }
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(left == 0 ? Color.green : .secondary)
                 .lineLimit(1)
@@ -78,6 +83,7 @@ struct ConflictView: View {
             }
             .labelStyle(.iconOnly)
             .fixedSize()
+            changesButton(ours: ours, theirs: theirs)
             aiButton
             Menu("Whole File", systemImage: "ellipsis") {
                 Button("Use Entire File from \(ours)") { model.perform { try $0.resolveSide(path: path, side: .ours) } }
@@ -88,6 +94,7 @@ struct ConflictView: View {
                 if regions.contains(where: { $0.base != nil }) {
                     Toggle("Show Base", isOn: $showBase)
                 }
+                Toggle("Ignore Whitespace", isOn: $ignoreSpace)
                 Button("Open in Editor") { model.openInEditor(path) }
                 Button("Reload from Disk") {
                     model.merges[path] = nil
@@ -115,6 +122,44 @@ struct ConflictView: View {
         .frame(height: 34)
     }
 
+    /// What only one side changed: a click takes all of it into the result, or leaves all of it out once it is there.
+    @ViewBuilder private func changesButton(ours: String, theirs: String) -> some View {
+        if let document {
+            let missing = document.pending(true, ignoringSpace: ignoreSpace)
+            let there = document.pending(false, ignoringSpace: ignoreSpace)
+            if !missing.isEmpty || !document.marked(ignoringSpace: ignoreSpace).isEmpty {
+                let take = !missing.isEmpty
+                let menu = Menu {
+                    option("Take All", true, nil)
+                    option("Take All from \(ours)", true, .ours)
+                    option("Take All from \(theirs)", true, .theirs)
+                    Divider()
+                    option("Ignore All", false, nil)
+                    option("Ignore All from \(ours)", false, .ours)
+                    option("Ignore All from \(theirs)", false, .theirs)
+                } label: {
+                    Label(take ? "Take Non-Conflicting" : "Ignore Non-Conflicting", systemImage: take ? "text.badge.plus" : "text.badge.xmark")
+                } primaryAction: {
+                    document.takeAll(take, ignoringSpace: ignoreSpace)
+                }
+                .disabled(!take && there.isEmpty)
+                .help(take ? String(localized: "Changes only one side made that are not in the result: \(missing.count)")
+                    : String(localized: "Changes only one side made that are in the result: \(there.count)"))
+                words(menu, from: 880)
+            }
+        }
+    }
+
+    /// A button with its text, or only its icon when the header is narrower than `least`.
+    @ViewBuilder private func words(_ button: some View, from least: CGFloat) -> some View {
+        if width < least { button.labelStyle(.iconOnly).fixedSize() } else { button.labelStyle(.titleAndIcon).fixedSize() }
+    }
+
+    private func option(_ title: LocalizedStringKey, _ take: Bool, _ side: Side?) -> some View {
+        Button(title) { document?.takeAll(take, from: side, ignoringSpace: ignoreSpace) }
+            .disabled(document?.pending(take, from: side, ignoringSpace: ignoreSpace).isEmpty != false)
+    }
+
     @ViewBuilder private var aiButton: some View {
         if model.proposing.contains(path) {
             HStack(spacing: 4) {
@@ -123,7 +168,7 @@ struct ConflictView: View {
             }
             .fixedSize()
         } else {
-            Menu {
+            words(Menu {
                 ForEach(model.agents, id: \.name) { a in
                     Button("Resolve with \(a.name)") {
                         model.preferredAgentName = a.name
@@ -134,8 +179,7 @@ struct ConflictView: View {
                 Label("Resolve with AI", systemImage: "sparkles")
             } primaryAction: {
                 if let a = model.preferredAgent { model.propose([path], with: a) }
-            }
-            .fixedSize()
+            }, from: 740)
             .help(model.aiBlocker ?? String(localized: "Ask \(model.preferredAgent?.name ?? "AI") for a proposal per conflict; you review before anything is staged"))
             .disabled(model.aiBlocker != nil)
         }
