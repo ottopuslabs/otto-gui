@@ -2,6 +2,17 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### Changed
+
+- Otto reads the repository while its window is being made, so a large one is on screen a little sooner after launch ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+- Scrolling a history with many branches side by side takes less work ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+
+### Fixed
+
+- A checkpoint, stash or branch chosen while Otto is still reading the repository stays chosen ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+
 ## 0.8.1
 
 ### Fixed
