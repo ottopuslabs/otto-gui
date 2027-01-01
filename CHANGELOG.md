@@ -14,6 +14,12 @@ User-visible changes per version. The release workflow uses the matching section
 ### Changed
 
 - A new version of Otto is announced at the bottom of the sidebar, above your name, instead of by an arrow in the toolbar that looked like Pull. With the sidebar hidden it is in the toolbar, now with its text ([#133](https://github.com/ottopuslabs/otto-gui/issues/133))
+- Otto reads the repository while its window is being made, so a large one is on screen a little sooner after launch ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+- Scrolling a history with many branches side by side takes less work ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+
+### Fixed
+
+- A checkpoint, stash or branch chosen while Otto is still reading the repository stays chosen ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
 
 ## 0.8.1
 
