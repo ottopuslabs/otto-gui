@@ -564,9 +564,19 @@ final class GraphCell: NSView {
         let widest = edges.map { max($0.0.from, $0.0.to) }.max().map { max($0, row.col) } ?? row.col
         let cut = x(widest) + 5 > bounds.width
         if cut { ctx.beginTransparencyLayer(auxiliaryInfo: nil) }
+        // Lanes that go straight down are nearly all there is in a busy history, dozens in a row: filled as
+        // rectangles, together for each colour, and not at all past the edge.
+        var straight: [NSColor: [CGRect]] = [:]
+        for (e, y0, y1, lane) in edges where e.from == e.to && e.kind == .parent && x(lane) - 1 < bounds.width {
+            straight[.lane(lane), default: []].append(CGRect(x: x(lane) - 1, y: y0, width: 2, height: y1 - y0))
+        }
+        for (color, lines) in straight {
+            ctx.setFillColor(color.cgColor)
+            ctx.fill(lines)
+        }
         ctx.setLineWidth(2)
         ctx.setLineCap(.round)
-        for (e, y0, y1, lane) in edges {
+        for (e, y0, y1, lane) in edges where e.from != e.to || e.kind != .parent {
             if e.kind == .uncommitted { // the working tree's line down to HEAD
                 dashed(CGPoint(x: x(e.from), y: y0), CGPoint(x: x(e.to), y: e.to == row.col && y1 == mid ? mid - 5 : y1))
                 continue
