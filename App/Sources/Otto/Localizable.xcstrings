@@ -12655,7 +12655,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld. adım conflict’lerde durdu. Bu pencereyi kapatıp onları çöz; sonraki adımlar yapılmadı."
+            "value": "%lld. adım conflict’lerde durdu. Bunu kapatıp onları çöz; sonraki adımlar yapılmadı."
           }
         }
       }

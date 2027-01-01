@@ -146,7 +146,6 @@ final class PlainWords {
         guard let repo = model.repo, let plan, canRun else { return }
         update?.cancel()
         (working, problem) = (true, nil)
-        let before = model.log
         Task.detached {
             let result = Result { try repo.runGitPlan(plan: plan) }
             let label = repo.undoLabel()
@@ -164,10 +163,11 @@ final class PlainWords {
                     self.run = run
                     self.problem = run.problem?.message
                     if done {
-                        // The real history takes the preview's place, without the old one in between.
+                        // The real history takes the preview's place, without the old one in between:
+                        // once the read asked for below is in, as one from between two steps may come before it.
                         let moves = self.preview.map { !$0.coming.isEmpty || !$0.leaving.isEmpty } == true
                         Task {
-                            for _ in 0..<30 where moves && model.isOpen(repo) && model.log == before { try? await Task.sleep(for: .milliseconds(50)) }
+                            for _ in 0..<30 where moves && model.isOpen(repo) && model.refreshing { try? await Task.sleep(for: .milliseconds(50)) }
                             finished()
                         }
                     } else {
@@ -322,9 +322,9 @@ struct PlainWordsPanel: View {
         .frame(maxWidth: 660)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .ottoPanel), in: RoundedRectangle(cornerRadius: 14))
-        .background(Color(nsColor: .ottoPaper), in: RoundedRectangle(cornerRadius: 14)) // the panel's colour is see-through
+        // The panel's colour is see-through. The shadow is this shape's alone: on the whole panel, its text fields would cast one too.
+        .background { RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .ottoPaper)).shadow(color: .black.opacity(0.25), radius: 16, y: 6) }
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(nsColor: .separatorColor)) }
-        .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tell Otto What to Do")
         .onAppear { DispatchQueue.main.async { focus = .words } }

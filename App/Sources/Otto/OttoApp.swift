@@ -353,7 +353,7 @@ final class RepoModel {
     /// An operation failed (git's own message): shown as an alert.
     var alert: String? { didSet { if alert != nil { ActivityLog.shared.add("alert") } } }
     /// A read is running; `waiting` is the one to start after it (true: everything, false: status).
-    private var refreshing = false
+    private(set) var refreshing = false
     private var waiting: Bool?
     /// What the history, tags and checkpoints on screen were read for. They can't have changed while it's the same.
     private var shown: (refs: UInt64, scope: LogScope)?

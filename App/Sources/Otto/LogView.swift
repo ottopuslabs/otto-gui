@@ -632,6 +632,7 @@ final class GraphCell: NSView {
             ctx.fillEllipse(in: node)
             ctx.setStrokeColor(NSColor.Fill.green.cgColor)
             ctx.setLineWidth(2)
+            ctx.setLineCap(.butt) // the lines' round ends would fill the gaps
             ctx.setLineDash(phase: 0, lengths: [3, 2])
             ctx.strokeEllipse(in: node)
             return
