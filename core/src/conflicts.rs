@@ -167,7 +167,7 @@ pub(crate) fn operation(git_dir: &Path) -> Option<OperationKind> {
     }
 }
 
-fn verb(kind: OperationKind) -> &'static str {
+pub(crate) fn verb(kind: OperationKind) -> &'static str {
     match kind {
         OperationKind::Merge => "merge",
         OperationKind::Rebase => "rebase",
@@ -180,7 +180,7 @@ pub(crate) fn head(dir: &Path) -> Result<String, CoreError> {
     Ok(git(dir, &["rev-parse", "HEAD"], &[])?.trim().to_string())
 }
 
-fn conflicted(dir: &Path) -> Result<Vec<String>, CoreError> {
+pub(crate) fn conflicted(dir: &Path) -> Result<Vec<String>, CoreError> {
     Ok(git(dir, &["diff", "--name-only", "--diff-filter=U"], &[])?.lines().map(String::from).collect())
 }
 

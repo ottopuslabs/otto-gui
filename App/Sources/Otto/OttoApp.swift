@@ -230,6 +230,8 @@ final class RepoModel {
     var tidyHint: TidyHint?
     /// The sheet is open in which the uncommitted changes are sorted into commits.
     var splitting = false
+    /// The sheet is open in which the user says what should happen, in plain words.
+    var telling = false
     /// Release notes to write, in a sheet.
     var writingNotes: NotesRequest?
     /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
@@ -413,7 +415,7 @@ final class RepoModel {
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
-        (pushing, confirmedPush, pullsBeforePush) = (nil, nil, false)
+        (pushing, confirmedPush, pullsBeforePush, telling) = (nil, nil, false, false)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
@@ -1180,6 +1182,7 @@ struct RepoView: View {
         }
         .task(id: [model.path, model.branch]) { if !model.branch.isEmpty { model.loadDiscussion() } } // for PullRequestStrip
         .sheet(isPresented: Bindable(model).splitting) { SplitSheet(model: model) }
+        .sheet(isPresented: Bindable(model).telling) { PlainWordsSheet(model: model) }
         .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
         .sheet(item: Bindable(model).pushing, onDismiss: model.pushConfirmed) { PushSheet(model: model, request: $0) }
         .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }

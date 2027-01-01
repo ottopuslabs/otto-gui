@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- Say in your own words what git should do: press ⌘K, or choose Tell Otto What to Do… in the Repository menu, and type something like “squash the last three commits” or “move this commit to a new branch”, in any language. An agent turns it into steps, and Otto shows each one with the commits it is about and what would be lost; nothing runs until you agree. The steps are Otto's own operations, never commands from the agent, and ⌥⌘Z takes all of them back at once. When a step fails or has conflicts, Otto stops there and shows which ones ran. Your words, names of branches, tags and stashes, and commit messages are sent, no file names or contents. Pushing and deleting on a remote are not part of it ([#44](https://github.com/ottopuslabs/otto-gui/issues/44))
+
 ## 0.8.1
 
 ### Fixed

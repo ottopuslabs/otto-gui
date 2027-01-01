@@ -20,6 +20,7 @@ mod oplog;
 mod ops;
 mod order;
 mod outgoing;
+mod plain_words;
 mod pool;
 mod presence;
 mod process;
@@ -55,6 +56,7 @@ pub use environments::{AppEnvironment, EnvironmentSource, EnvironmentPick};
 pub use forge::Forge;
 pub use history::{CommitDetail, FileChange};
 pub use outgoing::Outgoing;
+pub use plain_words::{GitAction, GitPlan, GitPlanPin, GitRun, GitStep, PlanCommit, StepWarning};
 pub use pool::{PoolAdvice, PoolChoice, PoolItem, PoolItemKind, PoolPlan, PoolReason, PoolReplaced, PoolStep};
 pub use presence::{BranchPlaces, EnvironmentCell, EnvironmentColumn, PlacedBranch, Presence, PresenceReason};
 pub use process::StopSignal;
@@ -74,7 +76,7 @@ pub use worktrees::{WorktreePlan, WorktreeRow, WorktreeState};
 
 uniffi::setup_scaffolding!();
 
-#[derive(Debug, thiserror::Error, uniffi::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
     #[error("{msg}")]
     Git { msg: String },

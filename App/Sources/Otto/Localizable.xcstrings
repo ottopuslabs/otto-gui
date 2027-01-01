@@ -2568,12 +2568,12 @@
         }
       }
     },
-    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you post them to a pull request.": {
+    "Commit messages: the staged diff and recent commit subjects.\nConflicts: the conflict regions, 20 lines around each, and the subjects of the commits on both sides.\nReviews: the changes you have reviewed, with 15 lines around each, and the repository's AGENTS.md and CLAUDE.md.\nSplitting into commits: all uncommitted changes and recent commit subjects.\nTidying up commits: their messages and changes, and the subjects before them.\nRebuilding a test pool: names of branches, dates and commit subjects, no file contents.\nRelease notes: commit messages and the latest section of CHANGELOG.md.\nQuestions about the history: messages, authors, dates and file names of commits, no file contents.\nGit in plain words: what you typed, names of branches, tags and stashes, how many files have changes, and commit messages, no file names or contents.\nSummaries and pull request texts: the changes they are about, commit messages and the pull request template. Suggestions leave your Mac only when you post them to a pull request.": {
       "localizations": {
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca sen bir pull request’e gönderdiğinde Mac’inden çıkar."
+            "value": "Commit mesajları: stage’lenmiş diff ve son commit başlıkları.\nConflict’ler: conflict bölgeleri, her birinin çevresinde 20 satır ve iki taraftaki commit’lerin başlıkları.\nİncelemeler: incelettiğin değişiklikler, her birinin çevresindeki 15 satır ve reponun AGENTS.md ile CLAUDE.md dosyaları.\nCommit’lere bölme: commit’lenmemiş tüm değişiklikler ve son commit başlıkları.\nCommit’leri toparlama: mesajları, değişiklikleri ve öncesindeki commit başlıkları.\nTest pool’unu yeniden kurma: branch adları, tarihler ve commit başlıkları; dosya içeriği gitmez.\nSürüm notları: commit mesajları ve CHANGELOG.md dosyasının son bölümü.\nGeçmişe sorulan sorular: commit’lerin mesajları, yazarları, tarihleri ve dosya adları; dosya içeriği gitmez.\nDüz cümleyle git: yazdıkların, branch, tag ve stash adları, kaç dosyada değişiklik olduğu ve commit mesajları; dosya adı ve içeriği yok.\nÖzetler ve pull request metinleri: ilgili değişiklikler, commit mesajları ve pull request şablonu. Öneriler yalnızca sen bir pull request’e gönderdiğinde Mac’inden çıkar."
           }
         }
       }
@@ -12226,6 +12226,583 @@
           "stringUnit": {
             "state": "translated",
             "value": "Branch o zamandan beri ilerledi. Yeniden başla."
+          }
+        }
+      }
+    },
+    "Tell Otto What to Do…": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otto’ya Ne Yapacağını Söyle…"
+          }
+        }
+      }
+    },
+    "Check out %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ine geç"
+          }
+        }
+      }
+    },
+    "Create branch %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ini oluştur"
+          }
+        }
+      }
+    },
+    "Create branch %@ and check it out": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ini oluştur ve ona geç"
+          }
+        }
+      }
+    },
+    "Create branch %@ at %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ branch’ini %2$@ üzerinde oluştur"
+          }
+        }
+      }
+    },
+    "Create branch %@ at %@ and check it out": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ branch’ini %2$@ üzerinde oluştur ve ona geç"
+          }
+        }
+      }
+    },
+    "Rename branch %@ to %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ branch’inin adını %2$@ yap"
+          }
+        }
+      }
+    },
+    "Delete branch %@ here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ branch’ini burada sil"
+          }
+        }
+      }
+    },
+    "Merge %@ into the checked-out branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içeriğini açık branch’e merge’le"
+          }
+        }
+      }
+    },
+    "Rebase the checked-out branch onto %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık branch’i %@ üzerine rebase’le"
+          }
+        }
+      }
+    },
+    "Cherry-pick %lld commits onto the checked-out branch": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cherry-pick %lld commit onto the checked-out branch"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cherry-pick %lld commits onto the checked-out branch"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit’i açık branch’e cherry-pick’le"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit’i açık branch’e cherry-pick’le"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Revert %@ with a new commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ commit’ini yeni bir commit’le geri al (revert)"
+          }
+        }
+      }
+    },
+    "Reset the checked-out branch to %@": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık branch’i %@ konumuna sıfırla (reset)"
+          }
+        }
+      }
+    },
+    "Join %lld commits into one": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Join %lld commit into one"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Join %lld commits into one"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit’i tek commit’te birleştir (squash)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commit’i tek commit’te birleştir (squash)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Commit all changes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm değişiklikleri commit’le"
+          }
+        }
+      }
+    },
+    "Commit what is staged": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage’lenenleri commit’le"
+          }
+        }
+      }
+    },
+    "Amend the last commit with all changes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm değişiklikleri son commit’e ekle (amend)"
+          }
+        }
+      }
+    },
+    "Amend the last commit with what is staged": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage’lenenleri son commit’e ekle (amend)"
+          }
+        }
+      }
+    },
+    "Stash all changes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm değişiklikleri stash’le"
+          }
+        }
+      }
+    },
+    "Delete the stash": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stash’i sil"
+          }
+        }
+      }
+    },
+    "Fetch from all remotes": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm remote’lardan fetch yap"
+          }
+        }
+      }
+    },
+    "Pull into the checked-out branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık branch’e pull yap"
+          }
+        }
+      }
+    },
+    "The changes of the commits taken off it stay, staged.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çıkarılan commit’lerin değişiklikleri stage’lenmiş olarak kalır."
+          }
+        }
+      }
+    },
+    "The changes of the commits taken off it stay, unstaged.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çıkarılan commit’lerin değişiklikleri stage’lenmemiş olarak kalır."
+          }
+        }
+      }
+    },
+    "The changes of the commits taken off it go. Uncommitted changes stay.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çıkarılan commit’lerin değişiklikleri gider. Commit’lenmemiş değişiklikler kalır."
+          }
+        }
+      }
+    },
+    "The changes of the commits taken off it go, and uncommitted changes too.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çıkarılan commit’lerin değişiklikleri de commit’lenmemiş değişiklikler de gider."
+          }
+        }
+      }
+    },
+    "Some of these commits are on the remote already. The next push will have to be a force push.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu commit’lerin bir kısmı zaten remote’ta. Sonraki push’un force push olması gerekecek."
+          }
+        }
+      }
+    },
+    "You have uncommitted changes, and they go. A checkpoint is taken first.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’lenmemiş değişikliklerin var ve gidecek. Önce bir checkpoint alınır."
+          }
+        }
+      }
+    },
+    "This branch may have commits that are nowhere else. ⌥⌘Z brings it back.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu branch’te başka hiçbir yerde olmayan commit’ler olabilir. ⌥⌘Z geri getirir."
+          }
+        }
+      }
+    },
+    "Squash the last three commits": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son üç commit’i birleştir"
+          }
+        }
+      }
+    },
+    "Move the last commit to a new branch": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son commit’i yeni bir branch’e taşı"
+          }
+        }
+      }
+    },
+    "Undo the last merge but keep the files": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son merge’i geri al ama dosyalar kalsın"
+          }
+        }
+      }
+    },
+    "What should happen?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne yapılsın?"
+          }
+        }
+      }
+    },
+    "Say what should happen, in any language": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne yapılacağını kendi cümlenle yaz"
+          }
+        }
+      }
+    },
+    "%@ is working out the steps. Nothing changes yet.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ adımları çıkarıyor. Henüz hiçbir şey değişmiyor."
+          }
+        }
+      }
+    },
+    "No steps": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adım çıkmadı"
+          }
+        }
+      }
+    },
+    "For example:": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Örneğin:"
+          }
+        }
+      }
+    },
+    "You see every step before anything runs. Your words, names of branches, tags and stashes, and commit messages are sent, no file names or contents.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey yapılmadan önce her adımı görürsün. Yazdıkların, branch, tag ve stash adları ile commit mesajları gönderilir; dosya adı ve içeriği gönderilmez."
+          }
+        }
+      }
+    },
+    "Step %lld stopped on conflicts. Close this and resolve them; the steps after it did not run.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld. adım conflict’lerde durdu. Bu pencereyi kapatıp onları çöz; sonraki adımlar yapılmadı."
+          }
+        }
+      }
+    },
+    "Step %lld failed, and the steps after it did not run.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld. adım başarısız oldu, sonraki adımlar yapılmadı."
+          }
+        }
+      }
+    },
+    "Keeps its message": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesajı aynı kalır"
+          }
+        }
+      }
+    },
+    "Write a message for this commit": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu commit için bir mesaj yaz"
+          }
+        }
+      }
+    },
+    "Stopped here": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burada durdu"
+          }
+        }
+      }
+    },
+    "Undo What Was Done": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapılanları Geri Al"
+          }
+        }
+      }
+    },
+    "⌥⌘Z undoes all of it.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥⌘Z hepsini geri alır."
+          }
+        }
+      }
+    },
+    "Run %lld Steps": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Run %lld Step"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Run %lld Steps"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Adımı Çalıştır (%lld)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Adımı Çalıştır"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Show Steps": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adımları Göster"
+          }
+        }
+      }
+    },
+    "core.plan_stale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repository has changed since these steps were made. Ask again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu adımlar çıkarıldıktan sonra repo değişti. Yeniden sor."
           }
         }
       }
