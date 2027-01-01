@@ -1,3 +1,4 @@
+import Foundation
 import OttoCore
 import Testing
 @testable import Otto
