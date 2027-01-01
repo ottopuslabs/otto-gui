@@ -31,7 +31,7 @@ struct MergeEditor: NSViewRepresentable {
         private let places: [Int]
         private var syncing = false
         private var shown: Int?
-        /// Where the result was scrolled to for the conflict it opened at, until something else happens.
+        /// How tall the result was when it was scrolled to the conflict it opened at, until the user does something.
         private var landed: CGFloat?
         private var observers: [NSObjectProtocol] = []
 
@@ -78,7 +78,16 @@ struct MergeEditor: NSViewRepresentable {
                 observers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: pane.scroll.contentView, queue: nil) { [weak self, weak pane] _ in
                     MainActor.assumeIsolated { if let self, let pane { self.scrolled(pane) } }
                 })
+                for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] {
+                    observers.append(NotificationCenter.default.addObserver(forName: name, object: pane.scroll, queue: nil) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.landed = nil }
+                    })
+                }
             }
+            result.scroll.contentView.postsFrameChangedNotifications = true
+            observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: result.scroll.contentView, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resized() }
+            })
         }
 
         private static func color(_ side: Side) -> NSColor { side == .ours ? NSColor.Fill.blue : NSColor.Fill.purple }
@@ -111,6 +120,7 @@ struct MergeEditor: NSViewRepresentable {
                 if first { // not laid out yet
                     DispatchQueue.main.async { [weak self] in self?.land() }
                 } else if !holdsCaret(document.current) {
+                    landed = nil
                     show(document.current, animated: true)
                 }
             }
@@ -191,6 +201,7 @@ struct MergeEditor: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard result.code.window?.firstResponder === result.code else { return }
+            landed = nil
             let at = result.code.selectedRange().location
             if let i = document.state.ranges.firstIndex(where: { NSLocationInRange(at, $0) }), i != document.current { document.current = i }
         }
@@ -203,17 +214,17 @@ struct MergeEditor: NSViewRepresentable {
         // MARK: Scrolling
 
         private func land() {
+            landed = result.scroll.contentView.bounds.height
             show(document.current, animated: false)
             scrolled(result)
-            landed = result.scroll.contentView.bounds.minY
         }
 
-        /// The window may get its size only after the file was opened: what is a quarter down is elsewhere then.
-        func splitViewDidResizeSubviews(_ notification: Notification) {
-            guard notification.object as? NSSplitView === outer, landed != nil else { return }
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let landed = self.landed else { return }
-                if self.result.scroll.contentView.bounds.minY == landed { self.land() } else { self.landed = nil }
+        /// The panes often get their size only after the file was opened: what is a quarter down is elsewhere then.
+        private func resized() {
+            guard landed != nil else { return }
+            DispatchQueue.main.async { [weak self] in // the other panes are being laid out still
+                guard let self, let landed = self.landed, self.result.scroll.contentView.bounds.height != landed else { return }
+                self.land()
             }
         }
 

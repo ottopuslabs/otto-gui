@@ -170,7 +170,10 @@ import Testing
         window.contentView = host
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
         // The editor goes to the conflict once it is laid out, which takes a busy machine a while.
-        #expect(await RepoModelTests().until { (d.view?.enclosingScrollView?.contentView.bounds.minY ?? 0) > 1000 })
+        #expect(await RepoModelTests().until {
+            guard let view = d.view as? CodeView, let clip = view.enclosingScrollView?.contentView, let block = view.pane?.blocks.first else { return false }
+            return clip.bounds.height > 200 && clip.bounds.minY > 1000 && abs(block.minY - clip.bounds.minY - clip.bounds.height / 4) <= 1
+        })
         let place = try #require(d.view?.enclosingScrollView).contentView.bounds.minY
         for base in [true, false] {
             host.rootView = editor(base)
