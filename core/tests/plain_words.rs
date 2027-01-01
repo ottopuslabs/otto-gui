@@ -7,7 +7,7 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use otto_core::{AgentKind, CoreError, GitAction, GitPlan, RepoHandle, ResetMode, StepWarning};
+use otto_core::{AgentKind, CoreError, GitAction, GitPlan, GitStep, RepoHandle, ResetMode, StepWarning};
 use serde_json::{Value, json};
 
 /// A step as an agent writes it: every field is there.
@@ -287,6 +287,32 @@ fn what_loses_something_is_said_and_an_old_plan_is_refused() {
     let p = plan(&repo, &tmp, &[step("create_branch", json!({ "name": "x", "mode": "stay" })), step("commit", json!({ "mode": "all" }))]).unwrap();
     assert!(repo.run_git_plan(p).unwrap_err().to_string().contains("message is empty"));
     assert_eq!(git_out(&tmp, &["branch", "--list", "x"]), "", "it is asked for before anything runs");
+}
+
+#[test]
+fn a_branch_deleted_after_its_merge_loses_nothing() {
+    let tmp = three_commits("pw-merged");
+    git(&tmp, &["branch", "other"]);
+    for name in ["side", "apart"] {
+        git(&tmp, &["switch", "-q", "-c", name, "main"]);
+        commit_file(&tmp, &format!("{name}.txt"), name, &format!("{name} work"));
+    }
+    git(&tmp, &["switch", "-q", "main"]);
+    commit_file(&tmp, "main.txt", "m", "main work");
+    let (repo, before) = (open(&tmp), state(&tmp));
+    let delete = |name: &str| step("delete_branch", json!({ "name": name }));
+    let merge = || step("merge", json!({ "target": "side" }));
+    let p = plan(&repo, &tmp, &[merge(), delete("side"), delete("apart"), delete("other")]).unwrap();
+    let said = |s: &GitStep| (s.commits.iter().map(|c| c.summary.clone()).collect::<Vec<_>>().join(","), s.warnings.clone());
+    assert_eq!(p.steps[1..].iter().map(said).collect::<Vec<_>>(), [(String::new(), vec![]), ("apart work".into(), vec![StepWarning::Unmerged]), (String::new(), vec![])]);
+    assert_eq!(repo.run_git_plan(p).unwrap().done, 4);
+    repo.undo().unwrap();
+    assert_eq!(state(&tmp), before);
+
+    // Rewritten, not merged: the branch has the only copy of the old commit.
+    git(&tmp, &["branch", "-f", "other", "main"]);
+    let p = plan(&repo, &tmp, &[step("amend", json!({ "message": "again", "mode": "staged" })), delete("other")]).unwrap();
+    assert_eq!(said(&p.steps[1]), ("main work".into(), vec![StepWarning::Unmerged]));
 }
 
 /// With the signed-in Claude Code: `cargo test -p otto-core --test plain_words real_claude -- --ignored --nocapture`

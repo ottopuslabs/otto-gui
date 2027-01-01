@@ -11906,6 +11906,16 @@
         }
       }
     },
+    "Tidy Up Commits": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit’leri Toparla"
+          }
+        }
+      }
+    },
     "Tidy Up %lld Commits…": {
       "localizations": {
         "en": {

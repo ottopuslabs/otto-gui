@@ -236,6 +236,8 @@ struct Planner<'a> {
     /// The checked-out branch; None when detached.
     branch: Option<String>,
     head: Option<String>,
+    /// While `head` isn't known: commits that hold everything in it that is there today; None when that can't be told.
+    held: Option<Vec<String>>,
     /// Ids, newest first.
     stashes: Vec<String>,
     stashed: bool,
@@ -258,7 +260,23 @@ impl Planner<'_> {
         if let Some(b) = &self.branch {
             self.locals.insert(b.clone(), id.clone());
         }
-        self.head = id;
+        (self.head, self.held) = (id, None);
+    }
+
+    /// HEAD and its branch are at a commit that isn't made yet, with `held` in its history.
+    fn made(&mut self, held: Option<Vec<String>>) {
+        self.moved(None);
+        self.held = held;
+    }
+
+    /// What is in HEAD's history of today's commits, as far as that can be told.
+    fn holds(&self) -> Option<Vec<String>> {
+        self.head.clone().map(|h| vec![h]).or_else(|| self.held.clone())
+    }
+
+    /// The same without the commit `id` itself: it is about to be written again.
+    fn before(&self, id: &str) -> Option<Vec<String>> {
+        Some(commit_id(self.dir, &format!("{id}^")).into_iter().collect())
     }
 
     /// The commit meant by an id or a name, with or without ~ and ^ after it.
@@ -370,7 +388,7 @@ impl Planner<'_> {
                     return Err(e.to_string());
                 }
                 self.locals.insert(local.clone(), id.clone());
-                (self.branch, self.head) = (Some(local), id);
+                (self.branch, self.head, self.held) = (Some(local), id, None);
                 GitAction::Checkout { branch: name, remote }
             }
             "create_branch" => {
@@ -379,7 +397,8 @@ impl Planner<'_> {
                 let (start, id) = if target.is_empty() || target == "HEAD" { (None, self.head.clone()) } else { let (t, id) = self.target(&target)?; (Some(t), id) };
                 self.locals.insert(name.clone(), id.clone());
                 if checkout {
-                    (self.branch, self.head) = (Some(name.clone()), id);
+                    let held = if start.is_none() { self.held.take() } else { None };
+                    (self.branch, self.head, self.held) = (Some(name.clone()), id, held);
                 }
                 GitAction::CreateBranch { name, start, checkout }
             }
@@ -402,9 +421,13 @@ impl Planner<'_> {
                 }
                 let safe = match self.locals.remove(&name).flatten() {
                     Some(id) => {
-                        let range = [&[id.as_str(), "--not", "--remotes"], self.head.as_deref().as_slice()].concat();
-                        (step.commits, step.count) = self.list(&range)?;
-                        step.count == 0
+                        let held = self.holds();
+                        let range: Vec<&str> = [id.as_str(), "--not", "--remotes"].into_iter().chain(held.iter().flatten().map(String::as_str)).collect();
+                        let (commits, count) = self.list(&range)?;
+                        if held.is_some() {
+                            (step.commits, step.count) = (commits, count); // else some may be in HEAD by then
+                        }
+                        count == 0
                     }
                     None => false,
                 };
@@ -415,32 +438,37 @@ impl Planner<'_> {
             }
             "merge" => {
                 let (branch, id) = self.target(&target)?;
-                if let (Some(id), Some(head)) = (id, &self.head) {
-                    (step.commits, step.count) = self.list(&[&id, "--not", head])?;
+                if let (Some(id), Some(head)) = (&id, &self.head) {
+                    (step.commits, step.count) = self.list(&[id, "--not", head])?;
                 }
-                self.moved(None);
+                let held = self.holds().zip(id).map(|(held, id)| [held, vec![id]].concat());
+                self.made(held);
                 GitAction::Merge { branch }
             }
             "rebase" => {
                 let (onto, id) = self.target(&target)?;
-                if let (Some(id), Some(head)) = (id, &self.head) {
-                    let range = ["--no-merges", head, "--not", &id];
+                let mut held = id.clone().filter(|_| self.head.is_some()).map(|id| vec![id]);
+                if let (Some(id), Some(head)) = (&id, &self.head) {
+                    let range = ["--no-merges", head, "--not", id];
                     (step.commits, step.count) = self.list(&range)?;
                     // On top of it already: nothing is written again.
-                    let ahead = git(self.dir, &["merge-base", "--is-ancestor", &id, head], &[]).is_ok();
+                    let ahead = git(self.dir, &["merge-base", "--is-ancestor", id, head], &[]).is_ok();
+                    if ahead {
+                        held = Some(vec![head.clone()]);
+                    }
                     if !ahead && self.on_remote(&range) {
                         step.warnings.push(StepWarning::Pushed);
                     }
                 }
-                self.moved(None);
+                self.made(held);
                 GitAction::Rebase { onto }
             }
             "cherry_pick" => {
-                self.moved(None);
+                self.made(self.holds());
                 GitAction::CherryPick { ids }
             }
             "revert" => {
-                self.moved(None);
+                self.made(self.holds());
                 // One step each, the newest first: each can have conflicts of its own.
                 let mut found: Vec<PlanCommit> = Vec::new();
                 for c in std::mem::take(&mut step.commits) {
@@ -487,7 +515,7 @@ impl Planner<'_> {
                 } else {
                     return Err("an earlier step makes new commits; squash before it".into());
                 }
-                self.moved(None);
+                self.made(self.before(&ids[0]));
                 GitAction::Squash { ids, message }
             }
             "commit" | "amend" => {
@@ -517,7 +545,9 @@ impl Planner<'_> {
                     self.staged = 0;
                     self.touched |= self.changed == 0; // a file can be staged in part
                 }
-                self.moved(None);
+                // An amend of a commit that isn't made yet leaves the ones of today as they are.
+                let held = match &self.head { Some(head) if operation == "amend" => self.before(head), _ => self.holds() };
+                self.made(held);
                 if operation == "amend" { GitAction::Amend { message, all } } else { GitAction::Commit { message, all } }
             }
             "stash" => {
@@ -573,6 +603,7 @@ impl RepoHandle {
             locals: listed.lines().filter_map(|l| l.split_once('\0')).map(|(n, id)| (n.into(), Some(id.into()))).collect(),
             branch: Some(branch).filter(|b| !b.is_empty()),
             head: commit_id(dir, "HEAD"),
+            held: None,
             stashes: self.stashes()?.into_iter().map(|s| s.id).collect(),
             stashed: false,
             staged: rows.iter().filter(|r| r.staged).count() as u32,
