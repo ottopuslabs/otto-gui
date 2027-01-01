@@ -20,6 +20,8 @@ pub enum ResetMode {
     Mixed,
     /// Drop them, and any uncommitted changes. A checkpoint is taken first.
     Hard,
+    /// Drop them, but not uncommitted changes: git refuses when those are to the same files.
+    Keep,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -59,8 +61,20 @@ pub struct PickOptions {
     pub note_source: bool,
 }
 
+/// `ids` by date, and by descent where that is the same: a rebase makes many commits in one second.
+pub(crate) fn oldest_first(dir: &Path, ids: &[String]) -> Result<Vec<String>, CoreError> {
+    let args: Vec<&str> = ["log", "--no-show-signature", "--no-walk=sorted", "--reverse", "--format=%ct %H"].into_iter().chain(ids.iter().map(String::as_str)).collect();
+    let dated = git(dir, &args, &[])?;
+    let mut sorted: Vec<(&str, &str)> = Vec::new();
+    for (time, id) in dated.lines().filter_map(|l| l.split_once(' ')) {
+        let younger = |(t, other): &(&str, &str)| *t == time && git(dir, &["merge-base", "--is-ancestor", id, other], &[]).is_ok();
+        sorted.insert(sorted.iter().position(younger).unwrap_or(sorted.len()), (time, id));
+    }
+    Ok(sorted.into_iter().map(|(_, id)| id.to_string()).collect())
+}
+
 /// The empty tree: the "parent" of a root commit.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// Undo for an operation that changes the index and the working tree: put the index back,
 /// then the files under `paths` as checkpoint `cp` has them (removing ones it doesn't have).
@@ -156,14 +170,15 @@ impl RepoHandle {
     /// Moves the current branch to `id`; `mode` says what happens to the changes in between.
     pub fn reset(&self, id: String, mode: ResetMode) -> Result<(), CoreError> {
         let git_dir = self.git_dir_path();
-        let name = match mode { ResetMode::Soft => "Soft", ResetMode::Mixed => "Mixed", ResetMode::Hard => "Hard" };
+        let name = match mode { ResetMode::Soft => "Soft", ResetMode::Mixed => "Mixed", ResetMode::Hard => "Hard", ResetMode::Keep => "Keep" };
         self.mutate(&format!("{name} Reset to {}", short(&id)), |dir| {
             let before = head(dir)?;
             let index = index_tree(dir)?;
-            let flag = match mode { ResetMode::Soft => "--soft", ResetMode::Mixed => "--mixed", ResetMode::Hard => "--hard" };
+            let flag = match mode { ResetMode::Soft => "--soft", ResetMode::Mixed => "--mixed", ResetMode::Hard => "--hard", ResetMode::Keep => "--keep" };
             let undo = match mode {
                 ResetMode::Soft => vec![argv(&["reset", "-q", "--soft", &before])],
                 ResetMode::Mixed => vec![argv(&["reset", "-q", "--soft", &before]), argv(&["read-tree", &index])],
+                ResetMode::Keep => vec![argv(&["reset", "-q", "--keep", &before]), argv(&["read-tree", &index])],
                 ResetMode::Hard => {
                     let cp = snapshot(dir, &git_dir, "Before hard reset")?;
                     let mut undo = vec![argv(&["reset", "-q", "--hard", &before])];
@@ -173,6 +188,24 @@ impl RepoHandle {
             };
             git_write(dir, &["reset", "-q", flag, &id], None)?;
             Ok(undo)
+        })
+    }
+
+    /// Adds a commit that takes back what commit `id` did; of a merge, what it brought in. Conflicts stop
+    /// it like merge().
+    pub fn revert(&self, id: String) -> Result<(), CoreError> {
+        let git_dir = self.git_dir_path();
+        self.mutate(&format!("Revert {}", short(&id)), |dir| {
+            let before = head(dir)?;
+            none_in_progress(&git_dir)?;
+            let merge = git(dir, &["rev-parse", "-q", "--verify", &format!("{id}^2")], &[1])?;
+            let mut args = vec!["revert", "--no-edit"];
+            if !merge.trim().is_empty() {
+                args.extend(["-m", "1"]);
+            }
+            args.push(&id);
+            conflicts_are_fine(dir, git_write(dir, &args, None))?;
+            Ok(undo_start(&git_dir, OperationKind::Revert, &before))
         })
     }
 
@@ -196,12 +229,9 @@ impl RepoHandle {
         let git_dir = self.git_dir_path();
         let op = if ids.len() == 1 { format!("Cherry-pick {}", short(&ids[0])) } else { format!("Cherry-pick {} Commits", ids.len()) };
         self.mutate(&op, |dir| {
-            let mut args = vec!["rev-list", "--no-walk=sorted", "--reverse"];
-            args.extend(ids.iter().map(String::as_str));
-            let ordered = git(dir, &args, &[])?;
+            let mut picks = oldest_first(dir, &ids)?;
             let before = head(dir)?;
             none_in_progress(&git_dir)?;
-            let mut picks: Vec<String> = ordered.lines().map(String::from).collect();
             let mut pick = vec!["cherry-pick"];
             if options.take_over {
                 let others = foreign(dir, &picks)?;

@@ -28,6 +28,7 @@ struct LogView: NSViewRepresentable {
     var twoLine = false
     let loadMore: () -> Void
     var onFocus: () -> Void = {}
+    var onEscape: (() -> Void)?
     /// The branch commits are cherry-picked onto / reset; shown in the menu.
     var branch = ""
     /// No branch is checked out; the working tree's row says so.
@@ -37,6 +38,9 @@ struct LogView: NSViewRepresentable {
     var remotes: Set<String> = []
     /// Why a commit is listed, by its id: on a second line, when an agent found it.
     var reasons: [String: String] = [:]
+    /// In a preview: commits that don't exist yet, and those that no branch will lead to any more.
+    var coming: Set<String> = []
+    var leaving: Set<String> = []
     var act: (CommitAction) -> Void = { _ in }
     let select: (HistorySelection) -> Void
 
@@ -122,6 +126,7 @@ struct LogView: NSViewRepresentable {
         (c.branch, c.detached) = (branch, detached)
         guard let table = c.table else { return }
         (table as? FocusTable)?.onFocus = onFocus
+        (table as? FocusTable)?.onEscape = onEscape
         if c.compact != compact {
             c.compact = compact
             // After the height animation, bring the selected commit back into the smaller view.
@@ -129,7 +134,15 @@ struct LogView: NSViewRepresentable {
                 if let table, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
             }
         }
-        if branchChanged || c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes || c.reasons != reasons {
+        if branchChanged || c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes || c.reasons != reasons || c.coming != coming || c.leaving != leaving {
+            let marked = c.coming != coming || c.leaving != leaving
+            (c.coming, c.leaving) = (coming, leaving)
+            // What the steps change comes into sight, once the selection below has had its say.
+            if marked, let first = rows.firstIndex(where: { coming.contains($0.id) || leaving.contains($0.id) }) {
+                DispatchQueue.main.async { [weak table] in
+                    if let table, first + 1 < table.numberOfRows { table.scrollRowToVisible(first + 1) }
+                }
+            }
             (c.tags, c.remotes) = (tags, remotes)
             c.rows = rows
             c.uncommitted = uncommitted
@@ -176,6 +189,8 @@ struct LogView: NSViewRepresentable {
         var tags: Set<String> = []
         var remotes: Set<String> = []
         var reasons: [String: String] = [:]
+        var coming: Set<String> = []
+        var leaving: Set<String> = []
         weak var table: NSTableView?
         /// Lanes the graph column was last fitted to, and a width the user dragged it out to.
         private var fittedLanes = 0
@@ -228,6 +243,9 @@ struct LogView: NSViewRepresentable {
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count + 1 }
 
+        /// A commit that isn't made yet has nothing to show.
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { row == 0 || !coming.contains(rows[row - 1].id) }
+
         /// With the mouse, "did change" waits for the button to come up; this follows the press, like ↑/↓.
         func tableViewSelectionIsChanging(_ notification: Notification) { follow() }
         func tableViewSelectionDidChange(_ notification: Notification) { follow() }
@@ -264,7 +282,7 @@ struct LogView: NSViewRepresentable {
         }
 
         @objc func doubleClick() {
-            guard let table, table.clickedRow > 0 else { return }
+            guard let table, table.clickedRow > 0, !coming.contains(rows[table.clickedRow - 1].id) else { return }
             act(.open(rows[table.clickedRow - 1].id))
         }
 
@@ -272,6 +290,7 @@ struct LogView: NSViewRepresentable {
             menu.removeAllItems()
             guard let table, table.clickedRow > 0 else { return }
             let row = rows[table.clickedRow - 1]
+            if coming.contains(row.id) { return }
             let picked = ids(for: table.clickedRow)
             func item(_ title: String, _ action: CommitAction) -> NSMenuItem {
                 let item = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: "")
@@ -355,9 +374,10 @@ struct LogView: NSViewRepresentable {
         /// Used again: the table keeps every row view it is given for as long as it lives.
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
             let id = NSUserInterfaceItemIdentifier("row")
-            if let view = tableView.makeView(withIdentifier: id, owner: nil) as? MonoRowView { return view }
-            let view = MonoRowView()
+            let view = tableView.makeView(withIdentifier: id, owner: nil) as? MonoRowView ?? MonoRowView()
             view.identifier = id
+            let commit = row > 0 && row <= rows.count ? rows[row - 1].id : ""
+            view.tint = coming.contains(commit) ? NSColor.Fill.green : leaving.contains(commit) ? NSColor.Fill.red : nil
             return view
         }
 
@@ -367,11 +387,14 @@ struct LogView: NSViewRepresentable {
             // this delegate call would reload the table re-entrantly (AppKit warns, later asserts).
             if row >= rows.count - 50 { DispatchQueue.main.async { [loadMore] in loadMore() } }
             let r = rows[row - 1]
+            let new = coming.contains(r.id)
+            let note = new ? String(localized: "to come") : leaving.contains(r.id) ? String(localized: "goes") : nil
             switch column?.identifier.rawValue {
             case "graph":
                 let cell = tableView.makeView(withIdentifier: .init("graph"), owner: nil) as? GraphCell ?? GraphCell()
                 cell.identifier = .init("graph")
                 cell.spacing = spacing
+                cell.coming = new
                 cell.row = r
                 return cell
             case "summary":
@@ -384,15 +407,16 @@ struct LogView: NSViewRepresentable {
                 }
                 if twoLine {
                     let date = Date(timeIntervalSince1970: TimeInterval(r.time)).formatted(date: .abbreviated, time: .shortened)
-                    s.append(subtitle("\(r.author), \(date)  \(r.id.prefix(8))"))
+                    s.append(subtitle(new ? note ?? "" : (note.map { $0 + "  " } ?? "") + "\(r.author), \(date)  \(r.id.prefix(8))"))
                 }
                 return text(tableView, "summary", s)
             case "author": return text(tableView, "author", .init(string: r.author))
             case "date":
+                if let note { return text(tableView, "date", .init(string: note, attributes: [.foregroundColor: NSColor.secondaryLabelColor])) }
                 let date = Date(timeIntervalSince1970: TimeInterval(r.time))
                 return text(tableView, "date", .init(string: date.formatted(date: .abbreviated, time: .shortened)))
             default:
-                return text(tableView, "sha", .init(string: String(r.id.prefix(8)), attributes: [
+                return text(tableView, "sha", .init(string: new ? "" : String(r.id.prefix(8)), attributes: [
                     .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
                     .foregroundColor: NSColor.secondaryLabelColor,
                 ]))
@@ -412,6 +436,7 @@ struct LogView: NSViewRepresentable {
                 let cell = tableView.makeView(withIdentifier: .init("graph"), owner: nil) as? GraphCell ?? GraphCell()
                 cell.identifier = .init("graph")
                 cell.spacing = spacing
+                cell.coming = false
                 cell.row = nil
                 // The core gives the first row the working tree's line down to HEAD, wherever HEAD is.
                 let line = rows.first?.top.first { $0.kind == .uncommitted }
@@ -460,7 +485,13 @@ struct LogView: NSViewRepresentable {
                 s.append(.init(attachment: ref))
                 s.append(.init(string: " "))
             }
-            s.append(.init(string: r.summary, attributes: r.isHead ? [.font: NSFont.boldSystemFont(ofSize: 0)] : [:]))
+            if r.summary.isEmpty, coming.contains(r.id) {
+                s.append(.init(string: String(localized: "No message yet"), attributes: [.foregroundColor: NSColor.secondaryLabelColor]))
+                return s
+            }
+            var look: [NSAttributedString.Key: Any] = r.isHead ? [.font: NSFont.boldSystemFont(ofSize: 0)] : [:]
+            if leaving.contains(r.id) { look.merge([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: NSColor.secondaryLabelColor]) { $1 } }
+            s.append(.init(string: r.summary, attributes: look))
             return s
         }
 
@@ -525,6 +556,8 @@ final class GraphCell: NSView {
     /// Drawn instead of a commit when `row` is nil: the working tree, above HEAD.
     var workingTreeLane: UInt32 = 0
     var linksDown = false
+    /// The commit isn't made yet: a dashed ring.
+    var coming = false { didSet { if coming != oldValue { needsDisplay = true } } }
 
     override var isFlipped: Bool { true }
 
@@ -596,6 +629,16 @@ final class GraphCell: NSView {
         // The commit itself is never cut: past the edge it stays at the edge, as a marker.
         let r: CGFloat = row.isHead ? 5 : 4
         let node = CGRect(x: min(x(row.col), bounds.width - r - 1) - r, y: mid - r, width: r * 2, height: r * 2)
+        if coming {
+            ctx.setFillColor(NSColor.ottoPaper.cgColor)
+            ctx.fillEllipse(in: node)
+            ctx.setStrokeColor(NSColor.Fill.green.cgColor)
+            ctx.setLineWidth(2)
+            ctx.setLineCap(.butt) // the lines' round ends would fill the gaps
+            ctx.setLineDash(phase: 0, lengths: [3, 2])
+            ctx.strokeEllipse(in: node)
+            return
+        }
         ctx.setFillColor(color(row.col))
         ctx.fillEllipse(in: node)
         if row.isHead {
@@ -631,6 +674,15 @@ final class ActionBox: NSObject {
 /// Selection in ink instead of the system's blue; text keeps its own colours on it.
 final class MonoRowView: NSTableRowView {
     override var isEmphasized: Bool { get { false } set {} }
+    /// Behind a row that a preview adds or takes away.
+    var tint: NSColor? { didSet { if tint != oldValue { needsDisplay = true } } }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        super.drawBackground(in: dirtyRect)
+        guard let tint else { return }
+        tint.withAlphaComponent(0.16).setFill()
+        bounds.fill()
+    }
 
     override func drawSelection(in dirtyRect: NSRect) {
         NSColor.labelColor.withAlphaComponent(0.16).setFill()
