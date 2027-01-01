@@ -58,7 +58,7 @@ pub use forge::Forge;
 pub use history::{CommitDetail, FileChange};
 pub use outgoing::Outgoing;
 pub use plain_words::{GitAction, GitPlan, GitPlanPin, GitRun, GitStep, PlanCommit, StepWarning};
-pub use plan_preview::GitPreview;
+pub use plan_preview::{ExpectedConflict, GitPreview};
 pub use pool::{PoolAdvice, PoolChoice, PoolItem, PoolItemKind, PoolPlan, PoolReason, PoolReplaced, PoolStep};
 pub use presence::{BranchPlaces, EnvironmentCell, EnvironmentColumn, PlacedBranch, Presence, PresenceReason};
 pub use process::StopSignal;

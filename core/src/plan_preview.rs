@@ -1,6 +1,6 @@
 //! What the steps of a plan (plain_words.rs) make of the history, before any of them runs: the history's own
 //! rows, with the commits that come and those that go. Worked out from names and parents alone, so a merge or
-//! a rebase is shown as if it has no conflicts.
+//! a rebase is shown as if it has no conflicts, and where some are likely that is said.
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -40,6 +40,16 @@ pub struct GitPreview {
     pub branch: String,
     /// Files with uncommitted changes at the end; None when that can't be told before.
     pub changes: Option<u32>,
+    /// Found by merging without touching anything. A rebase is judged by a merge of the same two sides. Only for
+    /// steps whose commits are there already, so none here doesn't promise none.
+    pub conflicts: Vec<ExpectedConflict>,
+}
+
+/// A step that will probably stop on conflicts.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExpectedConflict {
+    pub step: u32,
+    pub files: Vec<String>,
 }
 
 struct Coming {
@@ -59,6 +69,9 @@ struct After<'a> {
     coming: Vec<Coming>,
     changes: Option<u32>,
     staged: u32,
+    /// HEAD as it is now, and the files that aren't as they are in it, while no step has changed either.
+    now: Option<(String, HashSet<String>)>,
+    conflicts: Vec<ExpectedConflict>,
 }
 
 impl After<'_> {
@@ -123,6 +136,30 @@ impl After<'_> {
         }
     }
 
+    /// Notes that step `n` will conflict when `theirs` comes into `ours`, as the change since `base` or, without, as a merge.
+    fn try_out(&mut self, n: usize, base: Option<&str>, ours: &str, theirs: &str) {
+        if [Some(ours), Some(theirs), base].into_iter().flatten().any(|id| self.coming.iter().any(|c| c.id == id)) {
+            return;
+        }
+        let base = base.map(|b| format!("--merge-base={b}"));
+        let args: Vec<&str> = ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z"].into_iter().chain(base.as_deref()).chain([ours, theirs]).collect();
+        // Older gits can't do this, and then nothing is said.
+        let merged = git(self.dir, &args, &[1]).unwrap_or_default();
+        let mut files: Vec<String> = merged.split('\0').skip(1).map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect();
+        files.dedup();
+        if !files.is_empty() {
+            self.conflicts.push(ExpectedConflict { step: n as u32, files });
+        }
+    }
+
+    /// Files that will have changes after a reset to `id` that leaves the working tree alone.
+    fn left_by(&self, id: &str) -> Option<u32> {
+        let (head, changed) = self.now.as_ref()?;
+        let moved = git(self.dir, &["diff", "--name-only", "--no-renames", "-z", id, head], &[]).ok()?;
+        // One that is changed again could be as it was in `id`. Rare, and then it is one too many.
+        Some(moved.split_terminator('\0').map(String::from).chain(changed.iter().cloned()).collect::<HashSet<_>>().len() as u32)
+    }
+
     fn target(&self, name: &str) -> Option<String> {
         self.branches.get(name).cloned().or_else(|| commit_id(self.dir, &full_name(self.dir, name).unwrap_or_else(|| name.into())))
     }
@@ -148,7 +185,7 @@ impl After<'_> {
         asked.ok().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| format!("Merge {kind} '{name}'"))
     }
 
-    fn step(&mut self, action: &GitAction) {
+    fn step(&mut self, n: usize, action: &GitAction) {
         let head = self.head.clone();
         match action {
             GitAction::Checkout { branch, remote } => {
@@ -186,6 +223,7 @@ impl After<'_> {
                 if self.has(&other, &head) && self.setting("merge.ff") != "false" {
                     self.go(Some(other));
                 } else {
+                    self.try_out(n, None, &head, &other);
                     let message = self.merge_message(branch, &other);
                     self.add(vec![head, other], &message);
                 }
@@ -195,14 +233,24 @@ impl After<'_> {
                 if self.has(&head, &onto) {
                     return;
                 }
+                if !self.has(&onto, &head) {
+                    self.try_out(n, None, &onto, &head);
+                }
                 let moved = self.between(&head, &onto);
                 self.put(Some(onto), moved);
             }
             GitAction::CherryPick { ids } => {
-                let picked = oldest_first(self.dir, ids).unwrap_or_default().iter().map(|id| self.subject(id)).collect();
+                let ids = oldest_first(self.dir, ids).unwrap_or_default();
+                if let (Some(head), Some(first)) = (&head, ids.first()) && let [parent] = &self.parents(first)[..] {
+                    self.try_out(n, Some(parent), head, first);
+                }
+                let picked = ids.iter().map(|id| self.subject(id)).collect();
                 self.put(head, picked);
             }
             GitAction::Revert { id } => {
+                if let (Some(head), Some(parent)) = (&head, self.parents(id).first()) {
+                    self.try_out(n, Some(id), head, parent);
+                }
                 let message = format!("Revert \"{}\"", self.subject(id));
                 self.put(head, vec![message]);
             }
@@ -212,8 +260,9 @@ impl After<'_> {
                     ResetMode::Hard => Some(0),
                     ResetMode::Keep => self.changes,
                     _ if id == head => self.changes,
-                    _ => None,
+                    _ => id.as_ref().filter(|_| head == self.now.as_ref().map(|n| n.0.clone())).and_then(|id| self.left_by(id)),
                 };
+                self.now = None;
                 self.go(id);
             }
             GitAction::Squash { ids, message } => {
@@ -283,9 +332,14 @@ impl RepoHandle {
             coming: vec![],
             changes: Some(changed.len() as u32),
             staged: files.iter().filter(|f| f.staged).count() as u32,
+            now: head.map(|h| (h.to_string(), changed.iter().map(|f| f.to_string()).collect())),
+            conflicts: vec![],
         };
-        for step in &plan.steps {
-            after.step(&step.action);
+        for (n, step) in plan.steps.iter().enumerate() {
+            after.step(n, &step.action);
+            if matches!(step.action, GitAction::Commit { .. } | GitAction::Amend { .. } | GitAction::Stash { .. } | GitAction::ApplyStash { .. }) {
+                after.now = None;
+            }
         }
 
         // What moved is shown whatever the history's scope is: where it was, and where it goes.
@@ -345,6 +399,7 @@ impl RepoHandle {
             leaving: of(&|r| leaving.contains(r.id.as_str())),
             branch: after.branch.unwrap_or_default(),
             changes: after.changes,
+            conflicts: after.conflicts,
             rows,
         })
     }

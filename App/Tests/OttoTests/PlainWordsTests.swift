@@ -72,7 +72,7 @@ import Testing
         #expect(words.plan?.steps[1].action.message == "Add two")
         words.rename(0, to: "ma in", model)
         #expect(!words.canRun && words.name(0) == "ma in")
-        #expect(await base.until { words.nameProblem != nil })
+        #expect(await base.until { words.nameProblem != nil && words.badName == 0 })
         words.rename(0, to: "main", model)
         #expect(await base.until { words.nameProblem?.contains("main") == true && !words.canRun })
         words.rename(0, to: "better", model)

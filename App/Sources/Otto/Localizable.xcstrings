@@ -12884,6 +12884,26 @@
         }
       }
     },
+    "The branch needs another name.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch’e başka bir ad gerekiyor."
+          }
+        }
+      }
+    },
+    "Conflicts are likely in %@. Otto stops there and you resolve them.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde conflict çıkması bekleniyor. Otto orada durur, sen çözersin."
+          }
+        }
+      }
+    },
     "core.plan_stale": {
       "extractionState": "manual",
       "localizations": {

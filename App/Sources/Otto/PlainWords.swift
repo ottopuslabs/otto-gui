@@ -20,6 +20,7 @@ final class PlainWords {
     /// Names of new branches as they are typed, by step, until the plan has them; and why it can't.
     private var names: [Int: String] = [:]
     private(set) var nameProblem: String?
+    private(set) var badName: Int?
     /// Grows when ⌘K is pressed again: the keyboard goes back to the words.
     var called = 0
     private var stop = StopSignal()
@@ -38,13 +39,18 @@ final class PlainWords {
         return n < Int(run.done) ? .done : n == Int(run.done) ? .stopped : .waiting
     }
 
-    /// Ends the agent and drops what it said.
-    func forget() {
+    /// Ends the agent. The panel is closing and keeps its looks until it is gone.
+    func end() {
         stop.stop()
         stopWriting.stop()
         update?.cancel()
+    }
+
+    /// Ends the agent and drops what it said.
+    func forget() {
+        end()
         (plan, run, problem, asking) = (nil, nil, nil, false)
-        (preview, writing, names, nameProblem) = (nil, nil, [:], nil)
+        (preview, writing, names, nameProblem, badName) = (nil, nil, [:], nil, nil)
     }
 
     func ask(_ model: RepoModel, with agent: AgentKind? = nil) {
@@ -123,20 +129,28 @@ final class PlainWords {
             if delay != .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled, let plan, run == nil, !working else { return }
             let names = names
-            let result = await Task.detached { () -> Result<(GitPlan, GitPreview), Error> in
-                Result {
-                    let named = try names.sorted { $0.key < $1.key }.reduce(plan) { try repo.renameInGitPlan(plan: $0, step: UInt32($1.key), name: $1.value) }
-                    return (named, try repo.previewGitPlan(plan: named, scope: scope, limit: RepoModel.logPage))
+            let (named, bad, result) = await Task.detached { () -> (GitPlan, Int?, Result<GitPreview, Error>) in
+                var (named, at): (GitPlan, Int?) = (plan, nil)
+                let result = Result { () throws -> GitPreview in
+                    for (step, name) in names.sorted(by: { $0.key < $1.key }) {
+                        at = step
+                        named = try repo.renameInGitPlan(plan: named, step: UInt32(step), name: name)
+                    }
+                    at = nil
+                    return try repo.previewGitPlan(plan: named, scope: scope, limit: RepoModel.logPage)
                 }
+                return (named, at, result)
             }.value
             guard !Task.isCancelled, self.names == names, run == nil, !working else { return }
             guard self.plan == plan else { look(model); return } // a message came in meanwhile
             switch result {
-            case let .success((named, preview)):
-                (self.plan, self.preview, self.names, nameProblem) = (named, preview, [:], nil)
+            case let .success(preview):
+                (self.plan, self.preview, self.names, nameProblem, badName) = (named, preview, [:], nil, nil)
             case let .failure(e):
-                // Without names it is only the picture that is missing: the steps are still right.
-                if names.isEmpty { preview = nil; ActivityLog.shared.add("plain words: no preview, \(e.kind)") } else { nameProblem = e.message }
+                if bad != nil { (nameProblem, badName) = (e.message, bad); return }
+                // Only the picture is missing: the steps are still right.
+                (self.plan, self.names, nameProblem, badName, preview) = (named, [:], nil, nil, nil)
+                ActivityLog.shared.add("plain words: no preview, \(e.kind)")
             }
         }
     }
@@ -401,8 +415,18 @@ struct PlainWordsPanel: View {
                 if let id = step.action.stash, let stash = model.stashes.first(where: { $0.id == id }) { Text(verbatim: stash.message).lineLimit(1) }
             }
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
+            if words.badName == n, let problem = words.nameProblem { note(problem) }
             ForEach(step.warnings, id: \.self) { note($0.text) }
+            if words.run == nil, let files = words.preview?.conflicts.first(where: { Int($0.step) == n })?.files {
+                note(String(localized: "Conflicts are likely in \(Self.list(files)). Otto stops there and you resolve them.")).help(files.joined(separator: "\n"))
+            }
         }
+    }
+
+    /// Names of a few files, without their folders.
+    static func list(_ files: [String]) -> String {
+        let names = files.prefix(3).map { ($0 as NSString).lastPathComponent }
+        return (names + (files.count > 3 ? ["+\(files.count - 3)"] : [])).joined(separator: ", ")
     }
 
     private var locked: Bool { words.working || words.run != nil }
@@ -450,7 +474,7 @@ struct PlainWordsPanel: View {
             return String(localized: "You see the result before anything runs. Your words, commit messages and names of branches, tags and stashes are sent, and the changes when a commit needs a message.")
         }
         if words.run != nil || plan.steps.isEmpty { return "" }
-        if let problem = words.nameProblem { return problem }
+        if words.nameProblem != nil { return String(localized: "The branch needs another name.") }
         if words.writing != nil { return String(localized: "AI is writing a message…") }
         if plan.steps.contains(where: \.needsMessage) { return String(localized: "The commit needs a message.") }
         if let preview = words.preview, !preview.coming.isEmpty || !preview.leaving.isEmpty {

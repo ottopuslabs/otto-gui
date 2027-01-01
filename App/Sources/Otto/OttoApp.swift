@@ -231,7 +231,7 @@ final class RepoModel {
     /// The sheet is open in which the uncommitted changes are sorted into commits.
     var splitting = false
     /// What the user says should happen, in plain words, while the panel for it is open under the history.
-    var telling: PlainWords? { didSet { if telling !== oldValue { oldValue?.forget() } } }
+    var telling: PlainWords? { didSet { if telling !== oldValue { oldValue?.end() } } }
     /// Release notes to write, in a sheet.
     var writingNotes: NotesRequest?
     /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.

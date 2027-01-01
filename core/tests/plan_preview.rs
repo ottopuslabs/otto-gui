@@ -6,7 +6,7 @@ mod common;
 use std::{fs, path::Path, sync::Arc};
 
 use common::*;
-use otto_core::{AgentKind, CoreError, GitAction, GitPlan, GitPreview, GitStep, LogRow, LogScope, RepoHandle, ResetMode};
+use otto_core::{AgentKind, CoreError, GitAction, GitPlan, GitPreview, GitStep, ExpectedConflict, LogRow, LogScope, RepoHandle, ResetMode};
 
 fn plan(actions: Vec<GitAction>) -> GitPlan {
     let steps = actions.into_iter().map(|action| GitStep { action, commits: vec![], count: 0, files: 0, warnings: vec![] }).collect();
@@ -101,6 +101,7 @@ fn merges_and_rebases_come_true() {
 #[test]
 fn what_leaves_the_history_is_said() {
     comes_true("pv-reset", false, |t| vec![GitAction::Reset { target: id(t, "main~1"), mode: ResetMode::Keep }], &[], &["three"]);
+    comes_true("pv-soft", true, |t| vec![branch("later", false), GitAction::Reset { target: id(t, "main~1"), mode: ResetMode::Mixed }], &[], &[]);
     comes_true("pv-move", false, |t| vec![branch("later", false), GitAction::Reset { target: id(t, "main~1"), mode: ResetMode::Keep }], &[], &[]);
     comes_true("pv-delete", false, |_| vec![GitAction::DeleteBranch { name: "side".into() }], &[], &["side two", "side one"]);
     comes_true("pv-rename", false, |_| vec![GitAction::RenameBranch { name: "side".into(), new_name: "apart".into() }], &[], &[]);
@@ -114,13 +115,31 @@ fn a_commit_on_a_remote_or_outside_the_scope_is_shown_as_it_is() {
     let repo = open(&tmp);
     let reset = plan(vec![GitAction::Reset { target: id(&tmp, "main~1"), mode: ResetMode::Soft }]);
     let p = repo.preview_git_plan(reset, LogScope::Local, 100).unwrap();
-    assert_eq!((p.rows.iter().filter(|r| r.summary == "three").count(), p.leaving.len(), p.changes), (1, 0, None), "the remote still has it");
+    assert_eq!((p.rows.iter().filter(|r| r.summary == "three").count(), p.leaving.len(), p.changes), (1, 0, Some(1)), "the remote still has it");
 
     // Only the checked-out branch is in sight, and the steps are about another one.
     let p = repo.preview_git_plan(plan(vec![GitAction::DeleteBranch { name: "side".into() }]), LogScope::Current, 100).unwrap();
     assert_eq!(subjects(&p, &p.leaving), ["side two", "side one"]);
     let p = repo.preview_git_plan(plan(vec![GitAction::Fetch]), LogScope::Current, 100).unwrap();
     assert_eq!(p.rows, repo.log(0, 100, LogScope::Current).unwrap());
+}
+
+#[test]
+fn likely_conflicts_are_found_without_touching_anything() {
+    let tmp = forked("pv-conflict");
+    commit_file(&tmp, "side one.txt", "ours", "ours");
+    commit_file(&tmp, "three.txt", "3", "3");
+    let (repo, side, three) = (open(&tmp), id(&tmp, "side~1"), id(&tmp, "main~2"));
+    let before = git_out(&tmp, &["status", "--porcelain"]);
+    let found = |actions: Vec<GitAction>| repo.preview_git_plan(plan(actions), LogScope::All, 100).unwrap().conflicts;
+    let at = |step, file: &str| vec![ExpectedConflict { step, files: vec![file.into()] }];
+    assert_eq!(found(vec![branch("backup", false), GitAction::Merge { branch: "side".into() }]), at(1, "side one.txt"));
+    assert_eq!(found(vec![GitAction::Rebase { onto: "side".into() }]), at(0, "side one.txt"));
+    assert_eq!(found(vec![GitAction::CherryPick { ids: vec![side] }]), at(0, "side one.txt"));
+    assert_eq!(found(vec![GitAction::CherryPick { ids: vec![id(&tmp, "side")] }]), []);
+    assert_eq!(found(vec![GitAction::Revert { id: three }]), at(0, "three.txt"));
+    assert_eq!(found(vec![GitAction::Revert { id: id(&tmp, "main") }]), []);
+    assert_eq!(git_out(&tmp, &["status", "--porcelain"]), before);
 }
 
 #[test]
