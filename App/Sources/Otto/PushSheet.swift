@@ -90,7 +90,7 @@ struct PushSheet: View {
             Divider()
             buttons.padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .frame(minWidth: 720, idealWidth: 1040, minHeight: 480, idealHeight: 660)
+        .resizableSheet("push", smallest: CGSize(width: 720, height: 480), ideal: CGSize(width: 1040, height: 660))
         .background { StepKeys(step: step) }
         // Follows the branch: an agent may commit while the window is open.
         .task(id: model.branches.first { $0.isHead && !$0.remote }) { await load() }
