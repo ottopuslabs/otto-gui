@@ -100,6 +100,30 @@ import Testing
         #expect(changed.minY >= clip.bounds.minY && changed.maxY <= clip.bounds.maxY - 120 - LogView.shade + 30, "what changes is above the dark")
     }
 
+    @Test func moreCommitsLeaveTheListWhereItIs() throws {
+        func view(_ count: Int, selection: HistorySelection = .uncommitted) -> LogView {
+            LogView(rows: (0..<count).map { Self.row($0) }, uncommitted: 0, selection: selection, loadMore: {}) { _ in }
+        }
+        let host = NSHostingView(rootView: view(200))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func find(_ view: NSView) -> NSTableView? { view as? NSTableView ?? view.subviews.lazy.compactMap(find).first }
+        let table = try #require(find(host)), clip = try #require(table.enclosingScrollView?.contentView)
+        table.scrollRowToVisible(200)
+        let place = clip.bounds.minY
+        host.rootView = view(400)
+        host.layoutSubtreeIfNeeded()
+        #expect(table.numberOfRows == 401 && table.selectedRow == 0)
+        #expect(clip.bounds.minY == place)
+        // A commit chosen elsewhere still comes into sight.
+        host.rootView = view(400, selection: .commit(Self.row(20).id))
+        host.layoutSubtreeIfNeeded()
+        #expect(table.selectedRow == 21 && table.rows(in: clip.documentVisibleRect).contains(21))
+    }
+
     func title(twoLine: Bool, branch: String = "main", detached: Bool = false, changes: Int = 5) -> String {
         let (c, table) = Self.table([Self.row(1)], twoLine: twoLine)
         (c.branch, c.detached, c.uncommitted) = (branch, detached, changes)

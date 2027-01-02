@@ -20,6 +20,7 @@ User-visible changes per version. The release workflow uses the matching section
 ### Fixed
 
 - A checkpoint, stash or branch chosen while Otto is still reading the repository stays chosen ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+- The history no longer jumps back to the chosen row when more commits load while you scroll down
 - The commit column stays in the window when the graph gets wider while you scroll
 - Hooks that look for their files by a pattern, such as `git diff --cached -- '*.ts'`, find them in a commit made with Otto too. They found none before, and let through what they stop in a terminal ([#145](https://github.com/ottopuslabs/otto-gui/issues/145))
 

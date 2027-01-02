@@ -138,12 +138,23 @@ struct LogView: NSViewRepresentable {
                 if let table, table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
             }
         }
+        func row(of selection: HistorySelection, in rows: [LogRow]) -> Int? {
+            switch selection {
+            case .uncommitted: 0
+            case let .commit(id): rows.firstIndex { $0.id == id }.map { $0 + 1 }
+            case .stash, .checkpoint, .branch: nil // in the sidebar, in the toolbar's menus
+            }
+        }
+        // Reloading drops the table's selection. Selected again below, it must not pull the list back to
+        // itself when more of the same history came in at the end.
+        var stays = false
         if branchChanged || c.rows != rows || c.uncommitted != uncommitted || c.tags != tags || c.remotes != remotes || c.reasons != reasons || c.coming != coming || c.leaving != leaving {
             let marked = c.coming != coming || c.leaving != leaving
             (c.coming, c.leaving) = (coming, leaving)
             // What the steps change comes into sight, once the selection below has had its say.
             if marked { DispatchQueue.main.async { [weak c] in c?.showChanges() } }
             (c.tags, c.remotes) = (tags, remotes)
+            stays = !branchChanged && c.selection == selection && c.rows.first != nil && c.rows.first?.id == rows.first?.id && row(of: selection, in: c.rows) != nil
             c.rows = rows
             c.uncommitted = uncommitted
             c.reasons = reasons
@@ -163,17 +174,14 @@ struct LogView: NSViewRepresentable {
             c.showChanges()
         }
         // Follow the model's selection (sidebar click, parent link, ⌘1/⌘2) without echoing it back.
-        let index: Int? = switch selection {
-        case .uncommitted: 0
-        case let .commit(id): rows.firstIndex { $0.id == id }.map { $0 + 1 }
-        case .stash, .checkpoint, .branch: nil // in the sidebar, in the toolbar's menus
-        }
+        let index = row(of: selection, in: rows)
+        c.selection = selection
         // A multiple selection that already contains the model's commit is left alone.
         if !(index.map { table.selectedRowIndexes.contains($0) } ?? (table.selectedRow == -1)) {
             c.syncing = true
             if let index {
                 table.selectRowIndexes([index], byExtendingSelection: false)
-                table.scrollRowToVisible(index)
+                if !stays { table.scrollRowToVisible(index) }
             } else {
                 table.deselectAll(nil)
             }
@@ -203,6 +211,8 @@ struct LogView: NSViewRepresentable {
         var coming: Set<String> = []
         var leaving: Set<String> = []
         var covered: CGFloat = 0
+        /// The model's selection as of the last update.
+        var selection: HistorySelection?
         weak var table: NSTableView?
         /// Lanes the graph column was last fitted to, and a width the user dragged it out to.
         private var fittedLanes = 0
