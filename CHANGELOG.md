@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### New
+
+- Diffs and the merge page colour many more files: Blood, Markdown, LaTeX, Clojure and other Lisps, Erlang, OCaml, Pascal, Ada, VHDL, Verilog, Fortran, Visual Basic, Nim, assembly, batch files, shaders, GraphQL, and also by name, such as CMakeLists.txt, .gitignore, .env and Jenkinsfile ([#146](https://github.com/ottopuslabs/otto-gui/issues/146))
+
 ## 0.9.0
 
 ### New
