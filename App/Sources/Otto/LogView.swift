@@ -154,7 +154,8 @@ struct LogView: NSViewRepresentable {
             // What the steps change comes into sight, once the selection below has had its say.
             if marked { DispatchQueue.main.async { [weak c] in c?.showChanges() } }
             (c.tags, c.remotes) = (tags, remotes)
-            stays = !branchChanged && c.selection == selection && c.rows.first != nil && c.rows.first?.id == rows.first?.id && row(of: selection, in: c.rows) != nil
+            stays = !branchChanged && c.selection == selection && !c.rows.isEmpty && rows.count >= c.rows.count
+                && zip(c.rows, rows).allSatisfy { $0.id == $1.id } && row(of: selection, in: c.rows) != nil
             c.rows = rows
             c.uncommitted = uncommitted
             c.reasons = reasons

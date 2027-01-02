@@ -101,8 +101,8 @@ import Testing
     }
 
     @Test func moreCommitsLeaveTheListWhereItIs() throws {
-        func view(_ count: Int, selection: HistorySelection = .uncommitted) -> LogView {
-            LogView(rows: (0..<count).map { Self.row($0) }, uncommitted: 0, selection: selection, loadMore: {}) { _ in }
+        func view(_ count: Int, every step: Int = 1, selection: HistorySelection = .uncommitted) -> LogView {
+            LogView(rows: stride(from: 0, to: count, by: step).map { Self.row($0) }, uncommitted: 0, selection: selection, loadMore: {}) { _ in }
         }
         let host = NSHostingView(rootView: view(200))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
@@ -122,6 +122,13 @@ import Testing
         host.rootView = view(400, selection: .commit(Self.row(20).id))
         host.layoutSubtreeIfNeeded()
         #expect(table.selectedRow == 21 && table.rows(in: clip.documentVisibleRect).contains(21))
+        // So does the chosen one when a search ends, also one that the newest commit was a hit of.
+        let hit = HistorySelection.commit(Self.row(300).id)
+        host.rootView = view(400, every: 100, selection: hit)
+        host.layoutSubtreeIfNeeded()
+        host.rootView = view(400, selection: hit)
+        host.layoutSubtreeIfNeeded()
+        #expect(table.selectedRow == 301 && table.rows(in: clip.documentVisibleRect).contains(301))
     }
 
     func title(twoLine: Bool, branch: String = "main", detached: Bool = false, changes: Int = 5) -> String {
