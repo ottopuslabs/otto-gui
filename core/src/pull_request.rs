@@ -174,7 +174,8 @@ fn publish(dir: &Path, git_dir: &Path, remote: &str, draft: &PullRequestDraft, s
             let mut add = vec!["add", "-A", "--"];
             let mut commit = vec!["commit", "-q", "-F", "-", "--only", "--"];
             add.extend(draft.paths.iter().map(String::as_str));
-            commit.extend(draft.paths.iter().map(String::as_str));
+            let literal: Vec<_> = draft.paths.iter().map(|p| format!(":(literal){p}")).collect(); // see `ops::command`
+            commit.extend(literal.iter().map(String::as_str));
             git_write(dir, &add, None)?;
             commit_on = Some(head(dir)?); // before it: it may be stopped just after the commit is made
             let message = if draft.signed { format!("{}\n\n{CO_AUTHOR}", draft.title.trim()) } else { draft.title.clone() };
@@ -744,6 +745,18 @@ esac
         fs::write(w.dir.join("picky"), "").unwrap();
         assert_eq!(w.post(&pr, &[comment("b.txt", 1, "b")], true), 1);
         assert!(w.review(1)["body"].as_str().unwrap().contains("Ask @"));
+    }
+
+    #[test]
+    fn a_hook_finds_its_files_by_pattern_and_names_stay_names() {
+        let w = World::new("hook-pattern");
+        w.write("[ab].txt", "wanted\n");
+        w.write("a.txt", "not this one\n");
+        let seen = w.dir.join("seen");
+        w.hook("pre-commit", &format!("git diff --cached --name-only -- '*.txt' > '{}'", seen.display()));
+        w.open(&w.draft(new("better"), &["[ab].txt"])).unwrap();
+        assert_eq!(fs::read_to_string(&seen).unwrap(), "[ab].txt\n");
+        assert_eq!(w.git(&["show", "--format=", "--name-only", "better"]).trim(), "[ab].txt");
     }
 
     #[test]

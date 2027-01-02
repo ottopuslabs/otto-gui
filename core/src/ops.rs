@@ -68,8 +68,13 @@ fn command(dir: &Path, args: &[&str]) -> Command {
         .env("LC_ALL", "C") // stable, parseable messages
         .env("GIT_OPTIONAL_LOCKS", "0") // reads never take index.lock while an agent is working
         .env("GIT_TERMINAL_PROMPT", "0") // a GUI has no terminal: fail instead of hanging on a prompt
-        .env("GIT_LITERAL_PATHSPECS", "1") // file names with * ? [ : are names, not patterns
         .env("GIT_EDITOR", "true"); // never open an editor (rebase/merge --continue keep their messages)
+    // File names with * ? [ : are names, not patterns. Not for a commit, whose hooks would inherit it: one that
+    // looks for its files with `git diff --cached -- '*.ts'` would find none and let everything pass.
+    let names_files = args.iter().skip_while(|a| **a != "--").nth(1).is_some() || args.iter().any(|a| a.starts_with("--pathspec-from-file"));
+    if names_files && args[0] != "commit" {
+        cmd.env("GIT_LITERAL_PATHSPECS", "1");
+    }
     cmd
 }
 

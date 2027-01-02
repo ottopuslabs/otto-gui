@@ -2,7 +2,7 @@
 //! tools see the same list. A stash is addressed by its commit id: `stash@{n}` shifts whenever an
 //! agent or a terminal stashes something.
 
-use std::{ffi::OsStr, path::Path};
+use std::path::Path;
 
 use crate::{
     CoreError, RepoHandle,
@@ -10,7 +10,7 @@ use crate::{
     conflicts::conflicts_are_fine,
     diff::FileDiff,
     history::FileChange,
-    ops::{git, git_write, git_write_env},
+    ops::{git, git_write},
     rewrite::{index_tree, tree_undo},
     write::argv,
 };
@@ -91,9 +91,7 @@ impl RepoHandle {
             }
             args.push("--");
             args.extend(paths.iter().map(String::as_str));
-            // To clear everything git runs itself with the pattern ":/", which literal paths would break.
-            let literal = OsStr::new(if paths.is_empty() { "0" } else { "1" });
-            git_write_env(dir, &args, None, &[("GIT_LITERAL_PATHSPECS", literal)])?;
+            git_write(dir, &args, None)?;
             let id = top(dir)?;
             if id == before {
                 return Err(CoreError::coded("nothing_to_stash", &[], "There are no changes to stash"));

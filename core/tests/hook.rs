@@ -44,6 +44,15 @@ fn explain(tmp: &Path, repo: &RepoHandle, hook: &str, output: &str, answer: &str
 const OK: &str = r#"{"text":"Why.","steps":[]}"#;
 
 #[test]
+fn a_hook_finds_its_files_by_pattern() {
+    let tmp = fresh_repo("hook-pattern");
+    let repo = open(&tmp);
+    stage(&tmp, "src/a.ts", "console.log(1)\n");
+    hook(&tmp, "pre-commit", "test -z \"$(git diff --cached --name-only -- '*.ts')\" || { echo 'no logs'; exit 1; }");
+    assert_eq!(stopped(repo.commit("One".into(), false)), ("pre-commit".into(), "no logs".into()));
+}
+
+#[test]
 fn a_hook_that_stops_a_commit_is_named() {
     let tmp = fresh_repo("hook-named");
     let repo = open(&tmp);
