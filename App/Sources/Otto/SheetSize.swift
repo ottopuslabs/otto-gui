@@ -24,6 +24,15 @@ private struct ResizableSheet: ViewModifier {
             .frame(minWidth: smallest.width, idealWidth: size.width, maxWidth: .infinity,
                    minHeight: smallest.height, idealHeight: size.height, maxHeight: .infinity)
             .background { SheetEdges(name: name, smallest: smallest) }
+            .modifier(OpensAtIdealSize())
+    }
+}
+
+/// From macOS 15 on a sheet opens as narrow as its content can be, whatever its ideal width is, and its window
+/// loses its smallest size.
+private struct OpensAtIdealSize: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) { content.presentationSizing(.fitted) } else { content }
     }
 }
 
