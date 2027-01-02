@@ -43,6 +43,8 @@ struct LogView: NSViewRepresentable {
     var leaving: Set<String> = []
     /// Height of what lies over the last rows: they scroll out from under it.
     var covered: CGFloat = 0
+    /// How far above that the rows begin to go dark.
+    static let shade: CGFloat = 150
     var act: (CommitAction) -> Void = { _ in }
     let select: (HistorySelection) -> Void
 
@@ -140,11 +142,7 @@ struct LogView: NSViewRepresentable {
             let marked = c.coming != coming || c.leaving != leaving
             (c.coming, c.leaving) = (coming, leaving)
             // What the steps change comes into sight, once the selection below has had its say.
-            if marked, let first = rows.firstIndex(where: { coming.contains($0.id) || leaving.contains($0.id) }) {
-                DispatchQueue.main.async { [weak table] in
-                    if let table, first + 1 < table.numberOfRows { table.scrollRowToVisible(first + 1) }
-                }
-            }
+            if marked { DispatchQueue.main.async { [weak c] in c?.showChanges() } }
             (c.tags, c.remotes) = (tags, remotes)
             c.rows = rows
             c.uncommitted = uncommitted
@@ -162,7 +160,7 @@ struct LogView: NSViewRepresentable {
             clip.scroll(to: clip.constrainBoundsRect(clip.bounds).origin) // back from the end, when less is covered
             scroll.reflectScrolledClipView(clip)
             // It grows with the steps it lists, and may now lie over what they change.
-            if let first = c.rows.firstIndex(where: { coming.contains($0.id) || leaving.contains($0.id) }) { table.scrollRowToVisible(first + 1) }
+            c.showChanges()
         }
         // Follow the model's selection (sidebar click, parent link, ⌘1/⌘2) without echoing it back.
         let index: Int? = switch selection {
@@ -232,7 +230,7 @@ struct LogView: NSViewRepresentable {
             if visibleLanes > fittedLanes || visibleLanes < fittedLanes - 1 {
                 fittedLanes = visibleLanes
                 column.width = max(Self.graphWidth(lanes: visibleLanes), widened ?? 0)
-                if twoLine { fit() }
+                if twoLine { fit() } else { makeRoom() }
             }
             squeeze()
         }
@@ -248,6 +246,15 @@ struct LogView: NSViewRepresentable {
                     (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? GraphCell)?.spacing = squeezed
                 }
             }
+        }
+
+        /// Brings the first commit that the steps add or take away into sight, clear of the dark that
+        /// the history ends in under the panel for them.
+        func showChanges() {
+            guard let table, let first = rows.firstIndex(where: { coming.contains($0.id) || leaving.contains($0.id) }), first + 1 < table.numberOfRows else { return }
+            let below = Int((covered > 0 ? LogView.shade : 0) / table.rowHeight)
+            table.scrollRowToVisible(min(first + 1 + below, table.numberOfRows - 1))
+            table.scrollRowToVisible(first + 1) // matters more, where there isn't room for both
         }
 
         @objc func resized() {

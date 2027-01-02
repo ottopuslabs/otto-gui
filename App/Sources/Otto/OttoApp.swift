@@ -1469,10 +1469,10 @@ private struct Workspace: View {
 
     /// The history goes dark towards the panel over it. Less in light mode, where its text is dark too.
     private var shade: some View {
-        let most = scheme == .dark ? 0.88 : 0.4
+        let most = scheme == .dark ? 0.88 : 0.32
         return LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(most * 0.6), location: 0.45),
                                       .init(color: .black.opacity(most), location: 1)], startPoint: .top, endPoint: .bottom)
-            .frame(height: covered + 150)
+            .frame(height: covered + LogView.shade)
             .opacity(telling ? 1 : 0)
             .animation(.easeInOut(duration: telling ? 0.7 : 0.35), value: telling) // slower than the panel: it settles in
             .animation(.easeInOut(duration: 0.35), value: covered)

@@ -64,8 +64,8 @@ import Testing
 
     /// The panel for plain words lies over the last rows: they scroll out from under it, and the header stays clear.
     @Test func rowsScrollOutFromUnderWhatCoversThem() async throws {
-        func view(_ covered: CGFloat) -> LogView {
-            LogView(rows: (0..<200).map { Self.row($0) }, uncommitted: 0, selection: .uncommitted, loadMore: {}, covered: covered) { _ in }
+        func view(_ covered: CGFloat, leaving: Set<String> = []) -> LogView {
+            LogView(rows: (0..<200).map { Self.row($0) }, uncommitted: 0, selection: .uncommitted, loadMore: {}, leaving: leaving, covered: covered) { _ in }
         }
         let host = NSHostingView(rootView: view(0))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
@@ -91,6 +91,12 @@ import Testing
         host.rootView = view(0)
         host.layoutSubtreeIfNeeded()
         #expect(abs(table.rect(ofRow: 200).maxY - clip.bounds.maxY) < 8, "no gap is left at the end")
+
+        table.scrollRowToVisible(0)
+        host.rootView = view(120, leaving: [Self.row(100).id])
+        host.layoutSubtreeIfNeeded()
+        let changed = table.rect(ofRow: 101)
+        #expect(changed.minY >= clip.bounds.minY && changed.maxY <= clip.bounds.maxY - 120 - LogView.shade + 30, "what changes is above the dark")
     }
 
     func title(twoLine: Bool, branch: String = "main", detached: Bool = false, changes: Int = 5) -> String {
@@ -138,6 +144,9 @@ import Testing
         #expect(graph.width == width(LogView.Coordinator.maxLanes))
         let cell = table.view(atColumn: 0, row: 150, makeIfNecessary: true) as? GraphCell
         #expect(cell.map { $0.x(11) + 4 <= graph.width } == true, "the last lane's node is inside the column")
+
+        let end = table.rect(ofColumn: table.numberOfColumns - 1).maxX
+        #expect(abs(end - (table.enclosingScrollView?.contentView.bounds.width ?? 0)) < 1, "the last column stays in sight")
 
         // Back up it narrows again; one lane fewer leaves it as it is, so scrolling doesn't make it jump.
         table.scrollRowToVisible(0)
