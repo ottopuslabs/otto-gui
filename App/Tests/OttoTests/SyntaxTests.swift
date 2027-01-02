@@ -69,13 +69,64 @@ import Testing
     }
 
     @Test(arguments: [
+        ("blood", "pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {", ["pub": Token.keyword, "fn": .keyword, "main": .function, "needs": .keyword, "fails": .keyword, "Stdio": .type, "sys": nil]),
+        ("blood", "    std.sys.Stdio.write_out(greet())? // note", ["write_out": .function, "greet": .function, "// note": .comment]),
+        ("blood", "test \"greets\" {", ["test": .keyword, "\"greets\"": .string]),
+        ("blood", "@derive(Copy, Eq)", ["@derive": .keyword, "Copy": .type]),
+        ("blood", "let n: u64 = 0xFFu8 + 'a'", ["let": .keyword, "u64": .keyword, "0xFFu8": .number, "'a'": .string]),
+        ("blood", "    version: \"0.1.0\"", ["version": nil, "\"0.1.0\"": .string]),
+        ("blood", "let class = node.test + r#fn", ["class": nil, "test": nil, "fn": nil]), // other languages' words, a member, a raw name
+        ("blood", "    * scale", ["scale": nil]), // no block comments, so this is a product
+        ("swift", "let needs = test + fork", ["needs": nil, "test": nil, "fork": nil]),
+        ("md", "# Title", ["# Title": .keyword]),
+        ("md", "- see `code`, **bold** and [a link](https://x.y) for it", ["-": .number, "`code`": .string, "**bold**": .type, "[a link]": .function, "see": nil, "for": nil]),
+        ("md", "> quoted", ["> quoted": .comment]),
+        ("tex", "\\section{For if} 50\\% $x^2$ % note", ["\\section": .keyword, "if": nil, "50": nil, "$x^2$": .string, "% note": .comment]),
+        ("erl", "loop(State) -> receive stop -> 1 end. % note", ["loop": .function, "State": nil, "receive": .keyword, "1": .number, "% note": .comment]),
+        ("clj", "(defn add-one [x] (my-fn \"s\" 1)) ; note", ["defn": .keyword, "add-one": nil, "my-fn": .function, "\"s\"": .string, "1": .number, "; note": .comment]),
+        ("lisp", "(list 'a 'b)", ["'a": nil]),
+        ("ml", "let rec f (x : 'a) = 'c' (* note *)", ["rec": .keyword, "'a": nil, "'c'": .string, "(* note *)": .comment]),
+        ("pas", "PROCEDURE Run(x: Integer); Begin s := 'it''s' { note } end;", ["PROCEDURE": .keyword, "Begin": .keyword, "'it''s'": .string, "{ note }": .comment, "end": .keyword]),
+        ("vb", "Dim s As String = \"it's\" ' note", ["Dim": .keyword, "\"it's\"": .string, "' note": .comment]),
+        ("f90", "INTEGER :: n = 5 ! note", ["INTEGER": .keyword, "5": .number, "! note": .comment]),
+        ("adb", "for I in X'Range loop -- note", ["for": .keyword, "X": .type, "loop": .keyword, "-- note": .comment]),
+        ("v", "assign q = en ? 1'b0 : 8'hFF; // note", ["assign": .keyword, "1'b0": .number, "8'hFF": .number, "q": nil, "// note": .comment]),
+        ("v", "`timescale 1ns", ["`timescale": .keyword]),
+        ("nim", "proc run() = discard # note", ["proc": .keyword, "run": .function, "# note": .comment]),
+        ("asm", "start: mov eax, 0x10 ; note", ["start:": .function, "mov": .keyword, "eax": nil, "0x10": .number, "; note": .comment]),
+        ("s", "    ldr x0, [x1, #4] // note", ["ldr": .keyword, "4": .number, "// note": .comment]),
+        ("bat", "IF EXIST \"a\" echo %PATH%", ["IF": .keyword, "\"a\"": .string, "%PATH%": .type]),
+        ("bat", "REM note", ["REM note": .comment]),
+        ("vim", "  \" note", ["\" note": .comment]),
+        ("vim", "nnoremap x 'y'", ["nnoremap": .keyword, "'y'": .string]),
+    ] as [(String, String, [String: Token?])])
+    func otherLanguages(path ext: String, line: String, expected: [String: Token?]) {
+        for (word, token) in expected { #expect(Self.role(word, in: line, "f." + ext) == token, "\(word) in \(line)") }
+    }
+
+    /// Extensions and file names that were plain once: a line in that language has a coloured comment.
+    @Test(arguments: [
+        ("// c", ["a.mts", "a.cts", "a.hh", "a.hxx", "a.cxx", "a.ino", "a.cu", "a.metal", "a.glsl", "a.hlsl", "a.wgsl", "a.odin", "a.vala", "a.d", "a.hx", "a.csx", "a.fsx",
+                  "a.sbt", "a.astro", "a.thrift", "a.prisma", "a.bicep", "a.cue", "a.jsonnet", "a.gleam", "a.res", "a.qml", "a.gdshader", "a.pbxproj", "a.xcconfig", "a.strings", "Jenkinsfile", "go.mod", "a.sv"]),
+        ("# c", ["a.pyi", "a.rake", "a.gemspec", "a.podspec", "a.ksh", "a.bats", "a.awk", "a.tcl", "a.pm", "a.raku", "a.cr", "a.nims", "a.coffee", "a.hcl", "a.tfvars", "a.graphql", "a.psm1", "a.bzl",
+                 "a.nu", "a.gd", "a.pp", "a.rego", "a.jq", "a.mojo", "CMakeLists.txt", "Dockerfile.dev", "Containerfile", "Justfile", "Vagrantfile", "Fastfile", ".zshrc", ".bashrc", "BUILD",
+                 ".gitignore", ".gitattributes", ".gitconfig", ".editorconfig", ".npmrc", ".env", ".env.local", "a.cfg", "a.tres"]),
+        ("-- c", ["a.purs", "a.idr", "a.agda", "a.dhall", "a.applescript", "a.pgsql", "a.plsql", "a.luau", "a.ads", "a.vhd", "a.vhdl"]),
+        ("<!-- c -->", ["a.xhtml", "a.xsd", "a.xsl", "a.xib", "a.resx", "a.entitlements", "a.vbproj", "a.targets", "a.erb", "a.ejs", "a.hbs", "a.twig", "a.cshtml", "a.razor", "a.mdx"]),
+        ("; c", ["a.el", "a.scm", "a.rkt", "a.cljs", "a.edn", "a.fnl", "a.wat", "a.nasm"]),
+    ]) func moreFiles(comment: String, paths: [String]) {
+        for p in paths { #expect(Self.role(comment, in: comment, "dir/" + p) == .comment, "\(p)") }
+        #expect(Self.role("\"k\"", in: "\"k\": 1", "a.ipynb") == .type)
+    }
+
+    @Test(arguments: [
         (Syntax.slash, ["swift", "rs", "js", "jsx", "mjs", "cjs", "ts", "tsx", "go", "java", "kt", "kts", "scala", "c", "h", "cc", "cpp", "hpp", "m", "mm",
                         "cs", "fs", "dart", "php", "css", "scss", "less", "proto", "groovy", "gradle", "zig", "sol", "vue", "svelte"]),
         (.hash, ["py", "rb", "sh", "bash", "zsh", "fish", "pl", "r", "ex", "exs", "jl", "nix", "tf", "cmake", "mk", "ps1"]),
         (.data, ["yml", "yaml", "toml", "json", "jsonc", "json5", "ini", "conf", "env", "properties", "lock"]),
         (.dash, ["sql", "lua", "hs", "elm"]),
         (.markup, ["html", "htm", "xml", "plist", "svg", "xaml", "csproj", "props", "storyboard"]),
-        (.plain, ["txt", "md", ""]),
+        (.plain, ["txt", "log", "csv", ""]),
     ])
     func extensions(family: Syntax, exts: [String]) {
         for e in exts {
