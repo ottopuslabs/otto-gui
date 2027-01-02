@@ -2,6 +2,12 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## Unreleased
+
+### Changed
+
+- The window that shows what a push will send can be made larger or smaller by dragging its edges, and opens the next time at the size you left it ([#148](https://github.com/ottopuslabs/otto-gui/issues/148))
+
 ## 0.9.0
 
 ### New
