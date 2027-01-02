@@ -142,6 +142,7 @@ struct ConflictView: View {
                 } primaryAction: {
                     document.takeAll(take, ignoringSpace: ignoreSpace)
                 }
+                .id(take) // a new button: the old one would keep its width, and the longer text be cut
                 .disabled(!take && there.isEmpty)
                 .help(take ? String(localized: "Changes only one side made that are not in the result: \(missing.count)")
                     : String(localized: "Changes only one side made that are in the result: \(there.count)"))
