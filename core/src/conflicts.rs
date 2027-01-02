@@ -5,7 +5,9 @@ use std::path::Path;
 
 use crate::{
     CoreError, RepoHandle,
+    hook::git_commit,
     ops::{git, git_write},
+    side_changes::{self, SideChange},
     write::argv,
 };
 
@@ -46,6 +48,9 @@ pub struct ConflictFile {
     pub source: String,
     pub texts: Vec<String>,
     pub regions: Vec<ConflictRegion>,
+    /// What only one side changed in the texts, in order.
+    #[uniffi(default = [])]
+    pub changes: Vec<SideChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -123,7 +128,7 @@ fn first_lines(t: &str) -> String {
 }
 
 pub(crate) fn file(text: &str) -> Result<ConflictFile, CoreError> {
-    let mut file = ConflictFile { source: text.into(), texts: Vec::new(), regions: Vec::new() };
+    let mut file = ConflictFile { source: text.into(), texts: Vec::new(), regions: Vec::new(), changes: Vec::new() };
     for s in parse(text)? {
         match s {
             Segment::Text(t) => file.texts.push(t),
@@ -167,7 +172,7 @@ pub(crate) fn operation(git_dir: &Path) -> Option<OperationKind> {
     }
 }
 
-fn verb(kind: OperationKind) -> &'static str {
+pub(crate) fn verb(kind: OperationKind) -> &'static str {
     match kind {
         OperationKind::Merge => "merge",
         OperationKind::Rebase => "rebase",
@@ -180,7 +185,7 @@ pub(crate) fn head(dir: &Path) -> Result<String, CoreError> {
     Ok(git(dir, &["rev-parse", "HEAD"], &[])?.trim().to_string())
 }
 
-fn conflicted(dir: &Path) -> Result<Vec<String>, CoreError> {
+pub(crate) fn conflicted(dir: &Path) -> Result<Vec<String>, CoreError> {
     Ok(git(dir, &["diff", "--name-only", "--diff-filter=U"], &[])?.lines().map(String::from).collect())
 }
 
@@ -240,8 +245,11 @@ impl RepoHandle {
 
     /// The whole of `path` as it is in the working tree now, cut at its conflicts.
     pub fn conflict_file(&self, path: String) -> Result<ConflictFile, CoreError> {
-        let text = std::fs::read_to_string(self.workdir_path()?.join(&path)).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
-        file(&text)
+        let dir = self.workdir_path()?;
+        let text = std::fs::read_to_string(dir.join(&path)).map_err(|e| CoreError::Git { msg: format!("{path}: {e}") })?;
+        let mut file = file(&text)?;
+        file.changes = side_changes::of(&dir, &path, &file);
+        Ok(file)
     }
 
     /// Replaces the file's conflict regions with `resolutions` (one per region, in order),
@@ -360,8 +368,8 @@ impl RepoHandle {
             };
             let result = match kind {
                 // strip: without an editor git would leave its "# Conflicts:" list in the message.
-                OperationKind::Merge => git_write(dir, &["commit", "--no-edit", "--cleanup=strip"], None),
-                _ => git_write(dir, &[verb(kind), "--continue"], None),
+                OperationKind::Merge => git_commit(dir, &["commit", "--no-edit", "--cleanup=strip"], None),
+                _ => git_commit(dir, &[verb(kind), "--continue"], None),
             };
             conflicts_are_fine(dir, result)?;
             // Finished: undoable back to `before`. Stopped again: abort is the way out.
@@ -427,7 +435,7 @@ mod tests {
         assert_eq!(f.regions, regions(FILE).unwrap());
         let joined = format!("{}X\n{}{}", f.texts[0], f.texts[1], f.texts[2]); // the second resolved to nothing
         assert_eq!(joined, splice(FILE, &["X\n".into(), "".into()]).unwrap(), "what the view shows is what Resolve File writes");
-        assert_eq!(file("plain\n").unwrap(), ConflictFile { source: "plain\n".into(), texts: vec!["plain\n".into()], regions: vec![] });
+        assert_eq!(file("plain\n").unwrap(), ConflictFile { source: "plain\n".into(), texts: vec!["plain\n".into()], regions: vec![], changes: vec![] });
     }
 
     #[test]

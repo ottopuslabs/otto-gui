@@ -32,7 +32,8 @@ struct Controls: ToolbarContent {
             ToolbarItem(placement: .navigation) { BranchMenu(model: model, newBranch: newBranch).equatable() }
         }
         // What is running (fetching, pushing), or what just happened and how to undo it.
-        if model.busy != nil || model.notice != nil || Updater.shared.offer != nil {
+        // A new version too, while the sidebar that shows it is hidden.
+        if model.busy != nil || model.notice != nil || (sidebarHidden && Updater.shared.offer != nil) {
             ToolbarItem(placement: .principal) { status }
         }
         if #available(macOS 26, *) { ToolbarSpacer(.flexible) } // the rest goes to the right edge
@@ -106,20 +107,52 @@ struct Controls: ToolbarContent {
             }
             .font(.callout)
             .padding(.horizontal, 10)
-        } else if let release = Updater.shared.offer {
-            // Quiet: below a busy state or a notice, and only a menu.
-            Menu {
-                Button("What's New") { NSWorkspace.shared.open(release.url) }
-                Button(Updater.shared.homebrew ? String(localized: "Update: Copy “\(Updater.shared.command)”") : String(localized: "Update: Open Download Page")) {
-                    if Updater.shared.update() { model.announce(String(localized: "Copied \(Updater.shared.command)")) }
-                }
-                Divider()
-                Button("Skip This Version") { Updater.shared.skip() }
-            } label: {
-                Label("Otto \(release.tag.trimmingPrefix("v")) is available", systemImage: "arrow.down.circle")
-            }
-            .menuIndicator(.hidden).font(.callout)
+        } else if sidebarHidden, let release = Updater.shared.offer {
+            UpdateMenu(model: model, release: release).compact // below a busy state or a notice
         }
+    }
+}
+
+/// A new version is out: at the bottom of the sidebar, or in the toolbar while that is hidden.
+struct UpdateMenu: View {
+    let model: RepoModel
+    let release: Release
+    @State private var hovering = false
+
+    var body: some View {
+        Menu { items } label: {
+            title
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .contentShape(Capsule())
+                .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .onHover { hovering = $0 }
+    }
+
+    var compact: some View {
+        Menu { items } label: { title }
+            .labelStyle(.titleAndIcon) // on the menu: without it the toolbar keeps only the arrow, which looks like Pull
+            .menuIndicator(.hidden)
+            .font(.callout)
+    }
+
+    private var title: some View {
+        Label("Otto \(release.tag.trimmingPrefix("v")) is available", systemImage: "arrow.down.circle")
+    }
+
+    @ViewBuilder private var items: some View {
+        Button("What's New") { NSWorkspace.shared.open(release.url) }
+        Button(Updater.shared.homebrew ? String(localized: "Update: Copy “\(Updater.shared.command)”") : String(localized: "Update: Open Download Page")) {
+            if Updater.shared.update() { model.announce(String(localized: "Copied \(Updater.shared.command)")) }
+        }
+        Divider()
+        Button("Skip This Version") { Updater.shared.skip() }
     }
 }
 
@@ -128,6 +161,7 @@ struct Sidebar: View {
     @Bindable var model: RepoModel
     let newBranch: (String?) -> Void
     @State private var profile = false
+    /// Of all that stands below the list: the profile button, and a new version above it.
     @State private var profileHeight: CGFloat = 0
 
     var body: some View {
@@ -140,13 +174,16 @@ struct Sidebar: View {
                 PlacesButton(model: model).padding(.horizontal, 8).padding(.bottom, 8)
             }
             BranchList(model: model, newBranch: newBranch)
-                .mask { fade(above: profileHeight) } // names fade out before they reach the profile button
+                .mask { fade(above: profileHeight) } // names fade out before they reach what is below
         }
         .onPreferenceChange(ProfileHeight.self) { profileHeight = $0 }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ProfileButton(model: model) { profile = true }
-                .padding(8)
-                .background(GeometryReader { Color.clear.preference(key: ProfileHeight.self, value: $0.size.height) })
+            VStack(spacing: 4) {
+                if let release = Updater.shared.offer { UpdateMenu(model: model, release: release) }
+                ProfileButton(model: model) { profile = true }
+            }
+            .padding(8)
+            .background(GeometryReader { Color.clear.preference(key: ProfileHeight.self, value: $0.size.height) })
         }
         .sheet(isPresented: $profile) { ProfileSheet(model: model) }
     }

@@ -10,15 +10,16 @@ main ──●──────────────────────
        feature/live-refresh ───┘
 ```
 
-- **main** holds only shipped releases. Every commit on it is a tagged version.
+- **main** holds only shipped releases. Every commit on it is a tagged version. GitHub takes changes to it only
+  through a pull request with green `core` and `mac` checks, from everyone.
 - **release/X.Y.Z** is the release candidate. It branches from `main`, and features merge into it with `--no-ff`.
 - **feature/\<name\>** branches from the current `release/X.Y.Z`. Each feature lands as one merge commit.
 - **Release candidates:** tag `vX.Y.Z-rc.N` on the release branch whenever you hand out a test build.
 - **Shipping:**
   1. Bump the version in `core/Cargo.toml` and rename `Unreleased` in `CHANGELOG.md` to the version.
-  2. Merge `release/X.Y.Z` into `main` with `--no-ff`.
-  3. Tag `vX.Y.Z`.
-  4. Delete the release branch.
+  2. Open a pull request from `release/X.Y.Z` to `main` and merge it with a merge commit once CI is green.
+  3. Tag `vX.Y.Z` on that merge commit and push the tag.
+  4. Delete your local release branch. The one on GitHub stays: `release/*` can't be deleted there.
 - **Fixes after a release:**
   1. Create `release/X.Y.(Z+1)` from tag `vX.Y.Z`.
   2. Apply the same flow.
@@ -29,8 +30,10 @@ main ──●──────────────────────
 git switch release/0.1.0
 git tag v0.1.0-rc.1 && git push origin release/0.1.0 v0.1.0-rc.1   # test build (prerelease)
 # …fixes land as feature/fix branches merged into release/0.1.0, more rc tags as needed…
-git switch main && git merge --no-ff release/0.1.0
-git tag v0.1.0 && git push origin main v0.1.0                       # the release
+gh pr create --base main --head release/0.1.0 --title "Otto 0.1.0" --body ""
+gh pr merge release/0.1.0 --merge                                   # once CI is green
+git switch main && git pull --ff-only
+git tag v0.1.0 && git push origin v0.1.0                            # the release
 git branch -d release/0.1.0
 ```
 

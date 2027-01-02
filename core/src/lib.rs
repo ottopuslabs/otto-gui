@@ -16,10 +16,13 @@ mod environments;
 mod forge;
 mod graph;
 mod history;
+mod hook;
 mod oplog;
 mod ops;
 mod order;
 mod outgoing;
+mod plain_words;
+mod plan_preview;
 mod pool;
 mod presence;
 mod process;
@@ -29,6 +32,7 @@ mod repo;
 mod review;
 mod rewrite;
 mod settings;
+mod side_changes;
 mod split;
 mod staging;
 mod stash;
@@ -47,20 +51,24 @@ pub use ai_server::ModelServer;
 pub use ask_history::{HistoryAnswer, HistoryHit};
 pub use branches::{BranchRow, TagRow};
 pub use checkpoint::{Checkpoint, CheckpointChanges};
-pub use conflicts::{ConflictRegion, OperationKind, OperationState, Side};
+pub use conflicts::{ConflictFile, ConflictRegion, OperationKind, OperationState, Side};
 pub use create::{clone_repo, init_repo};
 pub use diff::{DiffLine, FileDiff, Hunk, LineKind, Span, SplitRow};
 pub use discussion::{Discussion, PullRequestNote, PullRequestThread, ThreadLine, Verdict, place_threads};
 pub use environments::{AppEnvironment, EnvironmentSource, EnvironmentPick};
 pub use forge::Forge;
 pub use history::{CommitDetail, FileChange};
+pub use hook::{HookExplanation, HookStep};
 pub use outgoing::Outgoing;
+pub use plain_words::{GitAction, GitPlan, GitPlanPin, GitRun, GitStep, PlanCommit, StepWarning};
+pub use plan_preview::{ExpectedConflict, GitPreview};
 pub use pool::{PoolAdvice, PoolChoice, PoolItem, PoolItemKind, PoolPlan, PoolReason, PoolReplaced, PoolStep};
 pub use presence::{BranchPlaces, EnvironmentCell, EnvironmentColumn, PlacedBranch, Presence, PresenceReason};
 pub use process::StopSignal;
 pub use pull_request::{PullRequest, PullRequestDraft, PullRequestOutcome, PullRequestPlace, PullRequestSetup};
 pub use release_notes::{NoteCommit, ReleaseNote, ReleaseNotes};
 pub use review::{CommentPlace, Review, ReviewComment, ReviewTarget, Severity, place_comments};
+pub use side_changes::SideChange;
 pub use split::{SplitCommit, SplitOutcome, SplitPiece, SplitPlan, SplitProblem};
 pub use staging::HunkAction;
 pub use stash::StashRow;
@@ -74,10 +82,13 @@ pub use worktrees::{WorktreePlan, WorktreeRow, WorktreeState};
 
 uniffi::setup_scaffolding!();
 
-#[derive(Debug, thiserror::Error, uniffi::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
     #[error("{msg}")]
     Git { msg: String },
+    /// A hook of the repository stopped the commit; `msg` is what it said.
+    #[error("{msg}")]
+    Hook { hook: String, msg: String },
     /// Another process (an agent, a terminal) is writing to the repository; try again shortly.
     #[error("Another process is writing to this repository: {msg}")]
     Locked { msg: String },

@@ -54,6 +54,28 @@ final class ActivityLog: @unchecked Sendable {
         }
     }
 
+    private var ready = false
+
+    /// Once per launch: how long it took from starting the process until the first repository is on screen.
+    @MainActor func showsFirstRepository() {
+        guard !ready else { return }
+        ready = true
+        // What was just read is drawn when the main thread gets around to it: after that.
+        DispatchQueue.main.async { [self] in
+            CATransaction.flush()
+            guard let began = Self.processStart else { return }
+            add("usable \(Int((Date.now.timeIntervalSince(began) * 1000).rounded())) ms after the start")
+        }
+    }
+
+    static var processStart: Date? {
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let start = info.kp_proc.p_starttime
+        return Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1e6)
+    }
+
     /// The last line of a run that ended as it should.
     func end() { add(Self.quit) }
 

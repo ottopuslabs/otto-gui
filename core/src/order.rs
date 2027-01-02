@@ -63,6 +63,8 @@ pub struct History {
     pub head: Option<ObjectId>,
     /// In the order they were found; everything below refers to a commit by its position here.
     ids: Vec<ObjectId>,
+    /// How many of them there are in the repository; the rest are from `extend`.
+    found: usize,
     /// Commit n's parents are `parents[first_parent[n]..first_parent[n + 1]]`.
     parents: Vec<u32>,
     first_parent: Vec<u32>,
@@ -138,6 +140,7 @@ impl History {
             tips: tips.to_vec(),
             shallow: Vec::new(),
             head: None,
+            found: ids.len(),
             ids,
             parents,
             first_parent,
@@ -157,7 +160,8 @@ impl History {
         for &p in &self.parents {
             children[p as usize] += 1;
         }
-        let time = |n: u32| r.find_commit(self.ids[n as usize]).ok().and_then(|c| c.time().ok()).map_or(0, |t| t.seconds);
+        // Commits that aren't made yet are the newest.
+        let time = |n: u32| if n as usize >= self.found { i64::MAX } else { r.find_commit(self.ids[n as usize]).ok().and_then(|c| c.time().ok()).map_or(0, |t| t.seconds) };
         let mut ready: Vec<u32> = (0..self.ids.len() as u32).filter(|&n| children[n as usize] == 0).collect();
         let head = self.head_index();
         ready.sort_by_cached_key(|&n| (Some(n) == head, time(n))); // popped from the end
@@ -188,9 +192,25 @@ impl History {
         self.order.iter().map(|&n| self.ids[n as usize]).collect()
     }
 
-    /// HEAD's place in `ids`: the tips come first, in their order.
+    /// HEAD's place in `ids`: the tips come first, in their order, and what `extend` adds last.
     fn head_index(&self) -> Option<u32> {
-        self.head.and_then(|h| self.tips.iter().position(|t| *t == h)).map(|n| n as u32)
+        let h = self.head?;
+        let added = || self.ids[self.found..].iter().position(|t| *t == h).map(|n| n + self.found);
+        self.tips.iter().position(|t| *t == h).or_else(added).map(|n| n as u32)
+    }
+
+    /// Adds commits that aren't made yet, each after its parents, and puts HEAD at `head`: a tip or one of them.
+    pub fn extend(&mut self, r: &gix::Repository, made: &[(ObjectId, Vec<ObjectId>)], head: Option<ObjectId>) {
+        for (id, parents) in made {
+            let at = |p: &ObjectId| self.ids.iter().rposition(|x| x == p).map(|n| n as u32);
+            let parents: Vec<u32> = parents.iter().filter_map(at).collect();
+            self.parents.extend(parents);
+            self.first_parent.push(self.parents.len() as u32);
+            self.ids.push(*id);
+        }
+        self.head = head;
+        self.sort(r);
+        self.lanes = vec![self.start()];
     }
 
     /// The lanes above the first row: the working tree's, which waits for HEAD, so HEAD's branch

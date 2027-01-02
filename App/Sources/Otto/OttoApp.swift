@@ -230,8 +230,12 @@ final class RepoModel {
     var tidyHint: TidyHint?
     /// The sheet is open in which the uncommitted changes are sorted into commits.
     var splitting = false
+    /// What the user says should happen, in plain words, while the panel for it is open under the history.
+    var telling: PlainWords? { didSet { if telling !== oldValue { oldValue?.end() } } }
     /// Release notes to write, in a sheet.
     var writingNotes: NotesRequest?
+    /// The hook that stopped the last commit, while its sheet is open.
+    var hookFailure: HookFailure? { didSet { if oldValue?.id != hookFailure?.id { oldValue?.stop.stop() } } }
     /// A push being looked at before it goes, in a sheet; `confirmedPush` is what the user agreed to there.
     var pushing: PushRequest?
     @ObservationIgnored var confirmedPush: (seen: Outgoing, force: Bool)?
@@ -351,7 +355,7 @@ final class RepoModel {
     /// An operation failed (git's own message): shown as an alert.
     var alert: String? { didSet { if alert != nil { ActivityLog.shared.add("alert") } } }
     /// A read is running; `waiting` is the one to start after it (true: everything, false: status).
-    private var refreshing = false
+    private(set) var refreshing = false
     private var waiting: Bool?
     /// What the history, tags and checkpoints on screen were read for. They can't have changed while it's the same.
     private var shown: (refs: UInt64, scope: LogScope)?
@@ -378,9 +382,11 @@ final class RepoModel {
             (foldAll, foldToggled) = (folds?["all"] as? Bool ?? false, Set(folds?["toggled"] as? [String] ?? []))
             repo.setFolds(all: foldAll, toggled: Array(foldToggled))
             pins = Pins.load(root, from: pinStore)
+            // First, as the read begins at once: what changes during it is then read again.
+            let watching = Result { try repo.watch(observer: WatchBridge(model: self)) }
             refresh()
             loadIdentity()
-            try repo.watch(observer: WatchBridge(model: self))
+            try watching.get()
             if UserDefaults.standard.object(forKey: "maintenance") as? Bool ?? true {
                 Task.detached(priority: .background) { _ = try? repo.maintain() }
             }
@@ -403,6 +409,7 @@ final class RepoModel {
     private func close() {
         repo?.cancelSearch()
         endQuestion()
+        hookFailure = nil
         rebuild?.discard()
         rebuild = nil
         repo = nil
@@ -413,7 +420,7 @@ final class RepoModel {
         (proposals, proposing, identity, error, notice) = ([:], [], nil, nil, nil)
         (merges, merging, unresolved, mergeFiles, operating) = ([:], nil, [], [], false)
         (tidyHint, tidying, splitting, writingNotes) = (nil, nil, false, nil)
-        (pushing, confirmedPush, pullsBeforePush) = (nil, nil, false)
+        (pushing, confirmedPush, pullsBeforePush, telling) = (nil, nil, false, nil)
         reviews.values.forEach { $0.stop.stop() }
         summaries.values.forEach { $0.stop.stop() }
         summaries = [:]
@@ -463,8 +470,10 @@ final class RepoModel {
         guard let repo else { return }
         if refreshing { waiting = everything || waiting == true; return }
         refreshing = true
+        // Begun here, not in the task below: at launch the main thread is busy with the window for a while yet.
+        let reading = everything ? beginReading(repo) : nil
         Task {
-            if everything { await readEverything(repo) } else { await readStatus(repo) }
+            if let reading { await show(reading, of: repo) } else { await readStatus(repo) }
             guard isOpen(repo) else { return }
             refreshing = false
             if let next = waiting {
@@ -508,47 +517,66 @@ final class RepoModel {
         if file == commitFile { loadCommitDiff() } else { commitFile = file }
     }
 
-    private func readEverything(_ repo: RepoHandle) async {
-        let (scope, shown) = (logScope, shown)
+    /// What a read of everything found. The history, tags and checkpoints only when they can have `moved`.
+    private struct Reading {
+        let name: Result<String, Error>, status: Result<([ChangeRow], [LostTest]), Error>, log: Result<[LogRow], Error>?
+        let operation: OperationState?, undoLabel: String?, stashes: [StashRow], branches: [BranchRow], worktrees: [WorktreeRow]
+        let aiEnabled: Bool, tags: [TagRow]?, checkpoints: [Checkpoint]?, hint: TidyHint?
+        let refs: UInt64?, moved: Bool
+        /// What was asked for, and `writes` when it was.
+        let scope: LogScope, history: HistorySelection, loaded: UInt32, limit: UInt32, writes: Int
+    }
+
+    private func beginReading(_ repo: RepoHandle) -> Task<Reading, Never> {
+        let (scope, shown, reach, writes, selection) = (logScope, shown, reach, writes, history)
         // As many rows as are loaded: one page only would throw a reader far down back to the top.
         let loaded = scope == logged ? UInt32(log.count) : 0
         let limit = max(Self.logPage, loaded, reach)
-        async let name = Result { try repo.headName() }
-        async let status = Result { try repo.statusWithLostTests() }
-        async let state = try? repo.operationState()
-        let before = writes
-        async let undo = repo.undoLabel()
-        async let stashList = (try? repo.stashes()) ?? []
-        async let branchList = (try? repo.branches()) ?? []
-        async let worktreeList = (try? repo.worktrees()) ?? []
-        async let ai = (try? repo.aiEnabled()) ?? true
-        async let version = try? repo.refsVersion()
+        return Task.detached(priority: .userInitiated) {
+            async let name = Result { try repo.headName() }
+            async let status = Result { try repo.statusWithLostTests() }
+            async let state = try? repo.operationState()
+            async let undo = repo.undoLabel()
+            async let stashList = (try? repo.stashes()) ?? []
+            async let branchList = (try? repo.branches()) ?? []
+            async let worktreeList = (try? repo.worktrees()) ?? []
+            async let ai = (try? repo.aiEnabled()) ?? true
+            async let version = try? repo.refsVersion()
 
-        let refs = await version // before what depends on it: a change in between is then read next time
-        let moved = refs == nil || refs != shown?.refs || scope != shown?.scope || reach > loaded
-        async let history = moved ? Result { try repo.log(skip: 0, limit: limit, scope: scope) } : nil
-        async let tagList = moved ? try? repo.tags() : nil
-        async let checkpointList = moved ? try? repo.checkpoints() : nil
-        async let tidy = moved ? (try? repo.tidyHint()) ?? nil : nil
+            let refs = await version // before what depends on it: a change in between is then read next time
+            let moved = refs == nil || refs != shown?.refs || scope != shown?.scope || reach > loaded
+            async let history = moved ? Result { try repo.log(skip: 0, limit: limit, scope: scope) } : nil
+            async let tagList = moved ? try? repo.tags() : nil
+            async let checkpointList = moved ? try? repo.checkpoints() : nil
+            async let tidy = moved ? (try? repo.tidyHint()) ?? nil : nil
+            return await Reading(name: name, status: status, log: history, operation: state, undoLabel: undo, stashes: stashList,
+                                 branches: branchList, worktrees: worktreeList, aiEnabled: ai, tags: tagList, checkpoints: checkpointList,
+                                 hint: tidy, refs: refs, moved: moved, scope: scope, history: selection, loaded: loaded,
+                                 limit: limit, writes: writes)
+        }
+    }
 
-        let (branch, found, log) = await (name, status, history)
-        let (operation, undoLabel, stashes, branches) = await (state, undo, stashList, branchList)
-        let (worktrees, aiEnabled, tags, checkpoints) = await (worktreeList, ai, tagList, checkpointList)
-        let hint = await tidy
+    private func show(_ reading: Task<Reading, Never>, of repo: RepoHandle) async {
+        let read = await reading.value
+        let (branch, found, log) = (read.name, read.status, read.log)
+        let (stashes, branches, worktrees, tags, checkpoints) = (read.stashes, read.branches, read.worktrees, read.tags, read.checkpoints)
+        let (refs, moved, scope, loaded, limit) = (read.refs, read.moved, read.scope, read.loaded, read.limit)
         guard isOpen(repo) else { return }
         // Nothing waits from here on, so it all appears together.
-        self.aiEnabled = aiEnabled
-        self.operation = operation
+        aiEnabled = read.aiEnabled
+        operation = read.operation
         self.worktrees = worktrees
-        if writes == before { self.undoLabel = undoLabel }
+        if writes == read.writes { undoLabel = read.undoLabel }
         self.branches = branches
         if busy == nil { switching = nil }
         self.stashes = stashes
         if moved { (self.tags, self.checkpoints, self.shown) = (tags ?? [], checkpoints ?? [], nil) }
-        if moved { offer(hint) }
-        // Applied with its removal, deleted, or taken by another tool: back to the changes.
-        if case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
-        if case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
+        if moved { offer(read.hint) }
+        // Applied with its removal, deleted, or taken by another tool: back to the changes. One chosen while
+        // this was read may be newer than what was found; the next read knows it.
+        let known = history == read.history
+        if known, case let .stash(id) = self.history, !stashes.contains(where: { $0.id == id }) { self.history = .uncommitted }
+        if known, case let .checkpoint(id) = self.history, let checkpoints, !checkpoints.contains(where: { $0.id == id }) { self.history = .uncommitted }
         do {
             let (branch, (rows, lostTests), log) = (try branch.get(), try found.get(), try log?.get())
             if branch != self.branch { // another branch has other changes
@@ -561,7 +589,7 @@ final class RepoModel {
             let switched = !self.branch.isEmpty && branch != self.branch
             self.branch = branch; self.rows = rows; self.lostTests = lostTests; self.error = nil
             // A view ends with its branch, and with a checkout, which is about the branch checked out.
-            if let viewed, let tags, switched || !viewed.exists(branches, tags, worktrees) { self.viewed = nil }
+            if let viewed, let tags, switched || scope == logScope && !viewed.exists(branches, tags, worktrees) { self.viewed = nil }
             // More pages landed while this read ran: its rows would throw a reader far down back to the
             // top, so keep them and read again with the larger limit.
             if log != nil, scope != logScope {
@@ -578,6 +606,7 @@ final class RepoModel {
             ActivityLog.shared.add("read: \(rows.count) files, \(self.log.count) commits, \(branches.count) branches, \(worktrees.count) worktrees"
                 + (operation == nil ? "" : ", operation in progress"))
             reselect(in: rows)
+            ActivityLog.shared.showsFirstRepository()
         } catch {
             ActivityLog.shared.add("not read: \(error.kind)")
             self.error = error.message
@@ -602,7 +631,13 @@ final class RepoModel {
                 }
             } catch {
                 ActivityLog.shared.add("not written: \(error.kind)")
-                await MainActor.run { self.alert = error.message }
+                await MainActor.run {
+                    if case let .Hook(hook, output)? = error as? CoreError, self.isOpen(repo) {
+                        self.hookFailure = HookFailure(hook: hook, output: output)
+                    } else {
+                        self.alert = error.message
+                    }
+                }
             }
             await MainActor.run { self.refresh() }
         }
@@ -1183,6 +1218,7 @@ struct RepoView: View {
         .sheet(item: Bindable(model).tidying) { TidySheet(model: model, request: $0) }
         .sheet(item: Bindable(model).pushing, onDismiss: model.pushConfirmed) { PushSheet(model: model, request: $0) }
         .sheet(item: Bindable(model).writingNotes) { ReleaseNotesSheet(model: model, request: $0) }
+        .sheet(item: Bindable(model).hookFailure) { HookSheet(model: model, failure: $0) }
         .sheet(isPresented: Bindable(model).managingCheckpoints) { CheckpointsSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.managingWorktrees != nil }, set: { if !$0 { model.managingWorktrees = nil } }), onDismiss: {
             model.afterWorktrees?()
@@ -1283,7 +1319,7 @@ struct RepoView: View {
                         Workspace(model: model, focusDetail: $focusDetail, newBranchStart: $newBranchStart, hardReset: $hardReset)
                     }
                 }
-                    .overlay(alignment: .bottomTrailing) { AnswerBox(model: model) }
+                    .overlay(alignment: .bottomTrailing) { if model.telling == nil { AnswerBox(model: model) } }
                     // The least the panes fit in: files and diff side by side, below a short history. The window stops there.
                     .frame(minWidth: 570, maxWidth: .infinity, minHeight: 430, maxHeight: .infinity)
                     .padding([.horizontal, .bottom], 10)
@@ -1323,10 +1359,17 @@ private struct Workspace: View {
     /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
     @AppStorage("autoHistory") private var autoHistory = true
 
+    /// The history has the place to itself, under the panel for an operation in plain words.
+    private var telling: Bool { model.telling != nil }
+    /// How much of the history that panel covers, from the bottom.
+    @State private var covered: CGFloat = 0
+    @Environment(\.colorScheme) private var scheme
+
     private func act(_ action: CommitAction) {
         switch action {
         case let .open(id):
             model.history = .commit(id)
+            if telling { return } // the history stays in sight while it shows what the steps do
             withAnimation(.snappy) { focusDetail = true }
         case let .cherryPick(ids): model.cherryPick(ids)
         case let .tidy(ids): model.tidy(ids)
@@ -1345,30 +1388,45 @@ private struct Workspace: View {
             ScrollView { AddRepository(model: model, welcome: true).frame(maxWidth: .infinity) }
                 .defaultScrollAnchor(.center)
         } else {
-            switch layout {
-            case .stacked: stacked
-            case .columns: columns
+            Group {
+                switch layout {
+                case .stacked: stacked
+                case .columns: columns
+                }
             }
+            .overlay(alignment: .bottom) {
+                if let words = model.telling {
+                    PlainWordsPanel(model: model, words: words).id(ObjectIdentifier(words))
+                        .padding(16)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { covered = $0 }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: telling)
         }
     }
 
     /// History above, files and diff below.
     private var stacked: some View {
-        let compact = autoHistory && model.reading
+        let compact = autoHistory && model.reading && !telling
         return GeometryReader { geo in
             let rows = CGFloat((model.results ?? model.log).count + 1) * (model.reasons.isEmpty ? LogView.Coordinator.rowHeight : LogView.Coordinator.tallRowHeight) + 32
                 + (HistoryStrip.shows(model) ? HistoryStrip.height : 0) + (model.offeredTidy == nil ? 0 : TidyStrip.height)
             let (height, limit) = historySize(dragged: historyHeight, rows: rows, window: geo.size.height)
             VStack(spacing: 0) {
-                if !focusDetail {
+                if !focusDetail || telling {
                     history(compact: compact)
-                        .frame(height: compact ? min(150, height) : height)
+                        .frame(height: telling ? geo.size.height : compact ? min(150, height) : height)
                         .glassPanel()
-                    // From the height on screen, and no further than it can go: the handle never runs ahead of the panel.
-                    SplitHandle(value: Binding(get: { height }, set: { historyHeight = $0 }), axis: .vertical, range: 120...limit) { model.reading = false }
                 }
-                banner
-                DetailPane(model: model)
+                if !telling {
+                    if !focusDetail {
+                        // From the height on screen, and no further than it can go: the handle never runs ahead of the panel.
+                        SplitHandle(value: Binding(get: { height }, set: { historyHeight = $0 }), axis: .vertical, range: 120...limit) { model.reading = false }
+                    }
+                    banner
+                    DetailPane(model: model)
+                }
             }
         }
         .animation(.snappy(duration: 0.25), value: compact)
@@ -1379,15 +1437,19 @@ private struct Workspace: View {
         GeometryReader { geo in
             let limit = max(260, min(620, geo.size.width - 520)) // room for the diff
             HStack(spacing: 0) {
-                if !focusDetail {
+                if !focusDetail || telling {
                     history(twoLine: true)
-                        .frame(width: max(220, min(historyWidth, geo.size.width - 520)))
+                        .frame(width: telling ? geo.size.width : max(220, min(historyWidth, geo.size.width - 520)))
                         .glassPanel()
+                }
+                if !focusDetail, !telling {
                     SplitHandle(value: Binding(get: { min(historyWidth, limit) }, set: { historyWidth = $0 }), axis: .horizontal, range: 260...limit)
                 }
-                VStack(spacing: 0) {
-                    banner
-                    DetailPane(model: model, wide: true)
+                if !telling {
+                    VStack(spacing: 0) {
+                        banner
+                        DetailPane(model: model, wide: true)
+                    }
                 }
             }
         }
@@ -1401,16 +1463,34 @@ private struct Workspace: View {
             if twoLine { ScopeMenu(model: model).frame(height: 24).padding(.top, 4) }
             log(compact: compact, twoLine: twoLine)
                 .overlay(alignment: .topLeading) { if !twoLine { ScopeMenu(model: model).frame(height: 28) } }
+                .overlay(alignment: .bottom) { shade }
         }
     }
 
+    /// The history goes dark towards the panel over it. Less in light mode, where its text is dark too.
+    private var shade: some View {
+        let most = scheme == .dark ? 0.88 : 0.32
+        return LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(most * 0.6), location: 0.45),
+                                      .init(color: .black.opacity(most), location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(height: covered + LogView.shade)
+            .opacity(telling ? 1 : 0)
+            .animation(.easeInOut(duration: telling ? 0.7 : 0.35), value: telling) // slower than the panel: it settles in
+            .animation(.easeInOut(duration: 0.35), value: covered)
+            .allowsHitTesting(false)
+    }
+
     private func log(compact: Bool, twoLine: Bool) -> some View {
-        LogView(rows: model.results ?? model.log, uncommitted: model.rows.count, selection: model.history,
-                compact: compact, twoLine: twoLine, loadMore: model.results == nil ? model.loadMoreLog : {},
-                onFocus: { model.reading = false }, branch: model.branch,
-                detached: !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote },
+        let preview = model.telling?.preview
+        let detached = !model.branches.isEmpty && !model.branches.contains { $0.isHead && !$0.remote }
+        return LogView(rows: preview?.rows ?? model.results ?? model.log, uncommitted: preview?.changes.map(Int.init) ?? model.rows.count, selection: model.history,
+                compact: compact, twoLine: twoLine, loadMore: preview == nil && model.results == nil ? model.loadMoreLog : {},
+                onFocus: { model.reading = false },
+                onEscape: telling ? { if model.telling?.working == false { model.telling = nil } } : nil, branch: preview?.branch ?? model.branch,
+                detached: preview.map { $0.branch.isEmpty } ?? detached,
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
-                reasons: model.reasons, act: act) { model.history = $0 }
+                reasons: preview == nil ? model.reasons : [:], coming: Set(preview?.coming ?? []), leaving: Set(preview?.leaving ?? []),
+                covered: telling ? covered : 0,
+                act: act) { model.history = $0 }
     }
 
     @ViewBuilder private var banner: some View {
@@ -1596,6 +1676,8 @@ extension Error {
     var message: String {
         switch self as? CoreError {
         case let .Git(msg)?, let .Locked(msg)?: GitMessages.text(msg)
+        // Not through `text`: words such as "timed out" are the hook's own here.
+        case let .Hook(hook, msg)?: String(localized: "The \(hook) hook stopped the commit") + "\n\n" + GitMessages.cleaned(msg)
         case let .Agent(msg)?: msg
         case let .Coded(code, args, msg)?: CoreMessages.text(code: code, args: args, fallback: msg)
         case nil: localizedDescription

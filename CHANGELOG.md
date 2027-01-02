@@ -2,6 +2,28 @@
 
 User-visible changes per version. The release workflow uses the matching section as the release notes.
 
+## 0.9.0
+
+### New
+
+- When a hook such as pre-commit or commit-msg stops a commit, a window says which one it was and shows all it said. Explain with AI tells in a few sentences why, and what to do: in which file and line, or with which command. A click opens the file in your editor, and Copy as Prompt hands the whole thing to your own agent. Files in .ottoignore stay on your Mac here too, with the lines about them ([#45](https://github.com/ottopuslabs/otto-gui/issues/45))
+- In a conflicted file, see what each side changed outside the conflicts, in that side's colour, and take or ignore each change with one click. Take Non-Conflicting and Ignore Non-Conflicting do it for all of them at once, from both sides or from one, and never touch a conflict. Each side now shows its own version of the file, and ⌘Z takes every step back ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
+- Ignore Whitespace, in the same page's menu, hides changes that are only spaces, indentation or empty lines. A conflict about nothing else is marked Only whitespace, and Take Non-Conflicting decides it too ([#38](https://github.com/ottopuslabs/otto-gui/issues/38))
+- Say in your own words what git should do: press ⌘K, or choose Tell Otto What to Do… in the Repository menu, and type something like “squash the last three commits” or “move this commit to a new branch”, in any language. An agent turns it into steps, and your history shows how they will leave it: commits to come in green, those that go struck through, branches where they will be. Nothing runs until you agree, and names of new branches and commit messages can be changed there. The steps are Otto's own operations, never commands from the agent, and ⌥⌘Z takes all of them back at once. Conflicts that are likely are said beforehand. When a step fails or has conflicts, Otto stops there and shows which ones ran. Your words, names of branches, tags and stashes, and commit messages are sent; when a commit has no message, its changes are sent too, and the agent writes one. Pushing and deleting on a remote are not part of it ([#44](https://github.com/ottopuslabs/otto-gui/issues/44))
+
+### Changed
+
+- A new version of Otto is announced at the bottom of the sidebar, above your name, instead of by an arrow in the toolbar that looked like Pull. With the sidebar hidden it is in the toolbar, now with its text ([#133](https://github.com/ottopuslabs/otto-gui/issues/133))
+- Otto reads the repository while its window is being made, so a large one is on screen a little sooner after launch ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+- Scrolling a history with many branches side by side takes less work ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+
+### Fixed
+
+- A checkpoint, stash or branch chosen while Otto is still reading the repository stays chosen ([#6](https://github.com/ottopuslabs/otto-gui/issues/6))
+- The history no longer jumps back to the chosen row when more commits load while you scroll down
+- The commit column stays in the window when the graph gets wider while you scroll
+- Hooks that look for their files by a pattern, such as `git diff --cached -- '*.ts'`, find them in a commit made with Otto too. They found none before, and let through what they stop in a terminal ([#145](https://github.com/ottopuslabs/otto-gui/issues/145))
+
 ## 0.8.1
 
 ### Fixed

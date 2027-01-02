@@ -2,7 +2,8 @@
 
 use crate::{
     CoreError, RepoHandle,
-    ops::{git, git_write},
+    hook::git_commit,
+    ops::git,
     write::argv,
 };
 
@@ -23,10 +24,10 @@ impl RepoHandle {
             }
             if message.trim().is_empty() {
                 args.push("--no-edit");
-                git_write(dir, &args, None)?;
+                git_commit(dir, &args, None)?;
             } else {
                 args.extend(["-F", "-"]);
-                git_write(dir, &args, Some(&message))?;
+                git_commit(dir, &args, Some(&message))?;
             }
             Ok(vec![if before.is_empty() {
                 argv(&["update-ref", "-d", &branch]) // first commit: back to an unborn branch

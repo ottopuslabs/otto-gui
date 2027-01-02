@@ -122,13 +122,13 @@ fn wrong_range() -> CoreError {
     CoreError::coded("tidy_range", &[], "Choose commits that follow each other on the checked-out branch, without merges")
 }
 
-/// `ids` as they follow each other on the branch, oldest first. Refuses what can't be joined.
-fn in_a_row(dir: &Path, ids: &[String]) -> Result<Vec<String>, CoreError> {
+/// `ids` as they follow each other on the branch whose newest commit is `tip`, oldest first. Refuses what can't be joined.
+pub(crate) fn in_a_row(dir: &Path, ids: &[String], tip: &str) -> Result<Vec<String>, CoreError> {
     let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
     if wanted.is_empty() || wanted.len() > MAX_COMMITS {
         return Err(wrong_range());
     }
-    let listed = git(dir, &["rev-list", "--first-parent", "--parents", &format!("--max-count={MAX_DEPTH}"), "HEAD"], &[])?;
+    let listed = git(dir, &["rev-list", "--first-parent", "--parents", &format!("--max-count={MAX_DEPTH}"), tip], &[])?;
     let row: Vec<Vec<&str>> =
         listed.lines().map(|l| l.split(' ').collect::<Vec<_>>()).skip_while(|c| !wanted.contains(c[0])).take_while(|c| wanted.contains(c[0])).collect();
     if row.len() != wanted.len() || row.iter().any(|c| c.len() > 2) {
@@ -352,7 +352,7 @@ impl RepoHandle {
         let dir = self.workdir_path()?;
         ai::guard(&dir, &[])?; // AI may be off altogether
         none_in_progress(&self.git_dir_path())?;
-        let ids = in_a_row(&dir, &ids)?;
+        let ids = in_a_row(&dir, &ids, "HEAD")?;
         let own = unpushed(&dir)?;
         let read: Vec<Commit> = ids.iter().map(|id| read(&dir, id)).collect::<Result<_, _>>()?;
         let commits: Vec<TidyCommit> = ids
@@ -418,7 +418,7 @@ impl RepoHandle {
             if head(dir)? != plan.head {
                 return Err(CoreError::coded("tidy_stale", &[], "The branch has moved since. Start again."));
             }
-            let in_row = in_a_row(dir, &ids)?;
+            let in_row = in_a_row(dir, &ids, "HEAD")?;
             if plan.groups.iter().any(|g| g.commits.is_empty()) || !plan.groups.iter().flat_map(|g| &g.commits).eq(&in_row) {
                 return Err(CoreError::Git { msg: "Every commit has to be in the plan once, in order".into() });
             }
