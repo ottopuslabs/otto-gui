@@ -295,7 +295,7 @@ extension RepoModel {
     var canTellOtto: Bool { repo != nil && error == nil && operation == nil && !showingPlaces }
 }
 
-/// Under the history, which shows how the steps will leave it: what to do, the steps in a line each, and the go-ahead.
+/// Over the end of the history, which shows how the steps will leave it: what to do, the steps in a line each, and the go-ahead.
 struct PlainWordsPanel: View {
     let model: RepoModel
     let words: PlainWords
@@ -333,11 +333,11 @@ struct PlainWordsPanel: View {
             Divider()
             footer.padding(.horizontal, 16).padding(.vertical, 10)
         }
-        .frame(maxWidth: 660)
+        .frame(maxWidth: 760)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .ottoPanel), in: RoundedRectangle(cornerRadius: 14))
         // The panel's colour is see-through. The shadow is this shape's alone: on the whole panel, its text fields would cast one too.
-        .background { RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .ottoPaper)).shadow(color: .black.opacity(0.25), radius: 16, y: 6) }
+        .background { RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .ottoPaper)).shadow(color: .black.opacity(0.5), radius: 20, y: 8) }
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(nsColor: .separatorColor)) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tell Otto What to Do")

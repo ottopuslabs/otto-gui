@@ -41,6 +41,8 @@ struct LogView: NSViewRepresentable {
     /// In a preview: commits that don't exist yet, and those that no branch will lead to any more.
     var coming: Set<String> = []
     var leaving: Set<String> = []
+    /// Height of what lies over the last rows: they scroll out from under it.
+    var covered: CGFloat = 0
     var act: (CommitAction) -> Void = { _ in }
     let select: (HistorySelection) -> Void
 
@@ -151,6 +153,17 @@ struct LogView: NSViewRepresentable {
             table.reloadData()
             c.fitGraph()
         }
+        if c.covered != covered {
+            c.covered = covered
+            let edge: CGFloat = twoLine ? 6 : 0
+            scroll.automaticallyAdjustsContentInsets = false
+            scroll.contentInsets = NSEdgeInsets(top: edge, left: 0, bottom: max(edge, covered), right: 0)
+            let clip = scroll.contentView
+            clip.scroll(to: clip.constrainBoundsRect(clip.bounds).origin) // back from the end, when less is covered
+            scroll.reflectScrolledClipView(clip)
+            // It grows with the steps it lists, and may now lie over what they change.
+            if let first = c.rows.firstIndex(where: { coming.contains($0.id) || leaving.contains($0.id) }) { table.scrollRowToVisible(first + 1) }
+        }
         // Follow the model's selection (sidebar click, parent link, ⌘1/⌘2) without echoing it back.
         let index: Int? = switch selection {
         case .uncommitted: 0
@@ -191,6 +204,7 @@ struct LogView: NSViewRepresentable {
         var reasons: [String: String] = [:]
         var coming: Set<String> = []
         var leaving: Set<String> = []
+        var covered: CGFloat = 0
         weak var table: NSTableView?
         /// Lanes the graph column was last fitted to, and a width the user dragged it out to.
         private var fittedLanes = 0

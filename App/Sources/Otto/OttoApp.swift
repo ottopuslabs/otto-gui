@@ -1359,8 +1359,11 @@ private struct Workspace: View {
     /// Shrink the history while a diff or the commit box is in use (Settings ▸ General).
     @AppStorage("autoHistory") private var autoHistory = true
 
-    /// The history has the place to itself, over the panel for an operation in plain words.
+    /// The history has the place to itself, under the panel for an operation in plain words.
     private var telling: Bool { model.telling != nil }
+    /// How much of the history that panel covers, from the bottom.
+    @State private var covered: CGFloat = 0
+    @Environment(\.colorScheme) private var scheme
 
     private func act(_ action: CommitAction) {
         switch action {
@@ -1385,13 +1388,17 @@ private struct Workspace: View {
             ScrollView { AddRepository(model: model, welcome: true).frame(maxWidth: .infinity) }
                 .defaultScrollAnchor(.center)
         } else {
-            VStack(spacing: 10) {
+            Group {
                 switch layout {
                 case .stacked: stacked
                 case .columns: columns
                 }
+            }
+            .overlay(alignment: .bottom) {
                 if let words = model.telling {
                     PlainWordsPanel(model: model, words: words).id(ObjectIdentifier(words))
+                        .padding(16)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { covered = $0 }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -1456,7 +1463,20 @@ private struct Workspace: View {
             if twoLine { ScopeMenu(model: model).frame(height: 24).padding(.top, 4) }
             log(compact: compact, twoLine: twoLine)
                 .overlay(alignment: .topLeading) { if !twoLine { ScopeMenu(model: model).frame(height: 28) } }
+                .overlay(alignment: .bottom) { shade }
         }
+    }
+
+    /// The history goes dark towards the panel over it. Less in light mode, where its text is dark too.
+    private var shade: some View {
+        let most = scheme == .dark ? 0.88 : 0.4
+        return LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(most * 0.6), location: 0.45),
+                                      .init(color: .black.opacity(most), location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(height: covered + 150)
+            .opacity(telling ? 1 : 0)
+            .animation(.easeInOut(duration: telling ? 0.7 : 0.35), value: telling) // slower than the panel: it settles in
+            .animation(.easeInOut(duration: 0.35), value: covered)
+            .allowsHitTesting(false)
     }
 
     private func log(compact: Bool, twoLine: Bool) -> some View {
@@ -1469,6 +1489,7 @@ private struct Workspace: View {
                 detached: preview.map { $0.branch.isEmpty } ?? detached,
                 tags: Set(model.tags.map(\.name)), remotes: Set(model.branches.filter(\.remote).map(\.name)),
                 reasons: preview == nil ? model.reasons : [:], coming: Set(preview?.coming ?? []), leaving: Set(preview?.leaving ?? []),
+                covered: telling ? covered : 0,
                 act: act) { model.history = $0 }
     }
 

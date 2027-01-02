@@ -1,5 +1,6 @@
 import AppKit
 import OttoCore
+import SwiftUI
 import Testing
 @testable import Otto
 
@@ -59,6 +60,37 @@ import Testing
         // Lanes past the edge: those that fit are still there.
         let cut = Self.drawn(Self.row(1, lanes: Array(0..<40)), width: 60)
         #expect((cut.colorAt(x: Int(cell.x(1)), y: 3)?.alphaComponent ?? 0) > 0.9)
+    }
+
+    /// The panel for plain words lies over the last rows: they scroll out from under it, and the header stays clear.
+    @Test func rowsScrollOutFromUnderWhatCoversThem() async throws {
+        func view(_ covered: CGFloat) -> LogView {
+            LogView(rows: (0..<200).map { Self.row($0) }, uncommitted: 0, selection: .uncommitted, loadMore: {}, covered: covered) { _ in }
+        }
+        let host = NSHostingView(rootView: view(0))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func find(_ view: NSView) -> NSTableView? { view as? NSTableView ?? view.subviews.lazy.compactMap(find).first }
+        let table = try #require(find(host)), clip = try #require(table.enclosingScrollView?.contentView)
+        func top(_ row: Int) -> CGFloat { table.rect(ofRow: row).minY - clip.bounds.minY }
+        table.scrollRowToVisible(0)
+        let first = top(0)
+
+        host.rootView = view(150)
+        host.layoutSubtreeIfNeeded()
+        #expect(top(0) == first, "nothing moves when it opens")
+        table.scrollRowToVisible(200)
+        #expect(table.rect(ofRow: 200).maxY <= clip.bounds.maxY - 150 + 1, "the last row is above it")
+        table.scrollRowToVisible(0)
+        #expect(top(0) == first, "the first row is below the header")
+
+        table.scrollRowToVisible(200)
+        host.rootView = view(0)
+        host.layoutSubtreeIfNeeded()
+        #expect(abs(table.rect(ofRow: 200).maxY - clip.bounds.maxY) < 8, "no gap is left at the end")
     }
 
     func title(twoLine: Bool, branch: String = "main", detached: Bool = false, changes: Int = 5) -> String {
