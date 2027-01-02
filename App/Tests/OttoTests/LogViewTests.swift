@@ -95,6 +95,7 @@ import Testing
         table.scrollRowToVisible(0)
         host.rootView = view(120, leaving: [Self.row(100).id])
         host.layoutSubtreeIfNeeded()
+        for _ in 0..<100 where clip.bounds.minY < 0 { try await Task.sleep(for: .milliseconds(10)) } // after the rows are in
         let changed = table.rect(ofRow: 101)
         #expect(changed.minY >= clip.bounds.minY && changed.maxY <= clip.bounds.maxY - 120 - LogView.shade + 30, "what changes is above the dark")
     }
